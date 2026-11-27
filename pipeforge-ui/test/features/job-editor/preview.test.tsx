@@ -61,6 +61,12 @@ async function openEditor() {
   expect(await screen.findByText("Valid", {}, { timeout: 3000 })).toBeInTheDocument();
 }
 
+/** Dry run, from the menu beside Run. */
+async function dryRun() {
+  await userEvent.click(screen.getByRole("button", { name: "More ways to run" }));
+  await userEvent.click(screen.getByRole("menuitem", { name: "Dry run" }));
+}
+
 describe("job editor preview", () => {
   beforeEach(() => {
     usePreferences.setState({ language: "en-US", theme: "system" });
@@ -70,7 +76,7 @@ describe("job editor preview", () => {
   it("dry-runs the job from the toolbar and shows the rows", async () => {
     const requests = server();
     await openEditor();
-    await userEvent.click(screen.getByRole("button", { name: "Dry run" }));
+    await dryRun();
     const table = await screen.findByRole("table", { name: "Rows of demo.orders" });
     expect(previews(requests)).toEqual([{ definition: EXAMPLE_JOB }]);
     expect(screen.getByRole("tab", { name: "Preview", selected: true })).toBeInTheDocument();
@@ -92,7 +98,7 @@ describe("job editor preview", () => {
     // sinks write; only sources and transforms can be previewed
     expect(within(menu).queryByRole("menuitemradio", { name: /print/ })).toBeNull();
     await userEvent.click(within(menu).getByRole("menuitemradio", { name: "orders (fake)" }));
-    await userEvent.click(screen.getByRole("button", { name: "Run" }));
+    await userEvent.click(screen.getByRole("button", { name: "Run preview" }));
     await screen.findByRole("table", { name: "Rows of demo.orders" });
     expect(previews(requests).at(-1)?.node).toBe("orders");
 
@@ -113,7 +119,7 @@ describe("job editor preview", () => {
       error: { code: "PF-CONN-0003", message: "Cannot connect to localhost:3306" },
     });
     await openEditor();
-    await userEvent.click(screen.getByRole("button", { name: "Dry run" }));
+    await dryRun();
     expect(await screen.findByText("Cannot connect to localhost:3306")).toBeInTheDocument();
     expect(screen.getByText("PF-CONN-0003")).toBeInTheDocument();
     expect(screen.getByText("Failed")).toBeInTheDocument();
@@ -122,7 +128,7 @@ describe("job editor preview", () => {
   it("says when the server refuses the preview", async () => {
     server([503, { code: "PF-CONF-0007", message: "Too many previews" }]);
     await openEditor();
-    await userEvent.click(screen.getByRole("button", { name: "Dry run" }));
+    await dryRun();
     expect(await screen.findByText("The preview cannot run: Too many previews")).toBeInTheDocument();
   });
 
@@ -130,7 +136,7 @@ describe("job editor preview", () => {
     localStorage.setItem(DRAFT_STORAGE_KEY, EXAMPLE_JOB.replace("orders-daily", "orders-hourly"));
     server();
     await openEditor();
-    await userEvent.click(screen.getByRole("button", { name: "Dry run" }));
+    await dryRun();
     await screen.findByRole("table", { name: "Rows of demo.orders" });
     expect(screen.queryByText(/The job changed since this preview/)).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Load the example" }));
@@ -142,7 +148,8 @@ describe("job editor preview", () => {
     server();
     renderApp("/editor");
     expect(await screen.findByText("1 problem(s)", {}, { timeout: 3000 })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Dry run" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Run" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "More ways to run" })).toBeDisabled();
   });
 
   it("writes cells as text", () => {

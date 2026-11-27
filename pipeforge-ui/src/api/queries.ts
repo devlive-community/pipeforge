@@ -153,3 +153,19 @@ export function useComponent(
     enabled: Boolean(type && identifier),
   });
 }
+
+/**
+ * Whether the server has a master to run jobs on, asked once: false only when it answers that it
+ * has none (PF-CLUS-0015); true while the answer is pending or for any other answer, since a
+ * master that cannot be reached now may answer when a run is submitted.
+ */
+export function useHasMaster(): boolean {
+  const check = useQuery({
+    queryKey: ["has-master"],
+    queryFn: () => api.getCluster(),
+    retry: false,
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+  });
+  return !noMaster(check.error);
+}

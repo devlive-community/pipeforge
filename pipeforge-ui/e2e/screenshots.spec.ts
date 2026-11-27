@@ -27,7 +27,12 @@ interface Shot {
   /** A tab to open before the screenshot, per language. */
   tab?: Record<"en-US" | "zh-CN", string>;
   /** A button to press before the screenshot, per language, and text to wait for afterwards. */
-  click?: { button: Record<"en-US" | "zh-CN", string>; then?: string | Record<"en-US" | "zh-CN", string> };
+  click?: {
+    button: Record<"en-US" | "zh-CN", string>;
+    /** An item of the menu the button opens, to choose afterwards. */
+    item?: Record<"en-US" | "zh-CN", string>;
+    then?: string | Record<"en-US" | "zh-CN", string>;
+  };
   /** A choice (radio) to pick before the screenshot, per language. */
   pick?: Record<"en-US" | "zh-CN", string>;
   /** A heading to scroll into view before the screenshot, per language. */
@@ -132,7 +137,11 @@ const PAGES: Shot[] = [
     path: "/editor",
     ready: { "en-US": "Valid", "zh-CN": "合法" },
     draft: EXAMPLE_JOB,
-    click: { button: { "en-US": "Dry run", "zh-CN": "试运行" }, then: "Margaret" },
+    click: {
+      button: { "en-US": "More ways to run", "zh-CN": "更多运行方式" },
+      item: { "en-US": "Dry run", "zh-CN": "试运行" },
+      then: "Margaret",
+    },
   },
   {
     name: "job-editor-recovery",
@@ -179,6 +188,7 @@ for (const shot of PAGES) {
         }
         if (shot.click) {
           await page.getByRole("button", { name: shot.click.button[language], exact: true }).click();
+          if (shot.click.item) await page.getByRole("menuitem", { name: shot.click.item[language] }).click();
           const then = typeof shot.click.then === "string" ? shot.click.then : shot.click.then?.[language];
           if (then) await expect(page.getByText(then)).toBeVisible();
         }

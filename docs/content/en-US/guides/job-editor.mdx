@@ -6,8 +6,8 @@ order: 20
 
 The job editor is the place to write and check a job definition before it runs. It validates the
 YAML on the server while you type, marks problems where they are, and shows the plan and the graph
-once the job is valid. It does not run jobs or store them on the server: the definition is kept in
-your browser until you export it.
+once the job is valid. **Run** submits it to the cluster and opens the run. The editor does not store
+jobs on the server: the definition is kept in your browser until you export it.
 
 <Screenshot name="job-editor" alt="The job editor with a valid job and its plan" />
 
@@ -115,12 +115,27 @@ field is its default.
 
 <Screenshot name="job-editor-recovery" alt="The recovery settings of a job: exponential-backoff restarts with their waits" />
 
+## Running a job
+
+**Run** in the toolbar submits the job as it is now to the cluster, as `pipeforge run` does, and
+opens the new run, where you follow it, pause, cancel or retry it (see [runs](./runs)). It is
+enabled once the job is valid. The draft stays in the editor, so you can change it and run it again.
+
+The arrow beside **Run** opens the other ways to run it: **Dry run** (below). When the server
+refuses the run, for example because the cluster has no free slots, the editor says why above the
+graph and keeps the job; **Dismiss** hides the message.
+
+A server without a master (`pipeforge.master.address` not set, as in a
+[local run from the IDE](../development/debugging#in-one-process)) cannot run jobs on a cluster. The
+editor finds that out once when it opens: the button then does a dry run, and a line above the
+graph says why.
+
 ## Dry run and data preview
 
-**Dry run** in the toolbar runs the job in the server and shows the rows that would reach its
-sinks, without writing them anywhere: the sinks are replaced and not even planned. To see what one
-node produces instead, open the **Preview** tab, choose a source or transform (choosing a node in
-the graph does the same) and press **Run**.
+**Dry run**, in the menu beside **Run**, runs the job in the server and shows the rows that would
+reach its sinks, without writing them anywhere: the sinks are replaced and not even planned. To see
+what one node produces instead, open the **Preview** tab, choose a source or transform (choosing a
+node in the graph does the same) and press **Run preview**.
 
 <Screenshot name="job-editor-preview" alt="A dry run of the example job with its first rows" />
 

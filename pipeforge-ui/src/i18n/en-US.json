@@ -155,7 +155,7 @@
       "dryRun": "Dry run",
       "node": "{id} ({type})",
       "what": "What to preview",
-      "run": "Run",
+      "run": "Run preview",
       "invalid": "Fix the problems of the job first.",
       "hint": "Run a dry run to see the rows that would reach the sinks, or choose a source or transform to see its rows. The job runs in the server at parallelism 1 and writes nothing.",
       "running": "Running the job in the server; this takes at most 30 seconds…",
@@ -233,6 +233,13 @@
         "timeoutQueue": "How long a run may wait for slots; the cluster's scheduler.slot-request-timeout when not set.",
         "timeoutAction": "What happens when the run time is up: cancel, or stop with a savepoint."
       }
+    },
+    "run": {
+      "button": "Run",
+      "more": "More ways to run",
+      "failed": "The run was not submitted: {message}",
+      "dismiss": "Dismiss",
+      "noMaster": "The server has no master, so jobs cannot run on a cluster here; Dry run runs them in the server without writing anything."
     }
   },
   "runs": {

@@ -706,7 +706,8 @@ export const SERVER: Record<string, unknown> = {
   [`/api/v1/runs/${RUN_ID}/pause`]: () => ({ ...runs().runs[0], status: "PAUSING" }),
   [`/api/v1/runs/${RUN_ID}/tasks`]: () => runTasks(),
   [`/api/v1/runs/${RUN_ID}/logs`]: (_body: string, _language: string, url: URL) => taskLog(url),
-  "/api/v1/runs": () => runs(),
+  // a submitted run (a body) is the running run of the mocks; a listing has none
+  "/api/v1/runs": (body: string) => (body ? { id: RUN_ID, job: "orders-daily", status: "QUEUE" } : runs()),
   [`/api/v1/runs/${RUN_ID}`]: () => runDetail(),
   [`/api/v1/runs/${RUN_ID}/metrics`]: () => runMetrics(),
   [`/api/v1/runs/${RUN_ID}/analysis`]: () => runAnalysis(),

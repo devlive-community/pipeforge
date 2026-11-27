@@ -33,6 +33,7 @@ export {
 export { PageHeader } from "./PageHeader";
 export { RowButton } from "./RowButton";
 export { SegmentedControl, type Segment } from "./SegmentedControl";
+export { SplitButton } from "./SplitButton";
 export { LoadingLogo } from "./LoadingLogo";
 export { LoadingPanel } from "./LoadingPanel";
 export { Splitter } from "./Splitter";

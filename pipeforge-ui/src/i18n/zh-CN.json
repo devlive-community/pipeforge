@@ -155,7 +155,7 @@
       "dryRun": "试运行",
       "node": "{id}（{type}）",
       "what": "预览对象",
-      "run": "运行",
+      "run": "运行预览",
       "invalid": "请先修复作业中的问题。",
       "hint": "试运行可以查看将要到达 Sink 的数据；也可以选择一个 Source 或 Transform 查看它输出的数据。作业在服务端以并行度 1 运行，不写入任何数据。",
       "running": "正在服务端运行作业，最多需要 30 秒…",
@@ -233,6 +233,13 @@
         "timeoutQueue": "运行最多可以等待 slot 多久；未设置时取集群的 scheduler.slot-request-timeout。",
         "timeoutAction": "运行时间用完后怎么做：取消，或做 savepoint 后停止。"
       }
+    },
+    "run": {
+      "button": "运行",
+      "more": "更多运行方式",
+      "failed": "运行未能提交：{message}",
+      "dismiss": "关闭",
+      "noMaster": "Server 没有 Master，无法在集群上运行作业；试运行会在 Server 中运行作业，不写入任何数据。"
     }
   },
   "runs": {

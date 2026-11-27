@@ -698,6 +698,19 @@
   .editor-results-open {
     height: min(max(7.5rem, var(--editor-results-size)), max(2.5rem, calc(100% - 8rem)));
   }
+  .editor-run-issue {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+  .editor-run-note {
+    flex: none;
+    padding: 0.4rem 0.75rem;
+    border-bottom: 1px solid var(--pf-border);
+    color: var(--pf-fg-muted);
+    font-size: 0.8rem;
+  }
   .editor-graph-issue {
     flex: none;
     padding: 0.4rem 0.75rem;

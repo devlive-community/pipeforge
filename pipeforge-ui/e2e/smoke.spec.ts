@@ -207,11 +207,21 @@ test("shows the cluster with its workers", async ({ page }) => {
   await expect(page).toHaveURL(/\/runs\/3d0f9c1a-/);
 });
 
+test("runs the job of the editor and opens the run", async ({ page }) => {
+  await page.goto("/editor");
+  await expect(page.getByText("Valid", { exact: true })).toBeVisible();
+  const request = page.waitForRequest((r) => r.url().endsWith("/api/v1/runs") && r.method() === "POST");
+  await page.getByRole("button", { name: "Run", exact: true }).click();
+  expect(JSON.parse((await request).postData() ?? "{}")).toHaveProperty("definition");
+  await expect(page).toHaveURL(/\/runs\/3d0f9c1a-/);
+});
+
 test("dry-runs the job in the editor", async ({ page }) => {
   await page.goto("/editor");
   await expect(page.getByText("Valid", { exact: true })).toBeVisible();
   const request = page.waitForRequest((r) => r.url().endsWith("/api/v1/jobs/preview"));
-  await page.getByRole("button", { name: "Dry run", exact: true }).click();
+  await page.getByRole("button", { name: "More ways to run" }).click();
+  await page.getByRole("menuitem", { name: "Dry run" }).click();
   expect(JSON.parse((await request).postData() ?? "{}")).not.toHaveProperty("node");
   await expect(page.getByRole("table", { name: "Rows of demo.orders" })).toBeVisible();
   await expect(page.getByText("Stopped at the row limit")).toBeVisible();

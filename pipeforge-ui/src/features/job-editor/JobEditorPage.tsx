@@ -6,12 +6,13 @@
  */
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { MappingEditor } from "@/features/field-mapping/MappingEditor";
 import { api } from "@/api/client";
 import { PreferenceMenus } from "@/app/PreferenceMenus";
 import { setNodeOption } from "@/features/field-mapping/yamlEdit";
-import { useJobSchema } from "@/api/queries";
+import { useHasMaster, useJobSchema } from "@/api/queries";
+import { useMutation } from "@tanstack/react-query";
 import { useT } from "@/i18n";
 import { CodeEditor } from "@/ui/CodeEditor";
 import { usePreferences } from "@/state/preferences";
@@ -24,6 +25,7 @@ import {
   Icon,
   IconButton,
   SegmentedControl,
+  SplitButton,
   LoadingLogo,
   LoadingPanel,
   Tabs,
@@ -82,6 +84,12 @@ export function JobEditorPage() {
   const [optionsNode, setOptionsNode] = useState<string | null>(null);
   const [preview, setPreview] = useState<PreviewState | null>(null);
   const previewing = useRef(0);
+  const navigate = useNavigate();
+  const hasMaster = useHasMaster();
+  const submit = useMutation({
+    mutationFn: (text: string) => api.submitRun({ definition: text }),
+    onSuccess: (run) => navigate(`/runs/${run.id ?? ""}`),
+  });
 
   useLayoutEffect(() => {
     if (focusedLine) editor.current?.focusLine(focusedLine.number);
@@ -265,9 +273,20 @@ export function JobEditorPage() {
           <Button icon="download" onClick={() => download(`${name}.yaml`, definition)}>
             {t("editor.export")}
           </Button>
-          <Button variant="primary" icon="play" disabled={!canPreview} onClick={() => void runPreview(DRY_RUN)}>
-            {t("editor.preview.dryRun")}
-          </Button>
+          <SplitButton
+            icon="play"
+            disabled={!canPreview}
+            loading={submit.isPending}
+            onClick={() => {
+              if (hasMaster) submit.mutate(definition);
+              else void runPreview(DRY_RUN);
+            }}
+            menuLabel={t("editor.run.more")}
+            items={[{ id: "dry-run", label: t("editor.preview.dryRun"), icon: "play" }]}
+            onSelect={() => void runPreview(DRY_RUN)}
+          >
+            {hasMaster ? t("editor.run.button") : t("editor.preview.dryRun")}
+          </SplitButton>
           <PreferenceMenus />
         </div>
       </header>
@@ -340,6 +359,18 @@ export function JobEditorPage() {
           {graphIssue ? (
             <p role="status" className="editor-graph-issue">
               {graphIssue}
+            </p>
+          ) : null}
+          {submit.isError ? (
+            <div role="alert" className="editor-graph-issue editor-run-issue">
+              <span>{t("editor.run.failed", { message: submit.error.message })}</span>
+              <Button size="sm" variant="ghost" onClick={() => submit.reset()}>
+                {t("editor.run.dismiss")}
+              </Button>
+            </div>
+          ) : !hasMaster ? (
+            <p role="status" className="editor-run-note">
+              {t("editor.run.noMaster")}
             </p>
           ) : null}
           <div hidden={view !== "yaml"} className="editor-view">
