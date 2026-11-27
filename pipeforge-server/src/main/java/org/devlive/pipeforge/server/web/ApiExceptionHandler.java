@@ -45,10 +45,32 @@ public class ApiExceptionHandler {
 
     private static final Logger LOG = LoggerFactory.getLogger(ApiExceptionHandler.class);
 
+    /** How often an error the cluster is in, not one of the request, is logged at most: once a minute. */
+    static final java.time.Duration QUIET = java.time.Duration.ofMinutes(1);
+
+    /** When each such error was last logged, by its code, in {@link System#nanoTime}. */
+    private final java.util.Map<ErrorCode, Long> logged = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private final java.util.function.LongSupplier nanos;
+
+    public ApiExceptionHandler() {
+        this(System::nanoTime);
+    }
+
+    ApiExceptionHandler(java.util.function.LongSupplier nanos) {
+        this.nanos = nanos;
+    }
+
     @ExceptionHandler(PipeForgeException.class)
     public ResponseEntity<ErrorInfo> pipeforge(PipeForgeException e, HttpServletRequest http) {
         HttpStatus status = status(e);
-        if (status.is5xxServerError()) {
+        if (status == HttpStatus.SERVICE_UNAVAILABLE) {
+            // the state of the cluster, asked about every few seconds while a page is open: no
+            // stack trace, and once a minute; a server without a master says so once
+            if (due(e.code())) {
+                LOG.warn("{} {} (logged at most once a minute)", e.code().id(), e.getMessage());
+            }
+        } else if (status.is5xxServerError()) {
             LOG.error("Request failed", e);
         }
         return ResponseEntity.status(status)
@@ -83,6 +105,20 @@ public class ApiExceptionHandler {
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorInfo> unexpected(Exception e, HttpServletRequest http) {
         return pipeforge(PipeForgeException.wrap(e), http);
+    }
+
+    /** Whether an error of {@code code} is to be logged now: the first time, then after {@link #QUIET}. */
+    boolean due(ErrorCode code) {
+        long now = nanos.getAsLong();
+        boolean[] due = {false};
+        logged.compute(code, (key, last) -> {
+            if (last == null || now - last >= QUIET.toNanos()) {
+                due[0] = true;
+                return now;
+            }
+            return last;
+        });
+        return due[0];
     }
 
     static HttpStatus status(PipeForgeException e) {
