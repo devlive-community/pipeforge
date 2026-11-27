@@ -232,6 +232,30 @@ class SchedulerTest {
     }
 
     @Test
+    void saysWhyWhenTheWorkersKeepRefusingFreeSlots() {
+        String a = worker("a:6124", 2, Map.of());
+        // a worker the master cannot reach refuses every slot
+        workers.computeIfAbsent(a, w -> new Worker()).refusals.set(Integer.MAX_VALUE);
+        CompletableFuture<Scheduler.Allocation> request = scheduler.allocate(
+                "orders-sync", "run", new Requirements(2, Map.of(), Strategy.PACK, Duration.ofMillis(150)));
+        assertThat(request)
+                .failsWithin(5, TimeUnit.SECONDS)
+                .withThrowableOfType(ExecutionException.class)
+                .havingCause()
+                .isInstanceOfSatisfying(PipeForgeException.class, e -> {
+                    assertThat(e.code()).isEqualTo(ErrorCode.SLOTS_REFUSED);
+                    assertThat(e.params())
+                            .containsEntry("job", "orders-sync")
+                            .containsEntry("available", 2)
+                            .containsEntry("timeout", "150 ms");
+                    assertThat(e.getMessage())
+                            .contains("found 2 free slot(s) within 150 ms, but the workers refused them")
+                            .contains("PF-RES-0007");
+                });
+        assertThat(manager.freeSlots(Map.of())).as("the reservations went back").hasSize(2);
+    }
+
+    @Test
     void triesAgainWhenAWorkerRefusesASlot() throws Exception {
         String a = worker("a:6124", 2, Map.of());
         workers.computeIfAbsent(a, w -> new Worker()).refusals.set(1);

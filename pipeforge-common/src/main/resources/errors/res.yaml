@@ -68,3 +68,12 @@
   hint:
     en-US: "Each input channel takes network.buffers-per-channel buffers and each input network.floating-buffers-per-gate more. Give the worker more network memory (worker.memory.network), or lower the parallelism."
     zh-CN: "每个输入通道占用 network.buffers-per-channel 个缓冲，每个输入另外占用 network.floating-buffers-per-gate 个。请为 Worker 分配更多网络内存（worker.memory.network），或者降低并行度。"
+
+- code: PF-RES-0009
+  name: SLOTS_REFUSED
+  message:
+    en-US: "Job {job} found {available} free slot(s) within {timeout}, but the workers refused them; the last refusal: {reason}"
+    zh-CN: "作业 {job} 在 {timeout} 内找到了 {available} 个空闲 Slot，但 Worker 拒绝了它们；最近一次拒绝的原因：{reason}"
+  hint:
+    en-US: "The master reaches a worker at the address the worker registered with: worker.host and worker.rpc.port, or worker.rpc.advertised-port. Check that the master can reach that address: the host name resolves to the worker, no firewall is in the way, and, when it says the worker cannot be reached, the cluster token is the same."
+    zh-CN: "Master 通过 Worker 注册时给出的地址访问它：worker.host 加 worker.rpc.port，或 worker.rpc.advertised-port。请确认 Master 能访问该地址：主机名解析到这台 Worker，中间没有防火墙；提示无法连接时，也请确认集群令牌一致。"

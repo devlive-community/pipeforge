@@ -41,12 +41,13 @@ Server 没有 Master（`PF-CLUS-0015`）。集群页只请求一次，不会轮�
 | JDK | 21，与构建一致 |
 | 模块（`-cp`） | `pipeforge-dist` |
 | 主类 | `org.devlive.pipeforge.dist.ClusterMain` |
-| 程序参数（Program arguments） | `standalone --set cluster.token=dev-token` |
+| 程序参数（Program arguments） | `standalone --set cluster.token=dev-token --set worker.host=localhost` |
 | VM 选项（Modify options → Add VM options） | `-Dpipeforge.home=$PROJECT_DIR$/pipeforge-dist/target/pipeforge-0.1.0-SNAPSHOT` |
 | 工作目录 | 源码目录 |
 
 `pipeforge.home` 是进程读取 `conf/` 和 `plugins/` 的安装目录。设置依次来自 `conf/*.yaml`、`PIPEFORGE_*` 环境变量和 `--set key=value`，
-所以令牌也可以用 `PIPEFORGE_CLUSTER_TOKEN` 提供；命令行参数总能到达进程。程序参数是进程角色：`master`、`worker` 或 `standalone`。
+所以令牌也可以用 `PIPEFORGE_CLUSTER_TOKEN` 提供；命令行参数总能到达进程。程序参数是进程角色：`master`、`worker` 或 `standalone`。`worker.host=localhost`
+让 Worker 以 `localhost` 注册，而不是本机的主机名；主机名可能解析到 Master 无法访问的地址。
 
 启动后，输出中会显示 Master 监听 6123 端口（`master.rpc.port`）以及 `Worker … offers N slot(s)`。
 
@@ -79,6 +80,8 @@ pnpm --filter @pipeforge/ui dev
 | 集群页显示无法连接 Master（`PF-CLUS-0008`） | 配置 1 没有运行，或监听了其他端口 |
 | `PF-CLUS-0005` | 两个配置的令牌不同 |
 | 连接器的修改没有生效 | Worker 从发行版加载插件：重新构建发行版 |
+| `No plugins found; searched [<源码目录>/plugins]` | 没有设置 `pipeforge.home`：它应填在 VM 选项中，而不是程序参数中 |
+| 运行一直排队，随后报 `PF-RES-0009`：Worker 拒绝了空闲 Slot，`… cannot be reached` | Master 无法通过 Worker 注册的地址访问它：设置 `worker.host=localhost` |
 
 ## 附加调试器
 

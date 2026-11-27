@@ -133,6 +133,8 @@ public final class ErrorCode {
     public static final ErrorCode NETWORK_BUFFERS_INSUFFICIENT =
             define("PF-RES-0008", "NETWORK_BUFFERS_INSUFFICIENT", "owner", "required", "available", "total");
     public static final ErrorCode PORT_IN_USE = define("PF-RES-0006", "PORT_IN_USE", "port");
+    public static final ErrorCode SLOTS_REFUSED =
+            define("PF-RES-0009", "SLOTS_REFUSED", "job", "available", "timeout", "reason");
 
     // Connections, authentication and metadata
     public static final ErrorCode CONN_REFUSED = define("PF-CONN-0001", "CONN_REFUSED", "target", "reason");

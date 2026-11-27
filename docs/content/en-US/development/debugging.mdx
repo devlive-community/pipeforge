@@ -48,14 +48,16 @@ breakpoints anywhere in the master, the worker and the server. Start the first, 
 | JDK | 21, as the build |
 | Module (`-cp`) | `pipeforge-dist` |
 | Main class | `org.devlive.pipeforge.dist.ClusterMain` |
-| Program arguments | `standalone --set cluster.token=dev-token` |
+| Program arguments | `standalone --set cluster.token=dev-token --set worker.host=localhost` |
 | VM options (Modify options → Add VM options) | `-Dpipeforge.home=$PROJECT_DIR$/pipeforge-dist/target/pipeforge-0.1.0-SNAPSHOT` |
 | Working directory | the checkout |
 
 `pipeforge.home` is the installation the process reads `conf/` and `plugins/` from. Settings come
 from `conf/*.yaml`, then `PIPEFORGE_*` environment variables, then `--set key=value`, so the token
 can also be given as `PIPEFORGE_CLUSTER_TOKEN`; the command line is the one that always reaches the
-process. The program argument is the role: `master`, `worker` or `standalone`.
+process. The program argument is the role: `master`, `worker` or `standalone`. `worker.host=localhost`
+makes the worker register as `localhost` instead of the machine's host name, which may resolve to an
+address the master does not reach.
 
 Once it runs, its output shows the master on port 6123 (`master.rpc.port`) and
 `Worker … offers N slot(s)`.
@@ -92,6 +94,8 @@ names another one). The cluster page shows one master as the leader and one work
 | The cluster page says the master cannot be reached (`PF-CLUS-0008`) | Configuration 1 does not run, or listens on another port |
 | `PF-CLUS-0005` | The tokens of the two configurations differ |
 | A connector change does not show | The worker loads plugins from the distribution: build it again |
+| `No plugins found; searched [<checkout>/plugins]` | `pipeforge.home` is not set: it belongs in VM options, not in Program arguments |
+| The run stays queued, then `PF-RES-0009`: the workers refused free slots, `… cannot be reached` | The master cannot reach the worker at the address it registered: set `worker.host=localhost` |
 
 ## With a debugger attached
 

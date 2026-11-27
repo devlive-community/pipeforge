@@ -101,6 +101,9 @@ public final class Scheduler {
         final long deadline;
         final CompletableFuture<Allocation> result = new CompletableFuture<>();
         boolean inFlight;
+        /** Why a worker last refused a slot of this request; {@code null} when none did. */
+        @org.jspecify.annotations.Nullable
+        String refusal;
 
         Request(String jobId, String runId, Requirements requirements, long deadline) {
             this.jobId = jobId;
@@ -174,6 +177,16 @@ public final class Scheduler {
             List<FreeSlot> free = manager.freeSlots(request.requirements.labels());
             if (now - request.deadline >= 0) {
                 queue.remove(request);
+                if (request.refusal != null && free.size() >= request.requirements.slots()) {
+                    // there were slots, but the workers would not give them: say why, not that there were too few
+                    request.result.completeExceptionally(PipeForgeException.of(ErrorCode.SLOTS_REFUSED)
+                            .param("job", request.jobId)
+                            .param("available", free.size())
+                            .param("timeout", text(request.requirements.timeout()))
+                            .param("reason", request.refusal)
+                            .build());
+                    continue;
+                }
                 request.result.completeExceptionally(PipeForgeException.of(ErrorCode.SLOTS_INSUFFICIENT)
                         .param("job", request.jobId)
                         .param("required", request.requirements.slots())
@@ -252,10 +265,15 @@ public final class Scheduler {
                                 queue.remove(request);
                                 request.result.complete(new Allocation(request.jobId, request.runId, reserved));
                             } else {
+                                Throwable cause = error instanceof java.util.concurrent.CompletionException
+                                                && error.getCause() != null
+                                        ? error.getCause()
+                                        : error;
+                                request.refusal = String.valueOf(cause.getMessage());
                                 LOG.info(
                                         "A worker refused a slot of job {}; trying again: {}",
                                         request.jobId,
-                                        error.getMessage());
+                                        cause.getMessage());
                                 giveBack(reserved);
                             }
                         },
