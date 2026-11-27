@@ -68,7 +68,7 @@ public class ApiExceptionHandler {
             // the state of the cluster, asked about every few seconds while a page is open: no
             // stack trace, and once a minute; a server without a master says so once
             if (due(e.code())) {
-                LOG.warn("{} {} (logged at most once a minute)", e.code().id(), e.getMessage());
+                LOG.warn("{} (logged at most once a minute)", e.getMessage());
             }
         } else if (status.is5xxServerError()) {
             LOG.error("Request failed", e);
