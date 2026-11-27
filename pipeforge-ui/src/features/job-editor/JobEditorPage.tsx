@@ -40,6 +40,7 @@ import { PlanView } from "./PlanView";
 import { OptionsPanel } from "./OptionsPanel";
 import { DRY_RUN, PreviewPanel, type PreviewState } from "./PreviewPanel";
 import { ProblemList } from "./ProblemList";
+import { RecoveryPanel } from "./RecoveryPanel";
 import { diagnosticsOf, problemsOf } from "./problems";
 import { readSchema } from "./schema";
 import { KINDS, readStructure, type NodeKind } from "./structure";
@@ -64,6 +65,7 @@ export function JobEditorPage() {
   const schema = useJobSchema();
   const { checking, validation, plan } = useJobCheck(definition);
   const [tab, setTab] = useState("problems");
+  const [inspectorView, setInspectorView] = useState<"node" | "recovery">("node");
   const [resultsOpen, setResultsOpen] = useState(false);
   const [view, setView] = useState("graph");
   const [compactPanel, setCompactPanel] = useState<"library" | "inspector" | null>(null);
@@ -184,6 +186,7 @@ export function JobEditorPage() {
     const selected = structure.find((node) => node.id === id);
     if (!selected) return;
     setCompactPanel("inspector");
+    setInspectorView("node");
     setOptionsNode(id);
     setPreviewNode(selected.kind === "sink" ? DRY_RUN : id);
     if (selected.kind === "transform" && selected.type === "field-mapper") setChosenMapper(id);
@@ -516,62 +519,79 @@ export function JobEditorPage() {
             <Icon name="transform" size={15} />
             {t("editor.inspector")}
           </h2>
-          <div className="min-h-0 flex-1">
-            <OptionsPanel
-              structure={structure}
-              definition={definition}
-              node={selectedNode?.id ?? null}
-              plugin={lastPlan?.nodes?.find((node) => node.id === selectedNode?.id)?.plugin}
-              actions={
-                selectedNode ? (
-                  <>
-                    <div className="editor-node-actions">
-                      <Button variant="ghost" size="sm" icon="code" onClick={() => goTo(selectedNode.line)}>
-                        {t("editor.openYaml")}
-                      </Button>
-                      {selectedNode.kind !== "sink" ? (
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          disabled={!canPreview}
-                          onClick={() => void runPreview(selectedNode.id)}
-                        >
-                          {t("editor.preview.nodeAction")}
-                        </Button>
-                      ) : null}
-                      {selectedNode.kind === "transform" && selectedNode.type === "field-mapper" ? (
-                        <Button variant="secondary" size="sm" onClick={() => openResult("mapping")}>
-                          {t("mapping.tab")}
-                        </Button>
-                      ) : null}
-                    </div>
-                    {selectedNode.inputs.length > 0 ? (
-                      <section className="editor-inputs">
-                        <h3>{t("editor.upstreamInputs")}</h3>
-                        <ul>
-                          {selectedNode.inputs.map((id, index) => (
-                            <li key={`${id}-${index}`}>
-                              <code>{id}</code>
-                              {selectedNode.inputs.length > 1 ? (
-                                <IconButton
-                                  icon="minus"
-                                  size="sm"
-                                  label={t("editor.removeInput", { id })}
-                                  onClick={() => removeInput(id)}
-                                />
-                              ) : null}
-                            </li>
-                          ))}
-                        </ul>
-                      </section>
-                    ) : null}
-                  </>
-                ) : null
-              }
-              onNode={selectNode}
-              onChange={setDefinition}
+          <div className="editor-inspector-switch">
+            <SegmentedControl
+              label={t("editor.recovery.panel")}
+              value={inspectorView}
+              onChange={(next) => setInspectorView(next as "node" | "recovery")}
+              segments={[
+                { id: "node", label: t("editor.recovery.node") },
+                { id: "recovery", label: t("editor.recovery.tab") },
+              ]}
             />
           </div>
+          {inspectorView === "recovery" ? (
+            <div className="min-h-0 flex-1 overflow-auto px-3 pb-3">
+              <RecoveryPanel definition={definition} info={info} onChange={setDefinition} />
+            </div>
+          ) : (
+            <div className="min-h-0 flex-1">
+              <OptionsPanel
+                structure={structure}
+                definition={definition}
+                node={selectedNode?.id ?? null}
+                plugin={lastPlan?.nodes?.find((node) => node.id === selectedNode?.id)?.plugin}
+                actions={
+                  selectedNode ? (
+                    <>
+                      <div className="editor-node-actions">
+                        <Button variant="ghost" size="sm" icon="code" onClick={() => goTo(selectedNode.line)}>
+                          {t("editor.openYaml")}
+                        </Button>
+                        {selectedNode.kind !== "sink" ? (
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            disabled={!canPreview}
+                            onClick={() => void runPreview(selectedNode.id)}
+                          >
+                            {t("editor.preview.nodeAction")}
+                          </Button>
+                        ) : null}
+                        {selectedNode.kind === "transform" && selectedNode.type === "field-mapper" ? (
+                          <Button variant="secondary" size="sm" onClick={() => openResult("mapping")}>
+                            {t("mapping.tab")}
+                          </Button>
+                        ) : null}
+                      </div>
+                      {selectedNode.inputs.length > 0 ? (
+                        <section className="editor-inputs">
+                          <h3>{t("editor.upstreamInputs")}</h3>
+                          <ul>
+                            {selectedNode.inputs.map((id, index) => (
+                              <li key={`${id}-${index}`}>
+                                <code>{id}</code>
+                                {selectedNode.inputs.length > 1 ? (
+                                  <IconButton
+                                    icon="minus"
+                                    size="sm"
+                                    label={t("editor.removeInput", { id })}
+                                    onClick={() => removeInput(id)}
+                                  />
+                                ) : null}
+                              </li>
+                            ))}
+                          </ul>
+                        </section>
+                      ) : null}
+                    </>
+                  ) : null
+                }
+                onNode={selectNode}
+                onChange={setDefinition}
+              />
+            </div>
+          )}
         </aside>
       </div>
     </div>

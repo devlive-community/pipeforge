@@ -85,6 +85,36 @@ time one of its options changes.
 
 <Screenshot name="job-editor-options" alt="The options of a node in the job editor" />
 
+## Recovery settings
+
+**Recovery** at the top of **Node configuration** switches the panel from the node to the settings
+that decide how the whole job keeps its progress and gets over failures. They are `env` settings,
+edited the same way as node options, in four groups:
+
+| Group | Settings | See |
+|---|---|---|
+| Checkpoints | `checkpoint.enabled`, `interval`, `timeout`, `min-pause`, `max-concurrent`, `tolerable-failures`, `retained`, `externalized`, `on-finish` | [checkpoints](../concepts/checkpoint) |
+| Restart strategy | `restart.strategy` and the waits of the chosen strategy | [failure handling](../concepts/failure-handling) |
+| Run retry | `retry.attempts`, then `retry.backoff.*`, `retry.on`, `retry.resume`, `retry.within` | [failure handling](../concepts/failure-handling) |
+| Timeouts | `timeout.run`, `timeout.queue`, and `timeout.action` once there is a run timeout | [failure handling](../concepts/failure-handling) |
+
+Only the settings that apply are shown: turning checkpoints off hides the rest of them, each
+restart strategy shows its own waits (`fixed-delay` its attempts and delay, `exponential-backoff`
+its initial and longest wait, multiplier and reset, `failure-rate` its failures, interval and
+delay), and the retry settings appear once `retry.attempts` is above 0. The placeholder of an empty
+field is its default.
+
+- a setting already in the definition is changed where it is, whether written flat
+  (`checkpoint.interval: 30s`) or nested (`checkpoint:` with `interval: 30s` below); a new one is
+  added flat to `env`, which is created before the first node section when the job has none
+- `retry.on` takes error categories, error codes and `TRANSIENT` separated by commas or spaces and
+  is written as a list, e.g. `retry.on: [TRANSIENT, PF-CONN-0001]`
+- **default** or an empty field removes the setting; removing the last key of a nested map removes
+  the map
+- choosing a node in the topology or the outline goes back to its options
+
+<Screenshot name="job-editor-recovery" alt="The recovery settings of a job: exponential-backoff restarts with their waits" />
+
 ## Dry run and data preview
 
 **Dry run** in the toolbar runs the job in the server and shows the rows that would reach its

@@ -29,3 +29,19 @@ export const MAPPED_SHOT = EXAMPLE_JOB.replace(
     "",
   ].join("\n"),
 );
+
+/** The job of the recovery screenshot: frequent checkpoints, backed-off restarts and run retries. */
+export const RECOVERY_SHOT = EXAMPLE_JOB.replace(
+  "  parallelism: 2\n",
+  [
+    "  parallelism: 2",
+    "  checkpoint.interval: 30s",
+    "  checkpoint.retained: 5",
+    "  restart.strategy: exponential-backoff",
+    "  restart.initial: 2s",
+    "  retry.attempts: 2",
+    "  retry.resume: checkpoint",
+    "  timeout.run: 2h",
+    "",
+  ].join("\n"),
+);

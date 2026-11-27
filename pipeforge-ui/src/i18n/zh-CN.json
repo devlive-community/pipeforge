@@ -185,6 +185,54 @@
       "notANumber": "不是数字",
       "notAnInteger": "不是整数",
       "outOfRange": "超出 {min} – {max}"
+    },
+    "recovery": {
+      "panel": "检查器内容",
+      "node": "节点",
+      "tab": "恢复",
+      "hint": "作业如何保存进度、如何从失败中恢复。每次修改都写入 env；未设置的项取默认值。",
+      "groups": {
+        "checkpoint": "Checkpoint",
+        "restart": "重启策略",
+        "retry": "运行级重试",
+        "timeout": "超时"
+      },
+      "about": {
+        "checkpoint": "每个任务状态的快照；重启或重试从最近一次完成的 checkpoint 继续。",
+        "restart": "遇到重试可能成功的失败后，在原地重启运行中失败的任务。",
+        "retry": "重启策略放弃后，为失败的运行开始新的尝试。",
+        "timeout": "运行可以执行、可以等待 slot 多久，以及超时后怎么做。"
+      },
+      "help": {
+        "checkpointEnabled": "是否做 checkpoint。",
+        "checkpointInterval": "两次 checkpoint 之间的间隔；流作业默认 1min，批作业默认 5min。",
+        "checkpointTimeout": "一次 checkpoint 最多可以用多久，超过即失败。",
+        "checkpointMinPause": "上一次 checkpoint 结束到下一次开始的最短间隔。",
+        "checkpointMaxConcurrent": "同时进行中的 checkpoint 数量上限。",
+        "checkpointTolerableFailures": "连续失败多少次 checkpoint 后运行失败。",
+        "checkpointRetained": "保留的已完成 checkpoint 数量，更早的会被删除。",
+        "checkpointExternalized": "取消的运行保留还是删除其 checkpoint；失败的运行总是保留。",
+        "checkpointOnFinish": "有界运行提交前，记录包含 sink 预提交内容的最后一次 checkpoint。",
+        "restartStrategy": "none 在第一次失败时让运行失败；fixed-delay、exponential-backoff 和 failure-rate 会重启运行。",
+        "restartAttempts": "总共的重启次数。",
+        "restartDelay": "每次重启前的等待时间。",
+        "restartInitial": "第一次重启前的等待时间。",
+        "restartMax": "最长的等待时间。",
+        "restartMultiplier": "每次等待比上一次长多少倍。",
+        "restartResetAfter": "无失败地运行这么久之后，下一次等待重新从第一次的时长开始。",
+        "restartMaxFailures": "统计窗口内允许的失败次数。",
+        "restartInterval": "统计失败次数的时间窗口。",
+        "retryAttempts": "失败的运行开始新尝试的次数；0 表示不重试。",
+        "retryInitial": "第一次重试前的等待时间。",
+        "retryMax": "重试前最长的等待时间。",
+        "retryMultiplier": "每次等待比上一次长多少倍。",
+        "retryOn": "需要重试的错误类别、错误码或 TRANSIENT，用逗号分隔。",
+        "retryResume": "新尝试从哪里开始：auto、最近的 checkpoint 或从头开始。",
+        "retryWithin": "提交后多长时间内仍可重试；未设置时不限。",
+        "timeoutRun": "运行跨所有尝试最多可以执行多久，不含等待 slot 和暂停的时间；未设置时不限。",
+        "timeoutQueue": "运行最多可以等待 slot 多久；未设置时取集群的 scheduler.slot-request-timeout。",
+        "timeoutAction": "运行时间用完后怎么做：取消，或做 savepoint 后停止。"
+      }
     }
   },
   "runs": {

@@ -12,7 +12,7 @@
 import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
 import { EXAMPLE_JOB } from "../src/features/job-editor/example";
-import { MAPPED_SHOT } from "./jobs";
+import { MAPPED_SHOT, RECOVERY_SHOT } from "./jobs";
 import { mockServer, RUN_ID } from "./mocks";
 
 const OUT = fileURLToPath(new URL("../../docs/public/screenshots/ui/", import.meta.url));
@@ -28,6 +28,10 @@ interface Shot {
   tab?: Record<"en-US" | "zh-CN", string>;
   /** A button to press before the screenshot, per language, and text to wait for afterwards. */
   click?: { button: Record<"en-US" | "zh-CN", string>; then?: string | Record<"en-US" | "zh-CN", string> };
+  /** A choice (radio) to pick before the screenshot, per language. */
+  pick?: Record<"en-US" | "zh-CN", string>;
+  /** A heading to scroll into view before the screenshot, per language. */
+  scroll?: Record<"en-US" | "zh-CN", string>;
 }
 
 const PAGES: Shot[] = [
@@ -123,6 +127,14 @@ const PAGES: Shot[] = [
     click: { button: { "en-US": "Dry run", "zh-CN": "试运行" }, then: "Margaret" },
   },
   {
+    name: "job-editor-recovery",
+    path: "/editor",
+    ready: { "en-US": "Valid", "zh-CN": "合法" },
+    draft: RECOVERY_SHOT,
+    pick: { "en-US": "Recovery", "zh-CN": "恢复" },
+    scroll: { "en-US": "Restart strategy", "zh-CN": "重启策略" },
+  },
+  {
     name: "job-editor-problem",
     path: "/editor",
     ready: { "en-US": "1 problem(s)", "zh-CN": "1 个问题" },
@@ -146,6 +158,12 @@ for (const shot of PAGES) {
         await page.goto(shot.path);
         await expect(page.getByText(shot.ready[language], { exact: true })).toBeVisible();
         if (shot.tab) await page.getByRole("tab", { name: shot.tab[language] }).click();
+        if (shot.pick) await page.getByRole("radio", { name: shot.pick[language], exact: true }).click();
+        if (shot.scroll) {
+          await page.getByRole("heading", { name: shot.scroll[language], exact: true }).evaluate((heading) => {
+            heading.scrollIntoView({ block: "start" });
+          });
+        }
         if (shot.click) {
           await page.getByRole("button", { name: shot.click.button[language], exact: true }).click();
           const then = typeof shot.click.then === "string" ? shot.click.then : shot.click.then?.[language];

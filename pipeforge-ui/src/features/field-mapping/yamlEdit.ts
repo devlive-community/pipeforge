@@ -370,3 +370,91 @@ export function appendNode(source: string, section: string, node: { id: string; 
   else document.set(section, list ? [list, node] : [node]);
   return document.toString();
 }
+
+// ------------------------------------------------------------------ env
+
+/** The sections env settings are written before when the job has no env yet. */
+const SECTIONS = ["source", "transform", "sink"];
+
+/** Keys of env that hold maps of their own and are not flattened. */
+const ENV_MAPS = new Set(["variables"]);
+
+function flattenEnv(value: unknown, prefix: string, out: Record<string, unknown>) {
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    for (const [key, each] of Object.entries(value as Record<string, unknown>)) {
+      const full = prefix ? `${prefix}.${key}` : key;
+      if (!prefix && ENV_MAPS.has(key)) out[full] = each;
+      else flattenEnv(each, full, out);
+    }
+  } else if (prefix) {
+    out[prefix] = value;
+  }
+}
+
+/**
+ * The settings of the job's env by their full keys: `checkpoint.interval` whether it is written
+ * flat or nested as `checkpoint: { interval: ... }`; empty when the text does not parse.
+ */
+export function readEnvOptions(source: string): Record<string, unknown> {
+  const document = parseDocument(source, PARSE);
+  if (document.errors.length > 0 || !isMap(document.contents)) return {};
+  const env = document.contents.get("env", true);
+  const out: Record<string, unknown> = {};
+  if (isMap(env)) flattenEnv(env.toJSON(), "", out);
+  return out;
+}
+
+/** The maps from env down to the one holding `key`, with the key there; undefined when not set. */
+function locate(map: YAMLMap, key: string): Array<{ map: YAMLMap; key: string }> | undefined {
+  if (pairOf(map, key)) return [{ map, key }];
+  for (const pair of map.items as Pair<YamlNode, YamlNode>[]) {
+    const name = scalar(pair.key);
+    if (name && key.startsWith(name + ".") && isMap(pair.value)) {
+      const rest = locate(pair.value, key.slice(name.length + 1));
+      if (rest) return [{ map, key: name }, ...rest];
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Sets a setting of the job's env, keeping the rest of the text as written: where the key is
+ * already written (flat or nested) it is changed there, else it is added flat to env, which is
+ * created before the first node section when the job has none. `undefined` (or an empty list)
+ * removes it, and a nested map it leaves empty. The text is returned unchanged when it does not
+ * parse.
+ */
+export function setEnvOption(source: string, key: string, value: unknown): string {
+  const document = parseDocument(source, PARSE);
+  const root = document.contents;
+  if (document.errors.length > 0 || !isMap(root)) return source;
+  const removing = value === undefined || (Array.isArray(value) && value.length === 0);
+  const envPair = pairOf(root, "env");
+  const env = envPair?.value;
+  if (isMap(env)) {
+    const path = locate(env, key);
+    if (path) {
+      // removing the only key of a nested map removes the map
+      let at = path.length - 1;
+      while (removing && at > 0 && (path[at] as { map: YAMLMap }).map.items.length === 1) at--;
+      const target = path[at] as { map: YAMLMap; key: string };
+      return writeOption(target.map, source, target.key, removing ? undefined : value);
+    }
+    if (removing) return source;
+    if (env.items.length > 0 || env.flow) return writeOption(env, source, key, value);
+  }
+  if (removing) return source;
+  const line = key + ": " + (Array.isArray(value) ? listText(value.map(String)) : flowText(value));
+  if (envPair) {
+    // env: with nothing after it
+    const colon = source.indexOf(":", envPair.key.range?.[1] ?? 0);
+    const end = env ? contentEnd(env) : colon + 1;
+    return splice(source, colon + 1, end, "\n  " + line);
+  }
+  if (root.flow) return source;
+  const section = (root.items as Pair<YamlNode, YamlNode>[]).find((pair) => SECTIONS.includes(scalar(pair.key) ?? ""));
+  const start = section?.key.range?.[0];
+  if (start === undefined) return insertLines(source, contentEnd(root), "env:\n  " + line);
+  const at = lineStart(source, start);
+  return source.slice(0, at) + "env:\n  " + line + "\n" + source.slice(at);
+}

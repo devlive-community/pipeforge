@@ -69,6 +69,30 @@ order: 20
 
 <Screenshot name="job-editor-options" alt="作业编辑器中节点的选项" />
 
+## 恢复设置
+
+**节点配置**顶部的**恢复**把面板从节点切换到整个作业的恢复设置：作业如何保存进度、如何从失败中恢复。
+它们是 `env` 设置，编辑方式和节点选项相同，分为四组：
+
+| 分组 | 设置 | 参见 |
+|---|---|---|
+| Checkpoint | `checkpoint.enabled`、`interval`、`timeout`、`min-pause`、`max-concurrent`、`tolerable-failures`、`retained`、`externalized`、`on-finish` | [Checkpoint](../concepts/checkpoint) |
+| 重启策略 | `restart.strategy` 以及所选策略的等待设置 | [失败处理](../concepts/failure-handling) |
+| 运行级重试 | `retry.attempts`，之后是 `retry.backoff.*`、`retry.on`、`retry.resume`、`retry.within` | [失败处理](../concepts/failure-handling) |
+| 超时 | `timeout.run`、`timeout.queue`，设置了运行超时后还有 `timeout.action` | [失败处理](../concepts/failure-handling) |
+
+面板只显示适用的设置：关闭 checkpoint 后其余 checkpoint 设置会隐藏；每种重启策略只显示自己的等待设置（`fixed-delay`
+显示次数和间隔，`exponential-backoff` 显示首次等待、最长等待、倍数和重置时间，`failure-rate` 显示失败次数、时间窗口和间隔）；
+`retry.attempts` 大于 0 后才显示其余重试设置。空输入框中的占位文字就是默认值。
+
+- 定义中已有的设置在原位置修改，无论是平铺写法（`checkpoint.interval: 30s`）还是嵌套写法（`checkpoint:` 下写
+  `interval: 30s`）；新设置以平铺写法加入 `env`，作业没有 `env` 时会在第一个节点分组前创建
+- `retry.on` 接受用逗号或空格分隔的错误类别、错误码和 `TRANSIENT`，写成列表，例如 `retry.on: [TRANSIENT, PF-CONN-0001]`
+- 选择**默认**或清空输入框会删除该设置；删除嵌套映射中的最后一个键时会删除整个映射
+- 在拓扑或节点列表中选择节点会回到该节点的选项
+
+<Screenshot name="job-editor-recovery" alt="作业的恢复设置：exponential-backoff 重启及其等待设置" />
+
 ## 试运行与数据预览
 
 工具栏中的**试运行**在服务端运行作业，显示将要到达 Sink 的数据，但不写入任何地方：Sink 会被替换，甚至不会被规划。

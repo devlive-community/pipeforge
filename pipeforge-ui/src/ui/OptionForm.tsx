@@ -207,6 +207,7 @@ export function OptionForm({
   onChange,
   className,
   showDetails = true,
+  hideOptional = false,
 }: {
   options: OptionField[];
   labels: OptionFormLabels;
@@ -215,6 +216,8 @@ export function OptionForm({
   onChange?: (key: string, value: unknown) => void;
   className?: string;
   showDetails?: boolean;
+  /** Leaves out the badge of optional options, for forms where every option is optional. */
+  hideOptional?: boolean;
 }) {
   if (options.length === 0) return <p className="text-sm text-fg-muted">{empty}</p>;
   return (
@@ -224,7 +227,7 @@ export function OptionForm({
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-mono text-sm font-medium text-fg">{option.key}</span>
             <span className="font-mono text-xs text-fg-muted">{option.type}</span>
-            {showDetails || option.requirement !== "optional" ? (
+            {(showDetails && !hideOptional) || option.requirement !== "optional" ? (
               <Badge
                 tone={
                   option.requirement === "required"

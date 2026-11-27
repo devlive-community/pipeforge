@@ -202,3 +202,33 @@ test("adds, moves and connects a component in the topology", async ({ page }) =>
   await page.getByRole("button", { name: "Remove input orders" }).click();
   await expect(page.getByRole("textbox", { name: "Job definition (YAML)" })).toContainText("inputs: [fake]");
 });
+
+test("writes the recovery settings into env", async ({ page }) => {
+  await page.goto("/editor");
+  await expect(page.getByText("Valid", { exact: true })).toBeVisible();
+  await page.getByRole("radio", { name: "Recovery", exact: true }).click();
+  const checkpoints = page.getByRole("region", { name: "Checkpoints" });
+  const interval = checkpoints.getByRole("textbox", { name: "Value of checkpoint.interval" });
+  await interval.fill("30s");
+  await interval.press("Enter");
+  const restart = page.getByRole("region", { name: "Restart strategy" });
+  await restart.getByRole("button", { name: "Value of restart.strategy" }).click();
+  await page.getByRole("menuitemradio", { name: "failure-rate" }).click();
+  await expect(restart.getByRole("textbox", { name: "Value of restart.max-failures" })).toBeVisible();
+  await expect(restart.getByRole("textbox", { name: "Value of restart.attempts" })).toBeHidden();
+  const retry = page.getByRole("region", { name: "Run retry" });
+  const attempts = retry.getByRole("textbox", { name: "Value of retry.attempts" });
+  await attempts.fill("3");
+  await attempts.press("Enter");
+  const on = retry.getByRole("textbox", { name: "Value of retry.on" });
+  await on.fill("TRANSIENT CONN");
+  await on.press("Enter");
+
+  await page.getByRole("radio", { name: "YAML", exact: true }).click();
+  const yaml = page.getByRole("textbox", { name: "Job definition (YAML)" });
+  await expect(yaml).toContainText("checkpoint.interval: 30s");
+  await expect(yaml).toContainText("restart.strategy: failure-rate");
+  await expect(yaml).toContainText("retry.attempts: 3");
+  await expect(yaml).toContainText("retry.on: [TRANSIENT, CONN]");
+  await expect(page.getByText("Valid", { exact: true })).toBeVisible();
+});

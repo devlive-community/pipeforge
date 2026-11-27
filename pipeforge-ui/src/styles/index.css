@@ -607,6 +607,16 @@
   .editor-inspector {
     border-block-start: 1px solid var(--pf-border);
   }
+  .editor-inspector-switch {
+    padding: 0.6rem 0.7rem 0;
+  }
+  .editor-inspector-switch [role="radiogroup"] {
+    display: flex;
+    width: 100%;
+  }
+  .editor-inspector-switch [role="radio"] {
+    flex: 1;
+  }
   .editor-inspector-node {
     display: grid;
     grid-template-columns: minmax(0, 1fr);

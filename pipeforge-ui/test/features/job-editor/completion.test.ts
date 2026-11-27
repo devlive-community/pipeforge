@@ -28,7 +28,9 @@ describe("completion", () => {
   });
 
   it("offers env options, their values and the node defaults", () => {
-    expect(labels("version: 1\nenv:\n  parallelism: 2\n  |")).toEqual(["mode", "source", "transform", "sink"]);
+    const env = labels("version: 1\nenv:\n  parallelism: 2\n  |");
+    expect(env).toEqual(expect.arrayContaining(["mode", "checkpoint.interval", "source", "transform", "sink"]));
+    expect(env).not.toContain("parallelism");
     expect(labels("env:\n  mode: |")).toEqual(["batch", "streaming"]);
     expect(labels("env:\n  source:\n    |")).toEqual(["rows"]);
     expect(labels("env:\n  sink:\n    |")).toEqual(["limit"]);
