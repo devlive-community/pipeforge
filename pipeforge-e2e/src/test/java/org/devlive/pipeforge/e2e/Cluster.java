@@ -44,10 +44,23 @@ final class Cluster implements AutoCloseable {
     private final Map<String, Launch> launches = new LinkedHashMap<>();
     /** Jars every copy of the distribution gets in {@code lib}, such as the chaos framework's storage. */
     private final List<Path> extraJars = new ArrayList<>();
+    /** What every copy of the distribution gets before its process starts, such as a driver plugin. */
+    private final List<HomeSetup> setups = new ArrayList<>();
+
+    /** Prepares a copy of the distribution. */
+    @FunctionalInterface
+    interface HomeSetup {
+        void prepare(Path home) throws Exception;
+    }
 
     private record Launch(Path home, List<String> command, Map<String, String> environment) {}
 
     private final Map<String, Integer> workerPorts = new LinkedHashMap<>();
+    /** The RPC ports the workers advertise, when they differ from the ones they listen on. */
+    private final Map<String, Integer> advertisedPorts = new LinkedHashMap<>();
+    /** The masters of a cluster with standbys, by name, with their RPC ports. */
+    private final Map<String, Integer> masterPorts = new LinkedHashMap<>();
+
     private final HttpClient http =
             HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
     private int masterPort;
@@ -124,6 +137,15 @@ final class Cluster implements AutoCloseable {
                 script.toFile().setExecutable(true);
             }
         }
+        for (HomeSetup setup : setups) {
+            try {
+                setup.prepare(home);
+            } catch (IOException e) {
+                throw e;
+            } catch (Exception e) {
+                throw new IOException("preparing " + home + " failed", e);
+            }
+        }
         return home;
     }
 
@@ -147,6 +169,11 @@ final class Cluster implements AutoCloseable {
         processes.put(name, process);
         launches.put(name, new Launch(home, List.copyOf(command), Map.copyOf(environment)));
         return process;
+    }
+
+    /** Prepares every copy of the distribution made from now on with {@code setup}. */
+    void onEveryHome(HomeSetup setup) {
+        setups.add(setup);
     }
 
     /** Puts {@code jar} into the {@code lib} of every copy of the distribution made from now on. */
@@ -216,6 +243,47 @@ final class Cluster implements AutoCloseable {
         return home;
     }
 
+    /**
+     * Starts a master on each of {@code ports}, {@code master-1} and on, that elect their leader in the
+     * metastore of {@code settings} (with {@code PIPEFORGE_MASTER_METASTORE_URL}); returns the home
+     * of the first. Start the server on that metastore first: it creates the tables.
+     */
+    Path startMasters(int[] ports, Duration heartbeatTimeout, Map<String, String> settings) throws IOException {
+        Path first = null;
+        for (int i = 1; i <= ports.length; i++) {
+            String name = "master-" + i;
+            Path home = home(name);
+            int port = ports[i - 1];
+            Map<String, String> environment = environment("-Xms128m -Xmx768m");
+            environment.putAll(settings);
+            environment.put("PIPEFORGE_MASTER_HOST", "localhost");
+            environment.put("PIPEFORGE_MASTER_RPC_PORT", String.valueOf(port));
+            environment.put("PIPEFORGE_MASTER_HEARTBEAT_INTERVAL", "1s");
+            environment.put("PIPEFORGE_MASTER_HEARTBEAT_TIMEOUT", heartbeatTimeout.toSeconds() + "s");
+            launch(name, home, List.of(home.resolve("bin/pipeforge-master.sh").toString(), "run"), environment);
+            masterPorts.put(name, port);
+            if (first == null) {
+                first = home;
+                masterPort = port;
+            }
+        }
+        return first;
+    }
+
+    /** The masters of the cluster by name, with their RPC ports. */
+    Map<String, Integer> masters() {
+        return Map.copyOf(masterPorts);
+    }
+
+    /** The name of the master at {@code address}, such as {@code localhost:20123}. */
+    String masterAt(String address) {
+        return masterPorts.entrySet().stream()
+                .filter(e -> address.endsWith(":" + e.getValue()))
+                .map(Map.Entry::getKey)
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("no master at " + address + " among " + masterPorts));
+    }
+
     void startWorker(String name, int slots, String labels) throws IOException {
         startWorker(name, slots, labels, "localhost:" + masterPort, Map.of());
     }
@@ -226,8 +294,16 @@ final class Cluster implements AutoCloseable {
      */
     void startWorker(String name, int slots, String labels, String master, Map<String, String> settings)
             throws IOException {
+        startWorker(name, slots, labels, master, settings, freePorts(2));
+    }
+
+    /**
+     * Starts a worker on the RPC and data {@code ports} given, for example ones the chaos
+     * framework's proxies lead to while the worker advertises the proxies' ports.
+     */
+    void startWorker(String name, int slots, String labels, String master, Map<String, String> settings, int[] ports)
+            throws IOException {
         Path home = home(name);
-        int[] ports = freePorts(2);
         Map<String, String> environment = environment("-Xms128m -Xmx768m");
         environment.putAll(settings);
         environment.put("PIPEFORGE_WORKER_MASTER_ADDRESS", master);
@@ -238,10 +314,25 @@ final class Cluster implements AutoCloseable {
         environment.put("PIPEFORGE_WORKER_LABELS", labels);
         launch(name, home, List.of(home.resolve("bin/pipeforge-worker.sh").toString(), "run"), environment);
         workerPorts.put(name, ports[0]);
+        String advertised = settings.get("PIPEFORGE_WORKER_RPC_ADVERTISED_PORT");
+        if (advertised != null) {
+            advertisedPorts.put(name, Integer.parseInt(advertised));
+        }
     }
 
     /** Starts the server of the distribution with the master's plugins, polling the master often. */
     void startServer(Path masterHome) throws IOException {
+        startServer(
+                masterHome,
+                "localhost:" + masterPort,
+                List.of("--pipeforge.metastore.url=jdbc:h2:file:" + dir.resolve("metastore/pipeforge")));
+    }
+
+    /**
+     * Starts the server with the master's plugins on the masters at {@code masters} ({@code
+     * host:port,host:port}), with the metastore settings {@code metastore} as command line options.
+     */
+    void startServer(Path masterHome, String masters, List<String> metastore) throws IOException {
         serverPort = freePorts(1)[0];
         Path jar;
         try (Stream<Path> jars = Files.list(masterHome.resolve("lib/server"))) {
@@ -258,11 +349,12 @@ final class Cluster implements AutoCloseable {
                 "--server.address=127.0.0.1",
                 "--server.port=" + serverPort,
                 "--pipeforge.plugin.paths=" + masterHome.resolve("plugins"),
-                "--pipeforge.master.address=localhost:" + masterPort,
+                "--pipeforge.master.address=" + masters,
                 "--pipeforge.master.token=" + token,
                 "--pipeforge.master.poll-interval=500ms",
-                "--pipeforge.master.metrics-interval=1s",
-                "--pipeforge.metastore.url=jdbc:h2:file:" + dir.resolve("metastore/pipeforge"));
+                "--pipeforge.master.metrics-interval=1s");
+        command = new ArrayList<>(command);
+        command.addAll(metastore);
         launch("server", masterHome, command, Map.of());
     }
 
@@ -297,9 +389,9 @@ final class Cluster implements AutoCloseable {
         return new Command(process.exitValue(), Files.readString(out), Files.readString(err));
     }
 
-    /** The name of the worker whose RPC address is {@code address}. */
+    /** The name of the worker whose RPC address, bound or advertised, is {@code address}. */
     String workerAt(String address) {
-        return workerPorts.entrySet().stream()
+        return Stream.concat(advertisedPorts.entrySet().stream(), workerPorts.entrySet().stream())
                 .filter(e -> address.endsWith(":" + e.getValue()))
                 .map(Map.Entry::getKey)
                 .findFirst()

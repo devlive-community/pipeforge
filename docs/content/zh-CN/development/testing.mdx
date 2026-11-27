@@ -69,3 +69,37 @@ order: 65
 
 `ChaosFrameworkIT` 在一个 Master 和两个 Worker 上运行 40 秒，检验框架本身：Worker 被杀掉、停止、与 Master 断开，存储写入失败；
 之后每个故障都已注入并恢复，两个 Worker 重新连上。框架自己的单元测试检查计划由种子决定、代理的各种故障以及 faulty 存储。
+
+### 恢复场景
+
+`ChaosRecoveryIT` 是夜间运行的批处理场景。两个 Master 在 PostgreSQL 元数据库中选主，三个 Worker 和 Server 与它们组成集群，两个作业同时把同样的
+一百万行从 MySQL 复制到 PostgreSQL，限速使其运行时间与故障时长相当：
+
+| 作业 | 形态 | 要求的交付保证 |
+|---|---|---|
+| `orders-exactly` | Source 和 Sink 在同一个 Task 中（并行度 3），写入有主键的表 | 精确一次：Sink 随数据记录每个分片的进度（`resume.progress-table: on`，无法记录进度的写入端会失败） |
+| `orders-shuffled` | Sink 并行度为 2，数据要从一个 Worker 传到另一个 Worker | 至少一次：恢复后可能重写，但不会丢失 |
+
+两个作业都每 10 秒做一次 checkpoint，在故障持续期间不放弃重启（`restart.attempts: 1000`），其他失败则重试运行。进程之间的每条连接都经过代理：
+每个 Worker 通过各自的代理连接每个 Master，Master 和其他 Worker 通过代理连接某个 Worker，Worker 广播的就是这些代理的端口
+（`worker.rpc.advertised-port`、`worker.data.advertised-port`）。计划从以下故障中选取：
+
+- 杀掉或停止某个 Worker，或故障开始时的主 Master（`leader`）；
+- 每个 Worker 到每个 Master、Master 到每个 Worker、其他 Worker 到每个 Worker 的链路：断开、变慢或丢包；
+- 所有进程的 checkpoint 存储：写入失败、变慢或只保留半个文件。
+
+在由种子推出的计划中，取第一个六类故障都至少出现一次的计划，因此 `-Dpipeforge.chaos.seed` 仍能重放一次运行。结束后检查：
+
+- 每个故障都已注入并恢复，两个运行都以 `SUCCESS` 结束；
+- `orders-exactly` 恰好包含源表的数据：两张表按主键顺序并排读取，逐行比较每个值；
+- `orders-shuffled` 去重后的数据以同样的方式与源表比较：允许重复，不允许丢失或改变；
+- 集群恢复完整：三个 Worker，一主一备，主 Master 纪元大于 1。
+
+它需要 Docker 运行 MySQL 和 PostgreSQL，故障持续约 20 分钟，另加复制完成的时间，因此不在 CI 中运行。**Chaos** 工作流每晚运行它；
+手动启动时可以指定时长和要重放的种子。失败时日志、checkpoint、故障记录以及集群和运行的状态作为制品保留。本地运行：
+
+```bash
+tools/chaos/recovery.sh --minutes 4
+```
+
+`--seed <种子>` 重放失败时给出的种子，`--skip-build` 使用已构建的发行版。常规的端到端测试（`./mvnw verify`）不包含这个场景；`-Pchaos` 只运行它。

@@ -1,0 +1,75 @@
+#
+# Copyright (c) 2026 devlive-community/pipeforge
+#
+# Licensed under the MIT License. See the LICENSE file in the
+# project root for full license text.
+#
+# The chaos recovery scenario (development/testing): two masters, three workers and the server copy
+# a million rows from MySQL to PostgreSQL twice while workers and the leading master are killed,
+# links are cut and the checkpoint storage fails, for 20 minutes; then the targets are reconciled
+# row for row. Not part of CI. Nightly with a new seed; started by hand it can replay the seed of a
+# failure. A failure keeps the logs, checkpoints and the record of the faults as an artifact.
+
+name: Chaos
+
+on:
+  schedule:
+    - cron: '0 18 * * *'
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: How long the faults go on
+        default: '20'
+      seed:
+        description: The seed of a run to replay; empty for a new one
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: chaos
+  cancel-in-progress: false
+
+jobs:
+  recovery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version-file: .java-version
+          cache: maven
+      - name: Run the recovery scenario
+        env:
+          MINUTES: ${{ inputs.minutes || '20' }}
+          SEED: ${{ inputs.seed }}
+        run: |
+          if [ -n "$SEED" ]; then
+            tools/chaos/recovery.sh --minutes "$MINUTES" --seed "$SEED"
+          else
+            tools/chaos/recovery.sh --minutes "$MINUTES"
+          fi
+      - name: Add the faults to the summary
+        if: always()
+        run: |
+          for record in pipeforge-e2e/target/chaos/*/injections.jsonl; do
+            [ -f "$record" ] || continue
+            {
+              echo "### $(dirname "$record" | xargs basename)"
+              echo '```'
+              cat "$record"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          done
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: chaos-recovery-${{ github.run_id }}
+          path: |
+            pipeforge-e2e/target/chaos/
+            pipeforge-e2e/target/chaos-recovery/logs/
+          if-no-files-found: ignore
+          retention-days: 30

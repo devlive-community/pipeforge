@@ -27,6 +27,11 @@ final class ClusterFaults implements Faults, AutoCloseable {
 
     private final Cluster cluster;
     private final Map<String, FaultProxy> links = new LinkedHashMap<>();
+    /** Targets that stand for a process found when the fault is injected, such as the leading master. */
+    private final Map<String, java.util.concurrent.Callable<String>> aliases = new LinkedHashMap<>();
+    /** The process each process fault went to, by injection, to start that one again. */
+    private final Map<Integer, String> resolved = new java.util.concurrent.ConcurrentHashMap<>();
+
     private final Path control;
     private final long seed;
 
@@ -61,11 +66,28 @@ final class ClusterFaults implements Faults, AutoCloseable {
         return Target.link(name);
     }
 
+    /**
+     * A process target that stands for the process {@code resolve} names when a fault is injected,
+     * such as {@code leader} for the master that leads then.
+     */
+    Target alias(String name, java.util.concurrent.Callable<String> resolve) {
+        aliases.put(name, resolve);
+        return Target.process(name);
+    }
+
+    /** The process a fault of {@code injection} goes to. */
+    private String process(Injection injection) throws Exception {
+        var alias = aliases.get(injection.target());
+        String name = alias == null ? injection.target() : alias.call();
+        resolved.put(injection.number(), name);
+        return name;
+    }
+
     @Override
     public void inject(Injection injection) throws Exception {
         switch (injection.fault()) {
-            case KILL -> cluster.kill(injection.target());
-            case TERM -> cluster.terminate(injection.target());
+            case KILL -> cluster.kill(process(injection));
+            case TERM -> cluster.terminate(process(injection));
             case PARTITION -> links.get(injection.target()).partition();
             case DELAY -> links.get(injection.target()).delay(injection.param());
             case LOSS -> links.get(injection.target()).loss((int) injection.param());
@@ -78,7 +100,7 @@ final class ClusterFaults implements Faults, AutoCloseable {
     @Override
     public void heal(Injection injection) throws Exception {
         switch (injection.fault().kind()) {
-            case PROCESS -> cluster.restart(injection.target());
+            case PROCESS -> cluster.restart(resolved.getOrDefault(injection.number(), injection.target()));
             case LINK -> links.get(injection.target()).heal();
             case STORAGE -> StorageControl.OK.write(control);
         }

@@ -88,3 +88,47 @@ and the metrics the scenario read in the same directory.
 workers are killed, stopped and cut off from the master, and the storage fails; afterwards every
 fault was injected and healed and both workers are connected again. The framework's own unit
 tests check that plans follow from their seeds, the proxy's faults and the faulty storage.
+
+### The recovery scenario
+
+`ChaosRecoveryIT` is the batch scenario of the nightly run. Two masters elect their leader in a
+PostgreSQL metastore, three workers and the server run on it, and two jobs copy the same million
+rows from MySQL into PostgreSQL at the same time, throttled to last about as long as the faults:
+
+| Job | Shape | Delivery it is held to |
+|---|---|---|
+| `orders-exactly` | Source and sink in one task (parallelism 3), into a table with a primary key | Exactly once: the sink records the progress of every split with its rows (`resume.progress-table: on`, so a writer without it fails) |
+| `orders-shuffled` | The sink with parallelism 2, so rows cross from one worker to another | At least once: a row may be written again after a restore, never lost |
+
+Both jobs take a checkpoint every 10 seconds, restart without giving up while the faults go on
+(`restart.attempts: 1000`) and retry their run on other failures. Every connection between the
+processes goes through a proxy: each worker reaches each master through its own, and the masters
+and the other workers reach a worker through proxies whose ports it advertises
+(`worker.rpc.advertised-port`, `worker.data.advertised-port`). The plan picks among
+
+- killing or stopping a worker, or the master that leads when the fault starts (`leader`),
+- the links from each worker to each master, from the masters to each worker and from the other
+  workers to each worker: cut, slowed down or losing packets,
+- the checkpoint storage of every process: failing, stalling or keeping half files,
+
+and of the plans that follow from the seed it takes the first that has at least one fault of each
+of these six kinds, so `-Dpipeforge.chaos.seed` still replays a run. Afterwards:
+
+- every fault was injected and healed, and both runs ended with `SUCCESS`;
+- `orders-exactly` holds exactly the rows of the source: both tables are read side by side in the
+  order of their keys and every value of every row is compared;
+- the distinct rows of `orders-shuffled` are the rows of the source in the same way: copies are
+  allowed, a lost or changed row is not;
+- the cluster is whole: three workers, a leader and a standby, and a leader epoch above 1.
+
+It needs Docker for MySQL and PostgreSQL and takes about 20 minutes of faults plus the time the
+copies need to finish, so it is not part of CI. The **Chaos** workflow runs it nightly; started by
+hand it takes the length and a seed to replay. A failure keeps the logs, checkpoints, the record of
+the faults and the state of the cluster and the runs as an artifact. Locally:
+
+```bash
+tools/chaos/recovery.sh --minutes 4
+```
+
+`--seed <seed>` replays the seed a failure names, and `--skip-build` uses the distribution already
+built. The regular end-to-end run (`./mvnw verify`) leaves the scenario out; `-Pchaos` runs only it.
