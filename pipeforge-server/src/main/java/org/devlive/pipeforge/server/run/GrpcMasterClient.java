@@ -37,12 +37,18 @@ public final class GrpcMasterClient implements MasterClient {
     private final AutoCloseable channel;
     private final java.util.function.Supplier<String> address;
     private final DispatcherServiceGrpc.DispatcherServiceBlockingStub stub;
+    /** The masters of a cluster with standbys; {@code null} with one master. */
+    private final org.devlive.pipeforge.engine.rpc.grpc.@Nullable MasterChannel masters;
+
+    /** How long the server waits for a master that is not the leader to say what it is. */
+    static final Duration PROBE_TIMEOUT = Duration.ofSeconds(2);
 
     /** To one master. */
     public GrpcMasterClient(ManagedChannel channel, String address) {
         this.channel = channel::shutdownNow;
         this.address = () -> address;
         this.stub = DispatcherServiceGrpc.newBlockingStub(channel);
+        this.masters = null;
     }
 
     /** To the leader among the masters of a cluster, which the channel follows. */
@@ -50,6 +56,7 @@ public final class GrpcMasterClient implements MasterClient {
         this.channel = channel;
         this.address = channel::address;
         this.stub = DispatcherServiceGrpc.newBlockingStub(channel);
+        this.masters = channel;
     }
 
     @Override
@@ -202,13 +209,76 @@ public final class GrpcMasterClient implements MasterClient {
                                         org.devlive.pipeforge.engine.rpc.WorkerHealthProto.fromProto(w.getHealth()))
                                 : null))
                 .toList();
+        // the master that answered leads; the others say what they are
+        String leader = address();
         return ClusterView.of(
                 new ClusterView.Master(
-                        address(),
+                        leader,
                         status.getEngineVersion(),
                         status.getProtocolVersion(),
                         Instant.ofEpochMilli(status.getStartedMs())),
+                probe(leader),
                 workers);
+    }
+
+    /** Every configured master with what it is now, the leader as it is; asked at the same time. */
+    private List<ClusterView.MasterNode> probe(String leader) {
+        var channel = masters;
+        if (channel == null || channel.addresses().size() < 2) {
+            return List.of(new ClusterView.MasterNode(leader, ClusterView.MasterRole.LEADER, null));
+        }
+        var request = org.devlive.pipeforge.engine.rpc.proto.ClusterRequest.newBuilder()
+                .setHeader(header())
+                .build();
+        java.util.Map<String, java.util.concurrent.Future<?>> answers = new java.util.LinkedHashMap<>();
+        for (String other : channel.addresses()) {
+            if (!other.equals(leader)) {
+                answers.put(
+                        other,
+                        DispatcherServiceGrpc.newFutureStub(channel.direct(other))
+                                .withDeadlineAfter(PROBE_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)
+                                .getCluster(request));
+            }
+        }
+        List<ClusterView.MasterNode> nodes = new java.util.ArrayList<>();
+        for (String each : channel.addresses()) {
+            var answer = answers.get(each);
+            nodes.add(
+                    answer == null
+                            ? new ClusterView.MasterNode(each, ClusterView.MasterRole.LEADER, null)
+                            : role(each, answer));
+        }
+        return nodes;
+    }
+
+    private static ClusterView.MasterNode role(String address, java.util.concurrent.Future<?> answer) {
+        try {
+            answer.get(PROBE_TIMEOUT.toMillis() + 500, TimeUnit.MILLISECONDS);
+            // another master that leads: the server follows it with its next call
+            return new ClusterView.MasterNode(address, ClusterView.MasterRole.LEADER, null);
+        } catch (java.util.concurrent.ExecutionException e) {
+            StatusRuntimeException error = e.getCause() instanceof StatusRuntimeException s ? s : null;
+            if (error != null && error.getTrailers() != null) {
+                var info = error.getTrailers().get(org.devlive.pipeforge.engine.rpc.grpc.RpcErrors.ERROR);
+                if (info != null && info.getCode().equals(ErrorCode.NOT_LEADER.id())) {
+                    return new ClusterView.MasterNode(address, ClusterView.MasterRole.STANDBY, null);
+                }
+            }
+            String problem = error != null
+                    ? error.getStatus().getCode() + ": "
+                            + String.valueOf(error.getStatus().getDescription())
+                    : String.valueOf(e.getCause());
+            return new ClusterView.MasterNode(address, ClusterView.MasterRole.UNREACHABLE, problem);
+        } catch (java.util.concurrent.TimeoutException e) {
+            answer.cancel(true);
+            return new ClusterView.MasterNode(
+                    address,
+                    ClusterView.MasterRole.UNREACHABLE,
+                    "no answer within " + PROBE_TIMEOUT.toSeconds() + " s");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return new ClusterView.MasterNode(address, ClusterView.MasterRole.UNREACHABLE, "interrupted");
+        }
     }
 
     @Override

@@ -6,7 +6,9 @@
  */
 
 import type { WorkerHealth } from "@pipeforge/client";
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { secondsSince } from "@/features/cluster/Masters";
 import { slotJobs } from "@/features/cluster/ClusterPage";
 import { diskLevel, healthWarnings, heapLevel } from "@/features/cluster/WorkerHealth";
 import { usePreferences } from "@/state/preferences";
@@ -163,6 +165,114 @@ describe("ClusterPage", () => {
     expect(
       healthWarnings({ ...HEALTH, heapPercent: 10, leakedClassLoaders: 0, runs: [{ run: "r", usedBytes: 1 }] }),
     ).toEqual([{ id: "paused", level: "warning" }]);
+  });
+
+  it("shows the masters, their roles and the lease of the leader", async () => {
+    const renewedAt = new Date(Date.now() - 3_000).toISOString();
+    fakeServer({
+      "/api/v1/cluster": {
+        ...CLUSTER,
+        masters: [
+          { address: "10.0.0.10:6123", role: "LEADER" },
+          { address: "10.0.0.20:6123", role: "STANDBY" },
+          { address: "10.0.0.30:6123", role: "UNREACHABLE", problem: "UNAVAILABLE: refused" },
+        ],
+        leadership: {
+          address: "10.0.0.10:6123",
+          epoch: 7,
+          acquiredAt: "2026-11-24T02:14:09Z",
+          renewedAt,
+          released: false,
+        },
+      },
+    });
+    renderApp("/cluster");
+    const masters = await screen.findByRole("list", { name: "Masters of the cluster" });
+    const rows = within(masters).getAllByRole("listitem");
+    expect(within(rows[0] as HTMLElement).getByText("Leader")).toBeInTheDocument();
+    expect(within(rows[1] as HTMLElement).getByText("Standby")).toBeInTheDocument();
+    expect(within(rows[2] as HTMLElement).getByText("Unreachable")).toBeInTheDocument();
+    expect(within(rows[2] as HTMLElement).getByText("UNAVAILABLE: refused")).toBeInTheDocument();
+    expect(screen.getByText("Leader epoch")).toBeInTheDocument();
+    expect(screen.getByText("7")).toBeInTheDocument();
+    expect(screen.getByText("Leading since")).toBeInTheDocument();
+    expect(screen.getByText(/^[34] s ago$/)).toBeInTheDocument();
+  });
+
+  it("says when the leader gave its lease up, and when there is no lease", async () => {
+    fakeServer({
+      "/api/v1/cluster": {
+        ...CLUSTER,
+        masters: [
+          { address: "a:6123", role: "LEADER" },
+          { address: "b:6123", role: "STANDBY" },
+        ],
+        leadership: {
+          address: "a:6123",
+          epoch: 2,
+          acquiredAt: "2026-11-24T02:14:09Z",
+          renewedAt: "2026-11-24T02:15:09Z",
+          released: true,
+        },
+      },
+    });
+    const { unmount } = renderApp("/cluster");
+    expect(await screen.findByText(/^The leader gave its lease up/)).toBeInTheDocument();
+    unmount();
+
+    fakeServer({
+      "/api/v1/cluster": {
+        ...CLUSTER,
+        masters: [
+          { address: "a:6123", role: "LEADER" },
+          { address: "b:6123", role: "STANDBY" },
+        ],
+      },
+    });
+    renderApp("/cluster");
+    expect(await screen.findByText(/^No lease in the metastore/)).toBeInTheDocument();
+    expect(screen.queryByText("Leader epoch")).not.toBeInTheDocument();
+  });
+
+  it("drains a worker and gives it tasks again", async () => {
+    let draining = false;
+    const requests = fakeServer({
+      "/api/v1/cluster": () => ({
+        ...CLUSTER,
+        workers: [{ ...WORKER, draining }],
+      }),
+      "/api/v1/cluster/workers/worker-1/drain": () => {
+        draining = true;
+        return [200, {}];
+      },
+      "/api/v1/cluster/workers/worker-1/uncordon": () => [
+        409,
+        { code: "PF-CLUS-0020", message: "worker-1 is not registered" },
+      ],
+    });
+    renderApp("/cluster");
+    await userEvent.click(await screen.findByRole("button", { name: "Drain" }));
+    const dialog = screen.getByRole("dialog", { name: "Drain worker-1?" });
+    expect(dialog).toHaveTextContent("The worker takes no new tasks");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Drain" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(requests.some((r) => r.path.endsWith("/drain"))).toBe(true);
+    expect(await screen.findByText("Draining")).toBeInTheDocument();
+    expect(screen.getByText("Takes no new tasks; its running tasks finish here.")).toBeInTheDocument();
+
+    // the server refuses: the dialog stays open with why
+    await userEvent.click(screen.getByRole("button", { name: "Uncordon" }));
+    const again = screen.getByRole("dialog", { name: "Uncordon worker-1?" });
+    await userEvent.click(within(again).getByRole("button", { name: "Uncordon" }));
+    expect(await within(again).findByRole("alert")).toHaveTextContent(
+      "The worker could not be changed: worker-1 is not registered",
+    );
+  });
+
+  it("counts the seconds since a time", () => {
+    expect(secondsSince("2026-11-26T10:00:00Z", Date.parse("2026-11-26T10:00:05.4Z"))).toBe(5);
+    expect(secondsSince("2026-11-26T10:00:10Z", Date.parse("2026-11-26T10:00:05Z"))).toBe(0);
+    expect(secondsSince(undefined, 0)).toBeNull();
   });
 
   it("marks a worker whose heartbeat is late", async () => {

@@ -82,6 +82,19 @@ public final class MasterChannel extends Channel implements AutoCloseable {
         return configured;
     }
 
+    /**
+     * A channel to one configured master that does not follow the leader: to ask each master how it
+     * is. It is closed with this channel.
+     *
+     * @throws IllegalArgumentException for an address that is not configured
+     */
+    public Channel direct(String address) {
+        if (!configured.contains(address)) {
+            throw new IllegalArgumentException(address + " is not one of the masters " + configured);
+        }
+        return channel(address);
+    }
+
     private synchronized ManagedChannel channel(String address) {
         ManagedChannel channel = channels.get(address);
         if (channel == null) {

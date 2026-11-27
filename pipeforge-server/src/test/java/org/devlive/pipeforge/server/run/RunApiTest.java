@@ -453,6 +453,10 @@ class RunApiTest {
         String cluster = getJson("/api/v1/cluster");
         assertThat((String) JsonPath.read(cluster, "$.master.address")).isEqualTo("in-process");
         assertThat((String) JsonPath.read(cluster, "$.master.protocol")).isEqualTo("1.0");
+        assertThat((String) JsonPath.read(cluster, "$.masters[0].role")).isEqualTo("LEADER");
+        assertThat((Object) JsonPath.read(cluster, "$.leadership"))
+                .as("one master elects no leader")
+                .isNull();
         assertThat((String) JsonPath.read(cluster, "$.workers[0].labels.zone")).isEqualTo("a");
         assertThat((Integer) JsonPath.read(cluster, "$.workers[0].cpuCores")).isEqualTo(8);
         assertThat((String) JsonPath.read(cluster, "$.workers[0].slots[0].job")).isEqualTo("orders");

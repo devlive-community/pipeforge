@@ -36,7 +36,7 @@
   "paths" : {
     "/api/v1/cluster" : {
       "get" : {
-        "description" : "The master and every registered worker with its slots, labels, resources and last heartbeat, and how many slots runs hold. HTTP 503 without a master or when it cannot be reached.",
+        "description" : "The leading master, every configured master with whether it leads, stands by or does not answer, the lease of the leader in the metastore (null when the masters elect no leader), every registered worker with its slots, labels, resources, last heartbeat, health and whether it is drained, and how many slots runs hold. HTTP 503 without a master or when the leader cannot be reached.",
         "operationId" : "getCluster",
         "responses" : {
           "200" : {
@@ -83,7 +83,7 @@
         "summary" : "Get the cluster",
         "tags" : [ "cluster" ],
         "x-zh-CN" : {
-          "description" : "Master 以及每个已注册的 Worker：Slot、标签、资源和最近一次心跳，以及运行占用的 Slot 数。没有 Master 或无法连接 Master 时返回 HTTP 503。",
+          "description" : "主 Master、每个已配置的 Master 是主、备还是无法连接，元数据库中主 Master 的租约（Master 不选主时为 null），每个已注册的 Worker：Slot、标签、资源、最近一次心跳、健康状况和是否下线中，以及运行占用的 Slot 数。没有 Master 或无法连接主 Master 时返回 HTTP 503。",
           "summary" : "查看集群"
         }
       }
@@ -2218,8 +2218,17 @@
       "ClusterView" : {
         "type" : "object",
         "properties" : {
+          "leadership" : {
+            "$ref" : "#/components/schemas/Leadership"
+          },
           "master" : {
             "$ref" : "#/components/schemas/Master"
+          },
+          "masters" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/MasterNode"
+            }
           },
           "slots" : {
             "type" : "integer",
@@ -2722,6 +2731,29 @@
           }
         }
       },
+      "Leadership" : {
+        "type" : "object",
+        "properties" : {
+          "acquiredAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "address" : {
+            "type" : "string"
+          },
+          "epoch" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "released" : {
+            "type" : "boolean"
+          },
+          "renewedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
       "LeakedClassLoader" : {
         "type" : "object",
         "properties" : {
@@ -2769,6 +2801,21 @@
           },
           "version" : {
             "type" : "string"
+          }
+        }
+      },
+      "MasterNode" : {
+        "type" : "object",
+        "properties" : {
+          "address" : {
+            "type" : "string"
+          },
+          "problem" : {
+            "type" : "string"
+          },
+          "role" : {
+            "type" : "string",
+            "enum" : [ "LEADER", "STANDBY", "UNREACHABLE" ]
           }
         }
       },

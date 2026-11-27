@@ -18,7 +18,7 @@ export interface paths {
         };
         /**
          * Get the cluster
-         * @description The master and every registered worker with its slots, labels, resources and last heartbeat, and how many slots runs hold. HTTP 503 without a master or when it cannot be reached.
+         * @description The leading master, every configured master with whether it leads, stands by or does not answer, the lease of the leader in the metastore (null when the masters elect no leader), every registered worker with its slots, labels, resources, last heartbeat, health and whether it is drained, and how many slots runs hold. HTTP 503 without a master or when the leader cannot be reached.
          */
         get: operations["getCluster"];
         put?: never;
@@ -667,7 +667,9 @@ export interface components {
             task?: string;
         };
         ClusterView: {
+            leadership?: components["schemas"]["Leadership"];
             master?: components["schemas"]["Master"];
+            masters?: components["schemas"]["MasterNode"][];
             /** Format: int32 */
             slots?: number;
             /** Format: int32 */
@@ -841,6 +843,16 @@ export interface components {
             textual?: boolean;
             valueNode?: boolean;
         };
+        Leadership: {
+            /** Format: date-time */
+            acquiredAt?: string;
+            address?: string;
+            /** Format: int64 */
+            epoch?: number;
+            released?: boolean;
+            /** Format: date-time */
+            renewedAt?: string;
+        };
         LeakedClassLoader: {
             holders?: string[];
             plugin?: string;
@@ -858,6 +870,12 @@ export interface components {
             /** Format: date-time */
             startedAt?: string;
             version?: string;
+        };
+        MasterNode: {
+            address?: string;
+            problem?: string;
+            /** @enum {string} */
+            role?: "LEADER" | "STANDBY" | "UNREACHABLE";
         };
         Node: {
             boundedness?: string;

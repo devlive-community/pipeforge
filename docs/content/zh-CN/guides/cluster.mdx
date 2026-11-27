@@ -1,6 +1,6 @@
 ---
 title: 集群
-description: 在 Web UI 中查看集群的 Master 和 Worker：Slot、占用 Slot 的作业、标签、资源、心跳和健康状况。
+description: 在 Web UI 中查看集群的 Master 和 Worker：主 Master 及其租约、Slot、占用 Slot 的作业、标签、资源、心跳和健康状况，以及下线 Worker。
 order: 24
 ---
 
@@ -11,8 +11,20 @@ order: 24
 
 ## Master 与 Slot
 
-第一行显示 Master（RPC 地址、版本、协议和启动时间）、运行占用的 Slot 比例，以及已连接的 Worker 数量。一个 Slot 可以运行一个 Task；
-一次运行占用的 Slot 数由作业的并行度决定。
+第一行显示 Master、运行占用的 Slot 比例，以及已连接的 Worker 数量。一个 Slot 可以运行一个 Task；一次运行占用的 Slot 数由作业的
+并行度决定。
+
+**Master** 卡片列出 Server 配置的每个 Master（`pipeforge.master.address`）以及它当前的角色：**主**、**备**（等待接管，拒绝调用）
+或**无法连接**（附原因）。下方是主 Master 的版本、协议和启动时间；Master 选主时（见[备 Master](../operations/deployment#备-master)），
+还显示它在元数据库中的租约：
+
+| 行 | 显示 |
+|---|---|
+| 主 Master 纪元 | 每换一次主加一；之前的主 Master 发出的请求会被拒绝 |
+| 成为主 Master 的时间 | 主 Master 获得租约的时间，即最近一次切换 |
+| 租约续期 | 主 Master 上次续期是多久以前；它每隔 `master.leader.lease` 的三分之一续期一次 |
+
+主 Master 交出租约（`pipeforge cluster failover`）而备 Master 尚未接管时，卡片会说明这一点。
 
 ## Worker
 
@@ -30,6 +42,12 @@ order: 24
 
 超过 15 秒（默认心跳间隔 5 秒的三倍）没有心跳的 Worker 会标记为**心跳延迟**。默认情况下，Master 在 30 秒没有心跳后认为 Worker 已丢失
 （`master.heartbeat.timeout`），让它上面的 Task 失败，并将它从页面中移除。
+
+## 下线 Worker
+
+Worker 卡片底部的**下线**让它不再接收新的 Task，正在运行的 Task 在原处运行完。操作前会先确认；下线的 Worker 标为**下线中**，
+直到**恢复调度**让它重新接收 Task。这与 `pipeforge cluster drain` 和 `uncordon` 相同（见[运维演练](../operations/deployment#运维演练)）：
+状态只保存在主 Master 的内存中，Worker 重新注册后仍保持下线，但主 Master 切换后会丢失。
 
 ## 健康状况
 

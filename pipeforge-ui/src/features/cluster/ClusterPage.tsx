@@ -7,12 +7,14 @@
 
 import { ApiError, type ClusterView } from "@pipeforge/client";
 import { useCluster } from "@/api/queries";
-import { formatBytes, formatCount, formatTime } from "@/features/runs/format";
+import { formatBytes, formatCount } from "@/features/runs/format";
 import { useT } from "@/i18n";
 import { usePreferences } from "@/state/preferences";
 import { Badge, Card, DescriptionList, Empty, PageHeader } from "@/ui";
 import { cx } from "@/ui/cx";
 import { LoadingPanel } from "@/ui/LoadingPanel";
+import { DrainControl } from "./DrainControl";
+import { MastersCard } from "./Masters";
 import { HealthBadges, HealthSection } from "./WorkerHealth";
 
 type Worker = NonNullable<ClusterView["workers"]>[number];
@@ -53,12 +55,14 @@ function WorkerCard({ worker }: { worker: Worker }) {
       title={<span className="font-mono">{worker.id}</span>}
       actions={
         <span className="flex flex-wrap justify-end gap-1">
+          {worker.draining ? <Badge tone="info">{t("cluster.drain.badge")}</Badge> : null}
           {late ? <Badge tone="warning">{t("cluster.late")}</Badge> : null}
           <HealthBadges health={worker.health} />
         </span>
       }
     >
       {late ? <p className="mb-3 text-sm text-warning">{t("cluster.lateHint")}</p> : null}
+      {worker.draining ? <p className="mb-3 text-sm text-info">{t("cluster.drain.hint")}</p> : null}
       <div
         role="img"
         aria-label={t("cluster.slotGrid", { worker: worker.id ?? "", used, total: slots.length })}
@@ -112,6 +116,9 @@ function WorkerCard({ worker }: { worker: Worker }) {
           ]}
         />
       </div>
+      <div className="mt-4 flex justify-end">
+        <DrainControl worker={worker.id ?? ""} draining={worker.draining ?? false} />
+      </div>
       <HealthSection worker={worker.id ?? ""} health={worker.health} />
     </Card>
   );
@@ -120,7 +127,6 @@ function WorkerCard({ worker }: { worker: Worker }) {
 /** The master, the slots of the cluster and each worker with its slots and resources. */
 export function ClusterPage() {
   const t = useT();
-  const language = usePreferences((s) => s.language);
   const cluster = useCluster();
   const header = <PageHeader title={t("cluster.title")} description={t("cluster.description")} />;
 
@@ -158,19 +164,7 @@ export function ClusterPage() {
     <>
       {header}
       <div className="mb-4 grid gap-4 md:grid-cols-3">
-        <Card title={t("cluster.master")}>
-          <DescriptionList
-            items={[
-              {
-                label: t("cluster.address"),
-                value: <span className="font-mono text-xs">{view.master?.address}</span>,
-              },
-              { label: t("cluster.version"), value: view.master?.version ?? "–" },
-              { label: t("cluster.protocol"), value: view.master?.protocol ?? "–" },
-              { label: t("cluster.started"), value: formatTime(view.master?.startedAt, language) },
-            ]}
-          />
-        </Card>
+        <MastersCard view={view} />
         <Card title={t("cluster.slots")}>
           <p className="text-2xl font-semibold tabular-nums text-fg">{Math.round((view.usage ?? 0) * 100)}%</p>
           <p className="mb-2 text-sm text-fg-muted">

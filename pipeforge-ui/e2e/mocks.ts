@@ -580,6 +580,29 @@ function preview(body: string) {
   };
 }
 
+/** The drained workers of the mock cluster; drain and uncordon change it while a page is open. */
+const drained = new Set(["worker-3"]);
+
+/** Drain and uncordon of the mock workers, answered as the server does: no content. */
+const DRAIN: Record<string, unknown> = Object.fromEntries(
+  ["worker-1", "worker-2", "worker-3"].flatMap((id) => [
+    [
+      `/api/v1/cluster/workers/${id}/drain`,
+      () => {
+        drained.add(id);
+        return { status: 200 };
+      },
+    ],
+    [
+      `/api/v1/cluster/workers/${id}/uncordon`,
+      () => {
+        drained.delete(id);
+        return { status: 200 };
+      },
+    ],
+  ]),
+);
+
 /** A cluster of three workers with eight slots each; the running run holds 12 of them. */
 function cluster() {
   const GiB = 1024 ** 3;
@@ -597,6 +620,7 @@ function cluster() {
     sinceHeartbeatMs: heartbeat,
     version: "0.1.0",
     health: health[`worker-${n}`] ?? null,
+    draining: drained.has(`worker-${n}`),
     slots: Array.from({ length: 8 }, (_, index) => ({
       index,
       allocated: index < held.length,
@@ -650,6 +674,18 @@ function cluster() {
   } as Record<string, unknown>;
   return {
     master: { address: "10.0.4.10:6123", version: "0.1.0", protocol: "1.0", startedAt: "2026-11-17T06:00:00Z" },
+    masters: [
+      { address: "10.0.4.10:6123", role: "LEADER" },
+      { address: "10.0.4.20:6123", role: "STANDBY" },
+      { address: "10.0.4.30:6123", role: "UNREACHABLE", problem: "UNAVAILABLE: io exception" },
+    ],
+    leadership: {
+      address: "10.0.4.10:6123",
+      epoch: 3,
+      acquiredAt: "2026-11-24T02:14:09Z",
+      renewedAt: new Date(Date.now() - 2_000).toISOString(),
+      released: false,
+    },
     slots: 24,
     slotsUsed: 14,
     usage: 14 / 24,
@@ -663,6 +699,7 @@ function cluster() {
 
 export const SERVER: Record<string, unknown> = {
   "/api/v1/cluster": () => cluster(),
+  ...DRAIN,
   [`/api/v1/runs/${RUN_ID}/splits`]: () => runSplits(),
   [`/api/v1/runs/${RUN_ID}/checkpoints`]: () => runCheckpoints(),
   [`/api/v1/runs/${RUN_ID}/attempts`]: () => runAttempts(),
@@ -721,6 +758,9 @@ export const SERVER: Record<string, unknown> = {
  * `status` is sent with that status, without the field.
  */
 export async function mockServer(page: Page, answers: Record<string, unknown> = SERVER) {
+  // every page starts from the same cluster
+  drained.clear();
+  drained.add("worker-3");
   await page.route("**/api/**", async (route) => {
     const request = route.request();
     const handler = answers[new URL(request.url()).pathname];

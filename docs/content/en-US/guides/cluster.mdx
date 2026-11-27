@@ -1,6 +1,6 @@
 ---
 title: Cluster
-description: Watching the master and the workers of the cluster in the Web UI - their slots, the jobs that hold them, labels, resources, heartbeats and health.
+description: Watching the masters and the workers of the cluster in the Web UI - the leader and its lease, slots, the jobs that hold them, labels, resources, heartbeats and health, and draining workers.
 order: 24
 ---
 
@@ -10,11 +10,26 @@ the page asks again every two seconds while it is open.
 
 <Screenshot name="cluster" alt="The cluster page" />
 
-## Master and slots
+## Masters and slots
 
-The top row shows the master (its RPC address, version, protocol and when it started), the share of
-the cluster's slots that runs hold, and how many workers are connected. A slot is the room for one
-task; a run holds as many as its job's parallelism needs.
+The top row shows the masters, the share of the cluster's slots that runs hold, and how many
+workers are connected. A slot is the room for one task; a run holds as many as its job's
+parallelism needs.
+
+The **Masters** card lists every master the server is configured with (`pipeforge.master.address`)
+and what it is now: **Leader**, **Standby** (it waits to take over and refuses calls) or
+**Unreachable**, with why. Below come the leader's version, protocol and start time and, when the
+masters elect a leader (see [standby masters](../operations/deployment#standby-masters)), its lease
+in the metastore:
+
+| Row | Shows |
+|---|---|
+| Leader epoch | One more with every new leader; requests of the leaders before are refused |
+| Leading since | When the leader took the lease: the last failover |
+| Lease renewed | How long ago the leader last renewed it; it renews every third of `master.leader.lease` |
+
+When the leader gave its lease up (`pipeforge cluster failover`) and no standby took it over yet,
+the card says so.
 
 ## Workers
 
@@ -33,6 +48,14 @@ Each worker has a card:
 A worker without a heartbeat for over 15 seconds (three of the default 5-second intervals) is
 marked **Late**. By default the master counts a worker as lost after 30 seconds without a heartbeat
 (`master.heartbeat.timeout`), fails its tasks and removes it from the page.
+
+## Draining a worker
+
+**Drain** at the foot of a worker's card gives it no new tasks; the tasks running on it finish where
+they are. It asks first, and a drained worker is marked **Draining** until **Uncordon** gives it
+tasks again. This is `pipeforge cluster drain` and `uncordon` (see
+[maintenance drills](../operations/deployment#maintenance-drills)): the leading master keeps it in
+memory, so a drained worker stays drained when it registers again, but not after a failover.
 
 ## Health
 

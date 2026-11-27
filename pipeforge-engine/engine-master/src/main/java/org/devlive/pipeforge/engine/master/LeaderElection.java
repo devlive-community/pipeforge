@@ -10,7 +10,6 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.Objects;
@@ -362,8 +361,9 @@ public final class LeaderElection implements AutoCloseable {
         }
     }
 
-    private Timestamp timestamp() {
-        return Timestamp.from(clock.instant());
+    /** Now in UTC, as every time of the metastore: the same on masters in any time zone. */
+    private java.time.LocalDateTime timestamp() {
+        return java.time.LocalDateTime.ofInstant(clock.instant(), java.time.ZoneOffset.UTC);
     }
 
     private PipeForgeException unavailable(String reason, Throwable cause) {

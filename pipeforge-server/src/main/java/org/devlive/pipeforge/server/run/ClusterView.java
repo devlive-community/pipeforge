@@ -18,18 +18,64 @@ import org.jspecify.annotations.Nullable;
  * @param slotsUsed the slots a run holds
  * @param usage {@code slotsUsed / slots}, from 0 to 1; 0 without slots
  */
-public record ClusterView(Master master, List<Worker> workers, int slots, int slotsUsed, double usage) {
+public record ClusterView(
+        Master master,
+        List<MasterNode> masters,
+        @Nullable Leadership leadership,
+        List<Worker> workers,
+        int slots,
+        int slotsUsed,
+        double usage) {
 
     public ClusterView {
+        masters = List.copyOf(masters);
         workers = List.copyOf(workers);
     }
 
-    /** The cluster of {@code master} and {@code workers}, with the totals. */
+    /** The cluster of {@code master}, the only master it knows of, and {@code workers}, with the totals. */
     public static ClusterView of(Master master, List<Worker> workers) {
+        return of(master, List.of(new MasterNode(master.address(), MasterRole.LEADER, null)), workers);
+    }
+
+    /** The cluster of {@code master} among {@code masters} and {@code workers}, with the totals. */
+    public static ClusterView of(Master master, List<MasterNode> masters, List<Worker> workers) {
         int slots = workers.stream().mapToInt(w -> w.slots().size()).sum();
         int used = workers.stream().mapToInt(Worker::slotsUsed).sum();
-        return new ClusterView(master, workers, slots, used, slots == 0 ? 0 : (double) used / slots);
+        return new ClusterView(master, masters, null, workers, slots, used, slots == 0 ? 0 : (double) used / slots);
     }
+
+    /** This view with the lease of the leading master, as the metastore has it. */
+    public ClusterView withLeadership(@Nullable Leadership lease) {
+        return new ClusterView(master, masters, lease, workers, slots, slotsUsed, usage);
+    }
+
+    /** What a master of the cluster is now. */
+    public enum MasterRole {
+        /** It leads: runs are submitted to it and workers register with it. */
+        LEADER,
+        /** It waits to take the lead over; it refuses calls. */
+        STANDBY,
+        /** It does not answer. */
+        UNREACHABLE
+    }
+
+    /**
+     * A master the server is configured with ({@code pipeforge.master.address}).
+     *
+     * @param problem why it does not answer, for an unreachable one
+     */
+    public record MasterNode(String address, MasterRole role, @Nullable String problem) {}
+
+    /**
+     * The lease of the leading master in the metastore.
+     *
+     * @param address where the leader is, as it registered
+     * @param epoch the leader epoch: one more with every new leader
+     * @param acquiredAt when the leader took the lease, the last failover
+     * @param renewedAt when the leader last renewed it
+     * @param released whether the leader gave it up and no standby took it over yet
+     */
+    public record Leadership(String address, long epoch, Instant acquiredAt, Instant renewedAt, boolean released) {}
 
     /**
      * @param address where the server reaches the master

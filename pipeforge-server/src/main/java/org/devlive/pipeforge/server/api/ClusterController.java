@@ -11,6 +11,7 @@ import io.swagger.v3.oas.annotations.extensions.Extension;
 import io.swagger.v3.oas.annotations.extensions.ExtensionProperty;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.devlive.pipeforge.server.run.ClusterView;
+import org.devlive.pipeforge.server.run.LeaderLeases;
 import org.devlive.pipeforge.server.run.MasterClient;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -26,18 +27,22 @@ import org.springframework.web.bind.annotation.RestController;
 public class ClusterController {
 
     private final MasterClient master;
+    private final LeaderLeases leases;
 
-    public ClusterController(MasterClient master) {
+    public ClusterController(MasterClient master, LeaderLeases leases) {
         this.master = master;
+        this.leases = leases;
     }
 
     @GetMapping
     @Operation(
             operationId = "getCluster",
             summary = "Get the cluster",
-            description = "The master and every registered worker with its slots, labels, resources and last"
-                    + " heartbeat, and how many slots runs hold. HTTP 503 without a master or when it cannot be"
-                    + " reached.",
+            description = "The leading master, every configured master with whether it leads, stands by or does"
+                    + " not answer, the lease of the leader in the metastore (null when the masters elect no"
+                    + " leader), every registered worker with its slots, labels, resources, last heartbeat, health"
+                    + " and whether it is drained, and how many slots runs hold. HTTP 503 without a master or when"
+                    + " the leader cannot be reached.",
             extensions =
                     @Extension(
                             name = Docs.ZH,
@@ -45,11 +50,14 @@ public class ClusterController {
                                 @ExtensionProperty(name = "summary", value = "查看集群"),
                                 @ExtensionProperty(
                                         name = "description",
-                                        value = "Master 以及每个已注册的 Worker：Slot、标签、资源和最近一次心跳，以及运行占用的 Slot 数。"
-                                                + "没有 Master 或无法连接 Master 时返回 HTTP 503。")
+                                        value = "主 Master、每个已配置的 Master 是主、备还是无法连接，元数据库中主 Master 的租约（Master 不选主时为"
+                                                + " null），每个已注册的 Worker：Slot、标签、资源、最近一次心跳、健康状况和是否下线中，以及运行占用的"
+                                                + " Slot 数。没有 Master 或无法连接主 Master 时返回 HTTP 503。")
                             }))
     public ClusterView cluster() {
-        return master.cluster();
+        ClusterView view = master.cluster();
+        return view.withLeadership(leases.of(
+                view.masters().stream().map(ClusterView.MasterNode::address).toList()));
     }
 
     /** The answer to a failover: the master that gave its lease up. */

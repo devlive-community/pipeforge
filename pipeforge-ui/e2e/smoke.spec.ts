@@ -183,6 +183,26 @@ test("shows the cluster with its workers", async ({ page }) => {
   await expect(
     page.getByRole("region", { name: "Health of worker-3" }).getByText("Not reported yet", { exact: false }),
   ).toBeVisible();
+  // the masters, the lease and a drained worker
+  const masters = page.getByRole("list", { name: "Masters of the cluster" });
+  await expect(masters.getByText("Leader")).toBeVisible();
+  await expect(masters.getByText("Standby")).toBeVisible();
+  await expect(masters.getByText("UNAVAILABLE: io exception")).toBeVisible();
+  await expect(page.getByText("Leader epoch")).toBeVisible();
+  const third = page.locator("section").filter({ has: page.getByRole("heading", { level: 2, name: "worker-3" }) });
+  await expect(third.getByText("Draining", { exact: true })).toBeVisible();
+
+  // drain a worker and give it tasks again
+  const first = page.locator("section").filter({ has: page.getByRole("heading", { level: 2, name: "worker-1" }) });
+  await first.getByRole("button", { name: "Drain" }).click();
+  const dialog = page.getByRole("dialog", { name: "Drain worker-1?" });
+  await dialog.getByRole("button", { name: "Drain" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(first.getByText("Draining", { exact: true })).toBeVisible();
+  await first.getByRole("button", { name: "Uncordon" }).click();
+  await page.getByRole("dialog", { name: "Uncordon worker-1?" }).getByRole("button", { name: "Uncordon" }).click();
+  await expect(first.getByText("Draining", { exact: true })).toBeHidden();
+
   await second.getByRole("link", { name: "3d0f9c1a…" }).first().click();
   await expect(page).toHaveURL(/\/runs\/3d0f9c1a-/);
 });

@@ -577,6 +577,39 @@
         "leaks": "泄漏",
         "disk": "磁盘"
       }
+    },
+    "masters": {
+      "list": "集群的 Master",
+      "roles": {
+        "LEADER": "主",
+        "STANDBY": "备",
+        "UNREACHABLE": "无法连接"
+      },
+      "epoch": "主 Master 纪元",
+      "leadingSince": "成为主 Master 的时间",
+      "renewed": "租约续期",
+      "released": "主 Master 已交出租约；备 Master 会在 master.leader.lease 的三分之一内接管。",
+      "noLease": "元数据库中没有租约：Master 不选主，或 Server 使用的是另一个元数据库。"
+    },
+    "drain": {
+      "badge": "下线中",
+      "hint": "不再接收新的 Task；正在运行的 Task 在这里运行完。",
+      "keep": "保持不变",
+      "failed": "无法修改该 Worker：{message}",
+      "drain": {
+        "button": "下线",
+        "title": "下线 {worker}？",
+        "description": "该 Worker 不再接收新的 Task，正在运行的 Task 在原处运行完。它重新注册后仍保持下线，直到恢复调度或主 Master 切换。",
+        "confirm": "下线",
+        "busy": "正在下线…"
+      },
+      "uncordon": {
+        "button": "恢复调度",
+        "title": "恢复调度 {worker}？",
+        "description": "该 Worker 重新接收新的 Task。",
+        "confirm": "恢复调度",
+        "busy": "正在恢复…"
+      }
     }
   },
   "plugins": {

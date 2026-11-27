@@ -514,7 +514,7 @@
   "cluster": {
     "title": "Cluster",
     "description": "The master and the workers the runs execute on, with their slots. The page follows the cluster every two seconds.",
-    "master": "Master",
+    "master": "Masters",
     "address": "Address",
     "version": "Version",
     "protocol": "Protocol",
@@ -576,6 +576,39 @@
         "paused": "Run held back",
         "leaks": "Leaks",
         "disk": "Disk"
+      }
+    },
+    "masters": {
+      "list": "Masters of the cluster",
+      "roles": {
+        "LEADER": "Leader",
+        "STANDBY": "Standby",
+        "UNREACHABLE": "Unreachable"
+      },
+      "epoch": "Leader epoch",
+      "leadingSince": "Leading since",
+      "renewed": "Lease renewed",
+      "released": "The leader gave its lease up; a standby takes over within a third of master.leader.lease.",
+      "noLease": "No lease in the metastore: the masters elect no leader, or the server uses another metastore."
+    },
+    "drain": {
+      "badge": "Draining",
+      "hint": "Takes no new tasks; its running tasks finish here.",
+      "keep": "Keep as is",
+      "failed": "The worker could not be changed: {message}",
+      "drain": {
+        "button": "Drain",
+        "title": "Drain {worker}?",
+        "description": "The worker takes no new tasks; the tasks running on it finish where they are. It stays drained when it registers again, until it is uncordoned or the leading master changes.",
+        "confirm": "Drain",
+        "busy": "Draining…"
+      },
+      "uncordon": {
+        "button": "Uncordon",
+        "title": "Uncordon {worker}?",
+        "description": "The worker takes new tasks again.",
+        "confirm": "Uncordon",
+        "busy": "Uncordoning…"
       }
     }
   },
