@@ -548,7 +548,36 @@
     "noMaster": "The server has no master",
     "noMasterHint": "Set pipeforge.master.address to the master's RPC address to run jobs on a cluster.",
     "unreachable": "The master cannot be reached",
-    "failed": "The cluster cannot be loaded: {message}"
+    "failed": "The cluster cannot be loaded: {message}",
+    "health": {
+      "heading": "Health",
+      "title": "Health of {worker}",
+      "unknown": "Not reported yet: the worker sends its health with its next heartbeat.",
+      "heap": "Heap",
+      "heapValue": "{percent}% · {used} of {max}",
+      "heapBar": "Heap of {worker}",
+      "guard": "Heap guard: pauses the run holding the most at {pause}%, fails it at {fail}%; {pauses} pause(s), {failures} failure(s) since the worker started.",
+      "guardOff": "Heap guard: off.",
+      "paused": "Holding back run",
+      "leaks": "Leaked class loaders",
+      "leakList": "Leaked class loaders of {worker}",
+      "leakOf": "of run",
+      "noHolder": "No thread holds it: a static cache or a JVM-wide registration of the plugin does.",
+      "noLeaks": "None since the worker started.",
+      "disk": "Disk of the runs",
+      "quota": "Quota {quota} per run",
+      "noQuota": "No quota",
+      "diskList": "Disk use of the runs on {worker}",
+      "diskValue": "{used} · {percent}% of the quota",
+      "diskBar": "Disk use of run {run}",
+      "noRuns": "No run has running tasks here.",
+      "badges": {
+        "heap": "Heap {percent}%",
+        "paused": "Run held back",
+        "leaks": "Leaks",
+        "disk": "Disk"
+      }
+    }
   },
   "plugins": {
     "title": "Plugins",

@@ -1,6 +1,6 @@
 ---
 title: Cluster
-description: Watching the master and the workers of the cluster in the Web UI - their slots, the jobs that hold them, labels, resources and heartbeats.
+description: Watching the master and the workers of the cluster in the Web UI - their slots, the jobs that hold them, labels, resources, heartbeats and health.
 order: 24
 ---
 
@@ -33,6 +33,31 @@ Each worker has a card:
 A worker without a heartbeat for over 15 seconds (three of the default 5-second intervals) is
 marked **Late**. By default the master counts a worker as lost after 30 seconds without a heartbeat
 (`master.heartbeat.timeout`), fails its tasks and removes it from the page.
+
+## Health
+
+Below its resources, each worker shows how it is doing at its last heartbeat (see
+[isolation](../operations/isolation#where-to-see-it) for what the numbers mean):
+
+| Part | Shows |
+|---|---|
+| Heap | The heap in use against the maximum, with ticks at the lines where the heap guard pauses and fails a run |
+| Heap guard | Its lines, how often it paused and failed a run since the worker started, and the run it holds back now |
+| Leaked class loaders | How many leaked since the worker started, and the latest with their plugin, run and what holds them |
+| Disk of the runs | What each run with running tasks holds on the worker's disk, against the quota per run when there is one |
+
+The head of the card marks what needs a look, most serious first:
+
+- **Heap N%**: amber from the heap guard's pause line (85% by default, or without a guard), red from
+  its failure line
+- **Run held back**: the heap guard stopped a run from reading
+- **Leaks**: a plugin class loader leaked since the worker started
+- **Disk**: a run uses 80% of its quota (amber) or 95% (red); a run over the quota fails
+
+A run links to its page. A worker that has not reported its health yet, such as one that just
+registered or runs an older version, says so.
+
+<Screenshot name="cluster-health" alt="The health of two workers: a heap near the guard's line, a run held back, a leaked class loader and a run near its disk quota" />
 
 ## When the page cannot show the cluster
 

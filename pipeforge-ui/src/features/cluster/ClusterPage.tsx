@@ -13,6 +13,7 @@ import { usePreferences } from "@/state/preferences";
 import { Badge, Card, DescriptionList, Empty, PageHeader } from "@/ui";
 import { cx } from "@/ui/cx";
 import { LoadingPanel } from "@/ui/LoadingPanel";
+import { HealthBadges, HealthSection } from "./WorkerHealth";
 
 type Worker = NonNullable<ClusterView["workers"]>[number];
 
@@ -50,7 +51,12 @@ function WorkerCard({ worker }: { worker: Worker }) {
   return (
     <Card
       title={<span className="font-mono">{worker.id}</span>}
-      actions={late ? <Badge tone="warning">{t("cluster.late")}</Badge> : null}
+      actions={
+        <span className="flex flex-wrap justify-end gap-1">
+          {late ? <Badge tone="warning">{t("cluster.late")}</Badge> : null}
+          <HealthBadges health={worker.health} />
+        </span>
+      }
     >
       {late ? <p className="mb-3 text-sm text-warning">{t("cluster.lateHint")}</p> : null}
       <div
@@ -106,6 +112,7 @@ function WorkerCard({ worker }: { worker: Worker }) {
           ]}
         />
       </div>
+      <HealthSection worker={worker.id ?? ""} health={worker.health} />
     </Card>
   );
 }

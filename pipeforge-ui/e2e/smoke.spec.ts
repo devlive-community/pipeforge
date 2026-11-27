@@ -173,6 +173,18 @@ test("shows the cluster with its workers", async ({ page }) => {
   await expect(page.getByText("14 of 24 in use")).toBeVisible();
   await expect(page.getByRole("img", { name: "Slots of worker-1: 7 of 8 in use" })).toBeVisible();
   await expect(page.getByText("Late")).toBeVisible();
+
+  // the health of the workers: a full heap, a run held back, a leak and a disk near its quota
+  const second = page.getByRole("region", { name: "Health of worker-2" });
+  await expect(second.getByRole("meter", { name: "Heap of worker-2" })).toHaveAttribute("aria-valuenow", "88");
+  await expect(page.getByText("Heap 88%")).toBeVisible();
+  await expect(second.getByText("jdbc@0.1.0")).toBeVisible();
+  await expect(second.getByText("8.6 GiB · 86% of the quota")).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Health of worker-3" }).getByText("Not reported yet", { exact: false }),
+  ).toBeVisible();
+  await second.getByRole("link", { name: "3d0f9c1a…" }).first().click();
+  await expect(page).toHaveURL(/\/runs\/3d0f9c1a-/);
 });
 
 test("dry-runs the job in the editor", async ({ page }) => {

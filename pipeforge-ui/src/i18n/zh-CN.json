@@ -548,7 +548,36 @@
     "noMaster": "服务端没有配置 Master",
     "noMasterHint": "将 pipeforge.master.address 设置为 Master 的 RPC 地址，即可在集群上运行作业。",
     "unreachable": "无法连接 Master",
-    "failed": "无法加载集群信息：{message}"
+    "failed": "无法加载集群信息：{message}",
+    "health": {
+      "heading": "健康状况",
+      "title": "{worker} 的健康状况",
+      "unknown": "尚未上报：Worker 会在下一次心跳中上报健康信息。",
+      "heap": "堆",
+      "heapValue": "{percent}% · {used} / {max}",
+      "heapBar": "{worker} 的堆",
+      "guard": "堆守护：达到 {pause}% 时暂停占用最多的运行，达到 {fail}% 时让它失败；Worker 启动以来暂停 {pauses} 次，失败 {failures} 次。",
+      "guardOff": "堆守护：未启用。",
+      "paused": "正在暂停读取的运行",
+      "leaks": "泄漏的 ClassLoader",
+      "leakList": "{worker} 泄漏的 ClassLoader",
+      "leakOf": "运行",
+      "noHolder": "没有线程持有它：由插件的静态缓存或 JVM 级注册持有。",
+      "noLeaks": "Worker 启动以来没有泄漏。",
+      "disk": "运行的磁盘占用",
+      "quota": "每个运行配额 {quota}",
+      "noQuota": "不限配额",
+      "diskList": "{worker} 上各运行的磁盘占用",
+      "diskValue": "{used} · 配额的 {percent}%",
+      "diskBar": "运行 {run} 的磁盘占用",
+      "noRuns": "没有运行在这里有运行中的 Task。",
+      "badges": {
+        "heap": "堆 {percent}%",
+        "paused": "运行被暂停",
+        "leaks": "泄漏",
+        "disk": "磁盘"
+      }
+    }
   },
   "plugins": {
     "title": "插件",

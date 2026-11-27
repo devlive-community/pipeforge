@@ -596,6 +596,7 @@ function cluster() {
     tasksRunning: held.length,
     sinceHeartbeatMs: heartbeat,
     version: "0.1.0",
+    health: health[`worker-${n}`] ?? null,
     slots: Array.from({ length: 8 }, (_, index) => ({
       index,
       allocated: index < held.length,
@@ -603,6 +604,50 @@ function cluster() {
     })),
   });
   const orders = (count: number) => Array.from({ length: count }, () => "orders-daily");
+  const quota = 10 * GiB;
+  const guard = (pausedRun: string | null, pauses: number, failures: number) => ({
+    enabled: true,
+    pausePercent: 85,
+    failPercent: 92,
+    pausedRun,
+    pauses,
+    failures,
+  });
+  const disk = (run: string, used: number) => ({
+    run,
+    usedBytes: used,
+    quotaPercent: Math.round((used / quota) * 100),
+  });
+  const ORDERS = "3d0f9c1a-5b7e-4c2a-9f10-6a8e2b4c7d01";
+  const USERS = "a71c2e44-8d1f-4b6a-b2c9-0e5f3a9d8c12";
+  const health = {
+    "worker-1": {
+      heapUsedBytes: 5.1 * GiB,
+      heapMaxBytes: 8 * GiB,
+      heapPercent: 63,
+      heapGuard: guard(null, 0, 0),
+      leakedClassLoaders: 0,
+      recentLeaks: [],
+      diskQuotaBytes: quota,
+      runs: [disk(ORDERS, 3.4 * GiB), disk(USERS, 0.2 * GiB)],
+    },
+    "worker-2": {
+      heapUsedBytes: 7.1 * GiB,
+      heapMaxBytes: 8 * GiB,
+      heapPercent: 88,
+      heapGuard: guard(ORDERS, 3, 0),
+      leakedClassLoaders: 1,
+      recentLeaks: [
+        {
+          plugin: "jdbc@0.1.0",
+          run: "5e2b8f90-1c3d-4e7a-8b6f-2d9c0a1e4f23",
+          holders: ["thread mysql-cj-abandoned-connection-cleanup (its context class loader)"],
+        },
+      ],
+      diskQuotaBytes: quota,
+      runs: [disk(ORDERS, 8.6 * GiB)],
+    },
+  } as Record<string, unknown>;
   return {
     master: { address: "10.0.4.10:6123", version: "0.1.0", protocol: "1.0", startedAt: "2026-11-17T06:00:00Z" },
     slots: 24,

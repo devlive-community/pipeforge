@@ -32,6 +32,8 @@ interface Shot {
   pick?: Record<"en-US" | "zh-CN", string>;
   /** A heading to scroll into view before the screenshot, per language. */
   scroll?: Record<"en-US" | "zh-CN", string>;
+  /** A region to scroll to the middle of the page before the screenshot, per language. */
+  region?: Record<"en-US" | "zh-CN", string>;
 }
 
 const PAGES: Shot[] = [
@@ -103,6 +105,12 @@ const PAGES: Shot[] = [
     },
   },
   { name: "cluster", path: "/cluster", ready: { "en-US": "worker-3", "zh-CN": "worker-3" } },
+  {
+    name: "cluster-health",
+    path: "/cluster",
+    ready: { "en-US": "worker-3", "zh-CN": "worker-3" },
+    region: { "en-US": "Health of worker-2", "zh-CN": "worker-2 的健康状况" },
+  },
   { name: "error-codes", path: "/errors", ready: { "en-US": "28 codes", "zh-CN": "28 个错误码" } },
   {
     name: "field-mapping",
@@ -162,6 +170,11 @@ for (const shot of PAGES) {
         if (shot.scroll) {
           await page.getByRole("heading", { name: shot.scroll[language], exact: true }).evaluate((heading) => {
             heading.scrollIntoView({ block: "start" });
+          });
+        }
+        if (shot.region) {
+          await page.getByRole("region", { name: shot.region[language], exact: true }).evaluate((region) => {
+            region.scrollIntoView({ block: "center" });
           });
         }
         if (shot.click) {
