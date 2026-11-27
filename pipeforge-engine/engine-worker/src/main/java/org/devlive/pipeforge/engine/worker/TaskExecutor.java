@@ -265,6 +265,58 @@ public final class TaskExecutor implements TaskExecutorGateway, LocalTasks, Auto
         return heapGuard.actions();
     }
 
+    /** How long a measurement of the disk usage is reused: walking the work directories is not free. */
+    static final Duration DISK_USAGE_AGE = Duration.ofSeconds(5);
+
+    private record DiskUsage(long measuredAt, Map<String, Long> usage) {}
+
+    private volatile @Nullable DiskUsage diskUsage;
+
+    /**
+     * How this worker is doing: its heap, the heap guard, the leaked plugin class loaders and what
+     * each run holds on its disk, measured at most every {@link #DISK_USAGE_AGE}.
+     *
+     * @param leaks the class loaders reported as leaked since the worker started, oldest first
+     */
+    public org.devlive.pipeforge.engine.api.WorkerHealth health(List<ClassLoaderLeaks.Leak> leaks) {
+        HeapGuard.Heap heap = heapGuard.heap();
+        List<org.devlive.pipeforge.engine.api.WorkerHealth.Leak> recent = new java.util.ArrayList<>();
+        for (int i = leaks.size() - 1;
+                i >= 0 && recent.size() < org.devlive.pipeforge.engine.api.WorkerHealth.RECENT_LEAKS;
+                i--) {
+            ClassLoaderLeaks.Leak leak = leaks.get(i);
+            recent.add(
+                    new org.devlive.pipeforge.engine.api.WorkerHealth.Leak(leak.plugin(), leak.run(), leak.holders()));
+        }
+        long quota = options.workspace().quotaBytes();
+        return new org.devlive.pipeforge.engine.api.WorkerHealth(
+                heap.used(),
+                heap.max(),
+                heapGuard.actions(),
+                heapGuard.status(),
+                leaks.size(),
+                recent,
+                quota == Long.MAX_VALUE ? 0 : quota,
+                measuredDiskUsage());
+    }
+
+    private Map<String, Long> measuredDiskUsage() {
+        long now = System.nanoTime();
+        DiskUsage last = diskUsage;
+        if (last != null && now - last.measuredAt() < DISK_USAGE_AGE.toNanos()) {
+            return last.usage();
+        }
+        Map<String, Long> usage;
+        try {
+            usage = workspace.usage();
+        } catch (RuntimeException e) {
+            LOG.warn("Measuring the disk usage of the runs on worker {} failed", name, e);
+            usage = last == null ? Map.of() : last.usage();
+        }
+        diskUsage = new DiskUsage(now, usage);
+        return usage;
+    }
+
     private void releaseUnusedSlots() {
         SlotTable table = slots;
         if (table != null) {

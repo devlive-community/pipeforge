@@ -255,6 +255,7 @@ message WorkerInfo {
   int32 tasks_running = 9;
   int64 since_heartbeat_ms = 10;      // 距离最近一次心跳的时间
   bool draining = 11;                 // M2 兼容增加：不再接收新的 Task
+  WorkerHealth health = 12;           // M2 兼容增加：最近一次心跳上报的健康信息
 }
 
 message WorkerRequest {               // M2 兼容增加

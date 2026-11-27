@@ -83,6 +83,28 @@ class WorkspaceTest {
                     .containsEntry("run-1", 50_000L)
                     .containsEntry("run-2", 0L);
 
+            // the health of the worker carries the usage, the quota, the heap and the latest leaks
+            List<ClassLoaderLeaks.Leak> leaks = new java.util.ArrayList<>();
+            for (int i = 0; i < 12; i++) {
+                leaks.add(new ClassLoaderLeaks.Leak("p@" + i, "old-" + i, List.of()));
+            }
+            org.devlive.pipeforge.engine.api.WorkerHealth health = master.executor.health(leaks);
+            assertThat(health.diskQuotaBytes()).isEqualTo(20_000);
+            assertThat(health.jobDiskUsedBytes())
+                    .containsEntry("run-1", 50_000L)
+                    .containsEntry("run-2", 0L);
+            assertThat(health.heapMaxBytes()).isPositive();
+            assertThat(health.heapUsedBytes()).isPositive();
+            assertThat(health.heapGuard().enabled()).isFalse();
+            assertThat(health.heapGuardActions()).containsEntry("pause", 0L).containsEntry("fail", 0L);
+            assertThat(health.leakedClassLoaders()).isEqualTo(12);
+            assertThat(health.recentLeaks())
+                    .hasSize(org.devlive.pipeforge.engine.api.WorkerHealth.RECENT_LEAKS)
+                    .first()
+                    .extracting(org.devlive.pipeforge.engine.api.WorkerHealth.Leak::plugin)
+                    .isEqualTo("p@11");
+            assertThat(master.executor.health(List.of()).jobDiskUsedBytes()).isEqualTo(health.jobDiskUsedBytes());
+
             master.executor.workspace().check();
             TaskStateUpdate end = master.awaitEnd();
             assertThat(end.id().runId()).isEqualTo("run-1");
@@ -159,6 +181,9 @@ class WorkspaceTest {
             assertThat(master.awaitEnd().state()).isEqualTo(TaskState.FINISHED);
             Path spill = Probe.get(probe).workFiles.get(0);
             assertThat(spill.toString()).contains("pipeforge-work-");
+            assertThat(master.executor.health(List.of()).diskQuotaBytes())
+                    .as("no quota")
+                    .isZero();
             awaitGone(spill.getParent());
             master.executor.workspace().check();
         }

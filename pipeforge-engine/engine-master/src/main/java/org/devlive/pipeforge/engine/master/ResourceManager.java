@@ -127,11 +127,12 @@ public final class ResourceManager {
             List<Slot> slots,
             List<RunningTask> tasks,
             Duration sinceHeartbeat,
-            boolean draining) {
+            boolean draining,
+            org.devlive.pipeforge.engine.api.WorkerHealth health) {
 
-        /** A worker that takes new tasks. */
+        /** A worker that takes new tasks and has not reported its health. */
         public Worker(String id, WorkerSpec spec, List<Slot> slots, List<RunningTask> tasks, Duration sinceHeartbeat) {
-            this(id, spec, slots, tasks, sinceHeartbeat, false);
+            this(id, spec, slots, tasks, sinceHeartbeat, false, org.devlive.pipeforge.engine.api.WorkerHealth.UNKNOWN);
         }
 
         public long freeSlots() {
@@ -159,6 +160,7 @@ public final class ResourceManager {
         final Map<Integer, Long> pending = new LinkedHashMap<>();
 
         List<RunningTask> tasks = List.of();
+        org.devlive.pipeforge.engine.api.WorkerHealth health = org.devlive.pipeforge.engine.api.WorkerHealth.UNKNOWN;
         long lastHeartbeat;
 
         Entry(String id, WorkerSpec spec, long now) {
@@ -235,7 +237,19 @@ public final class ResourceManager {
     }
 
     /** Records a heartbeat with the state of the worker's slots and tasks. */
-    public synchronized HeartbeatAck heartbeat(String workerId, List<Slot> slots, List<RunningTask> tasks) {
+    public HeartbeatAck heartbeat(String workerId, List<Slot> slots, List<RunningTask> tasks) {
+        return heartbeat(workerId, slots, tasks, null);
+    }
+
+    /**
+     * Records a heartbeat with the state of the worker's slots and tasks, and its health; a
+     * heartbeat without the health keeps the one reported before.
+     */
+    public synchronized HeartbeatAck heartbeat(
+            String workerId,
+            List<Slot> slots,
+            List<RunningTask> tasks,
+            org.devlive.pipeforge.engine.api.@Nullable WorkerHealth health) {
         Entry entry = workers.get(workerId);
         if (entry == null) {
             return new HeartbeatAck(leaderEpoch, true);
@@ -245,6 +259,9 @@ public final class ResourceManager {
             entry.slots = merge(entry, slots);
         }
         entry.tasks = List.copyOf(tasks);
+        if (health != null) {
+            entry.health = health;
+        }
         return new HeartbeatAck(leaderEpoch, false);
     }
 
@@ -388,7 +405,8 @@ public final class ResourceManager {
                     entry.slots,
                     entry.tasks,
                     Duration.ofNanos(now - entry.lastHeartbeat),
-                    draining.contains(entry.id)));
+                    draining.contains(entry.id),
+                    entry.health));
         }
         return list;
     }

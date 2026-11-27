@@ -460,6 +460,42 @@ class RunApiTest {
         assertThat((Integer) JsonPath.read(cluster, "$.slotsUsed")).isEqualTo(1);
         assertThat((Double) JsonPath.read(cluster, "$.usage")).isEqualTo(0.25);
         assertThat((Boolean) JsonPath.read(cluster, "$.workers[0].draining")).isFalse();
+        assertThat((Object) JsonPath.read(cluster, "$.workers[0].health")).isNull();
+
+        // the health of the last heartbeat
+        master.manager.heartbeat(
+                id,
+                java.util.List.of(),
+                java.util.List.of(),
+                new org.devlive.pipeforge.engine.api.WorkerHealth(
+                        750,
+                        1000,
+                        java.util.Map.of("pause", 2L, "fail", 1L),
+                        new org.devlive.pipeforge.engine.api.WorkerHealth.HeapGuard(true, 85, 92, "run-1"),
+                        3,
+                        java.util.List.of(new org.devlive.pipeforge.engine.api.WorkerHealth.Leak(
+                                "jdbc@0.1.0", "run-0", java.util.List.of("thread cleaner (its context class loader)"))),
+                        400,
+                        java.util.Map.of("run-1", 100L)));
+        String healthy = getJson("/api/v1/cluster");
+        assertThat((Integer) JsonPath.read(healthy, "$.workers[0].health.heapPercent"))
+                .isEqualTo(75);
+        assertThat((String) JsonPath.read(healthy, "$.workers[0].health.heapGuard.pausedRun"))
+                .isEqualTo("run-1");
+        assertThat((Integer) JsonPath.read(healthy, "$.workers[0].health.heapGuard.pauses"))
+                .isEqualTo(2);
+        assertThat((Integer) JsonPath.read(healthy, "$.workers[0].health.heapGuard.failures"))
+                .isEqualTo(1);
+        assertThat((Integer) JsonPath.read(healthy, "$.workers[0].health.leakedClassLoaders"))
+                .isEqualTo(3);
+        assertThat((String) JsonPath.read(healthy, "$.workers[0].health.recentLeaks[0].plugin"))
+                .isEqualTo("jdbc@0.1.0");
+        assertThat((Integer) JsonPath.read(healthy, "$.workers[0].health.diskQuotaBytes"))
+                .isEqualTo(400);
+        assertThat((String) JsonPath.read(healthy, "$.workers[0].health.runs[0].run"))
+                .isEqualTo("run-1");
+        assertThat((Integer) JsonPath.read(healthy, "$.workers[0].health.runs[0].quotaPercent"))
+                .isEqualTo(25);
 
         // a drained worker shows it and is offered to no run, until it is uncordoned
         mvc.perform(post("/api/v1/cluster/workers/" + id + "/drain")).andExpect(status().isNoContent());

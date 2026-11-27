@@ -17,6 +17,9 @@ import org.junit.jupiter.api.Test;
 
 class MetricCatalogTest {
 
+    /** Components of WorkerHealth that are a state or a setting, not a metric. */
+    private static final Set<String> WORKER_STATUS = Set.of("heapGuard", "recentLeaks", "diskQuotaBytes");
+
     private static List<String> components(Class<? extends Record> type, Set<String> except) {
         return Arrays.stream(type.getRecordComponents())
                 .map(RecordComponent::getName)
@@ -34,10 +37,18 @@ class MetricCatalogTest {
         for (String name : components(NodeMetrics.class, Set.of("node", "kind"))) {
             assertThat(catalog.find("node", name)).as("node metric %s", name).isPresent();
         }
+        for (String name : components(WorkerHealth.class, WORKER_STATUS)) {
+            assertThat(catalog.find("worker", name))
+                    .as("worker metric %s", name)
+                    .isPresent();
+        }
         assertThat(catalog.metrics()).allSatisfy(m -> {
-            boolean reported = m.scope().equals("job")
-                    ? components(JobMetrics.class, Set.of()).contains(m.name())
-                    : components(NodeMetrics.class, Set.of()).contains(m.name());
+            boolean reported =
+                    switch (m.scope()) {
+                        case "job" -> components(JobMetrics.class, Set.of()).contains(m.name());
+                        case "node" -> components(NodeMetrics.class, Set.of()).contains(m.name());
+                        default -> components(WorkerHealth.class, WORKER_STATUS).contains(m.name());
+                    };
             assertThat(reported).as("%s.%s is reported", m.scope(), m.name()).isTrue();
             assertThat(m.description()).containsKeys("en-US", "zh-CN");
         });

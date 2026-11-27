@@ -132,11 +132,38 @@ held by thread acme-refresher (its context class loader). The worker has 1 leake
 写缓冲已经写空或被丢弃，网络缓冲在其他 Task 读取之前归数据交换所有，从未取走的分片被丢弃。结束时仍有记账内存的 Task 会被
 Worker 作为泄漏记录到日志中，并给出占用者。
 
+### 在哪里看
+
+Worker 的每次心跳都带有它的健康信息，`GET /api/v1/cluster` 在每个 Worker 的 `health` 中返回最近一次上报的内容（Worker 上报之前为 `null`）：
+
+| 字段 | 含义 |
+|---|---|
+| `heapUsedBytes`、`heapMaxBytes`、`heapPercent` | 使用中的堆（含未回收的垃圾）与最大堆 |
+| `heapGuard` | 堆守护是否启用、`pausePercent` 与 `failPercent`、当前暂停读取的运行（`pausedRun`），以及 Worker 启动以来暂停（`pauses`）和让运行失败（`failures`）的次数 |
+| `leakedClassLoaders`、`recentLeaks` | Worker 启动以来报告为泄漏的 ClassLoader 数，以及最近十条（插件、运行、持有者） |
+| `diskQuotaBytes`、`runs` | `worker.disk.quota-per-job`（未设置时为 `null`），以及每个有运行中 Task 的运行占用的磁盘与 `quotaPercent` |
+
+```json
+"health": {
+  "heapUsedBytes": 1395864371, "heapMaxBytes": 2147483648, "heapPercent": 65,
+  "heapGuard": { "enabled": true, "pausePercent": 85, "failPercent": 92, "pausedRun": null, "pauses": 2, "failures": 0 },
+  "leakedClassLoaders": 1,
+  "recentLeaks": [{ "plugin": "jdbc@0.1.0", "run": "8f6c…", "holders": ["thread mysql-cleanup (its context class loader)"] }],
+  "diskQuotaBytes": 10737418240,
+  "runs": [{ "run": "2b91…", "usedBytes": 2147483648, "quotaPercent": 20 }]
+}
+```
+
+这些数字也是[指标参考](../reference/metrics#worker-metrics)中的 Worker 级指标：按动作区分的 `heapGuardActions`、`leakedClassLoaders`、
+按运行区分的 `jobDiskUsedBytes`，以及堆的使用量。健康信息在发送心跳时测量，磁盘占用最多每五秒测量一次；无法测量时，Worker
+照常发送不带健康信息的心跳。
+
 ## 限制
 
-- 堆守护只知道 Task 记账的内存；另一个运行用未记账的内存占满堆时，它会归咎错误的运行。它的动作目前只记录在 Worker 日志中，
-  还没有对应的指标。Worker 仍然内存溢出时会停止，由部署环境重启。
-- ClassLoader 泄漏只记录在日志中，还没有对应的指标；泄漏较多的 Worker 也还不会自动重启。
-- 磁盘快满的 Worker 仍会接收新的 Task；拒绝接收以及作业磁盘占用的指标（`jobDiskUsedBytes`）在后续版本中提供。
+- 堆守护只知道 Task 记账的内存；另一个运行用未记账的内存占满堆时，它会归咎错误的运行。Worker 仍然内存溢出时会停止，
+  由部署环境重启。
+- 泄漏较多的 Worker 还不会自动重启。
+- 磁盘快满的 Worker 仍会接收新的 Task；拒绝接收在后续版本中提供。
+- Worker 的健康信息只保存在主 Master 中；切换之后，随下一次心跳重新显示。
 - 被放弃的 Task 的线程会保留到 Worker 重启；Worker 因残留线程自动重启在后续版本中提供。
 - Source 和 Sink 插件自身（例如它们的客户端库）占用的内存不计入记账。

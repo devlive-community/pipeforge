@@ -279,6 +279,8 @@ final class LocalCluster implements AutoCloseable {
                     keys.publicKey(),
                     executor,
                     slots);
+            // plugins load in this process, so no class loader of a run is watched for leaks here
+            connection.reportHealth(() -> executor.health(List.of()));
             connection.start(threads);
         }
 

@@ -123,6 +123,12 @@ field pipeforge.rpc.v1.Header 2 leader_epoch int64
 field pipeforge.rpc.v1.Header 3 job_epoch int64
 field pipeforge.rpc.v1.Header 4 request_id string
 field pipeforge.rpc.v1.Header 5 deadline_ms int64
+field pipeforge.rpc.v1.HeapGuardStatus 1 enabled bool
+field pipeforge.rpc.v1.HeapGuardStatus 2 pause_percent int32
+field pipeforge.rpc.v1.HeapGuardStatus 3 fail_percent int32
+field pipeforge.rpc.v1.HeapGuardStatus 4 paused_run string
+field pipeforge.rpc.v1.HeapGuardStatus 5 pauses int64
+field pipeforge.rpc.v1.HeapGuardStatus 6 failures int64
 field pipeforge.rpc.v1.HeartbeatAck 1 leader_epoch int64
 field pipeforge.rpc.v1.HeartbeatAck 2 reregister bool
 field pipeforge.rpc.v1.InputChannelDescriptor 1 partition pipeforge.rpc.v1.ResultPartitionId
@@ -188,6 +194,9 @@ field pipeforge.rpc.v1.JobStatus 6 end_ms int64
 field pipeforge.rpc.v1.JobStatus 7 error pipeforge.rpc.v1.ErrorInfo
 field pipeforge.rpc.v1.JobStatus 8 tasks repeated pipeforge.rpc.v1.TaskStatus
 field pipeforge.rpc.v1.JobStatus 9 attempt int32
+field pipeforge.rpc.v1.LeakedClassLoader 1 plugin string
+field pipeforge.rpc.v1.LeakedClassLoader 2 run_id string
+field pipeforge.rpc.v1.LeakedClassLoader 3 holders repeated string
 field pipeforge.rpc.v1.ListCheckpointsResponse 1 checkpoints repeated pipeforge.rpc.v1.CheckpointInfo
 field pipeforge.rpc.v1.ListJobsRequest 1 header pipeforge.rpc.v1.Header
 field pipeforge.rpc.v1.ListJobsRequest 2 states repeated pipeforge.rpc.v1.RunState
@@ -306,6 +315,8 @@ field pipeforge.rpc.v1.ResultPartitionDescriptor 2 subpartitions int32
 field pipeforge.rpc.v1.ResultPartitionDescriptor 3 partitioning pipeforge.rpc.v1.Partitioning
 field pipeforge.rpc.v1.ResultPartitionId 1 producer pipeforge.rpc.v1.ExecutionAttemptId
 field pipeforge.rpc.v1.ResultPartitionId 2 output_index int32
+field pipeforge.rpc.v1.RunDiskUsage 1 run_id string
+field pipeforge.rpc.v1.RunDiskUsage 2 used_bytes int64
 field pipeforge.rpc.v1.RunningTask 1 id pipeforge.rpc.v1.ExecutionAttemptId
 field pipeforge.rpc.v1.RunningTask 2 state pipeforge.rpc.v1.TaskState
 field pipeforge.rpc.v1.SavepointRequest 1 header pipeforge.rpc.v1.Header
@@ -431,13 +442,22 @@ field pipeforge.rpc.v1.TriggerCheckpointRequest 5 timestamp_ms int64
 field pipeforge.rpc.v1.TriggerCheckpointRequest 6 stop bool
 field pipeforge.rpc.v1.Versioned 1 version int32
 field pipeforge.rpc.v1.Versioned 2 data bytes
+field pipeforge.rpc.v1.WorkerHealth 1 heap_used_bytes int64
+field pipeforge.rpc.v1.WorkerHealth 2 heap_max_bytes int64
+field pipeforge.rpc.v1.WorkerHealth 3 heap_guard pipeforge.rpc.v1.HeapGuardStatus
+field pipeforge.rpc.v1.WorkerHealth 4 leaked_class_loaders int64
+field pipeforge.rpc.v1.WorkerHealth 5 recent_leaks repeated pipeforge.rpc.v1.LeakedClassLoader
+field pipeforge.rpc.v1.WorkerHealth 6 disk_quota_bytes int64
+field pipeforge.rpc.v1.WorkerHealth 7 runs repeated pipeforge.rpc.v1.RunDiskUsage
 field pipeforge.rpc.v1.WorkerHeartbeat 1 header pipeforge.rpc.v1.Header
 field pipeforge.rpc.v1.WorkerHeartbeat 2 worker_id string
 field pipeforge.rpc.v1.WorkerHeartbeat 3 slots repeated pipeforge.rpc.v1.SlotStatus
 field pipeforge.rpc.v1.WorkerHeartbeat 4 tasks repeated pipeforge.rpc.v1.RunningTask
+field pipeforge.rpc.v1.WorkerHeartbeat 5 health pipeforge.rpc.v1.WorkerHealth
 field pipeforge.rpc.v1.WorkerInfo 1 worker_id string
 field pipeforge.rpc.v1.WorkerInfo 10 since_heartbeat_ms int64
 field pipeforge.rpc.v1.WorkerInfo 11 draining bool
+field pipeforge.rpc.v1.WorkerInfo 12 health pipeforge.rpc.v1.WorkerHealth
 field pipeforge.rpc.v1.WorkerInfo 2 engine_version string
 field pipeforge.rpc.v1.WorkerInfo 3 rpc_address string
 field pipeforge.rpc.v1.WorkerInfo 4 data_address string
@@ -485,6 +505,7 @@ message pipeforge.rpc.v1.ExecutionAttemptId
 message pipeforge.rpc.v1.ExplainResult
 message pipeforge.rpc.v1.FreeSlotRequest
 message pipeforge.rpc.v1.Header
+message pipeforge.rpc.v1.HeapGuardStatus
 message pipeforge.rpc.v1.HeartbeatAck
 message pipeforge.rpc.v1.InputChannelDescriptor
 message pipeforge.rpc.v1.InputGateDescriptor
@@ -493,6 +514,7 @@ message pipeforge.rpc.v1.JobContext.VariablesEntry
 message pipeforge.rpc.v1.JobMetrics
 message pipeforge.rpc.v1.JobRequest
 message pipeforge.rpc.v1.JobStatus
+message pipeforge.rpc.v1.LeakedClassLoader
 message pipeforge.rpc.v1.ListCheckpointsResponse
 message pipeforge.rpc.v1.ListJobsRequest
 message pipeforge.rpc.v1.ListJobsResponse
@@ -520,6 +542,7 @@ message pipeforge.rpc.v1.ResourceRef
 message pipeforge.rpc.v1.RestoreSettings
 message pipeforge.rpc.v1.ResultPartitionDescriptor
 message pipeforge.rpc.v1.ResultPartitionId
+message pipeforge.rpc.v1.RunDiskUsage
 message pipeforge.rpc.v1.RunningTask
 message pipeforge.rpc.v1.SavepointRequest
 message pipeforge.rpc.v1.SavepointResponse
@@ -548,6 +571,7 @@ message pipeforge.rpc.v1.TaskStateUpdate
 message pipeforge.rpc.v1.TaskStatus
 message pipeforge.rpc.v1.TriggerCheckpointRequest
 message pipeforge.rpc.v1.Versioned
+message pipeforge.rpc.v1.WorkerHealth
 message pipeforge.rpc.v1.WorkerHeartbeat
 message pipeforge.rpc.v1.WorkerInfo
 message pipeforge.rpc.v1.WorkerInfo.LabelsEntry

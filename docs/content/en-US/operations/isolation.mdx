@@ -163,15 +163,43 @@ nothing: its write buffer is empty or dropped, its network buffers belong to the
 until other tasks read them, and splits it never took are dropped. A task that ends with memory
 still accounted is logged by the worker as a leak, with what holds it.
 
+### Where to see it
+
+Every heartbeat of a worker carries its health, and `GET /api/v1/cluster` returns the latest one as
+`health` of each worker (`null` until the worker reported it):
+
+| Field | Meaning |
+|---|---|
+| `heapUsedBytes`, `heapMaxBytes`, `heapPercent` | The heap in use, garbage included, against the maximum |
+| `heapGuard` | Whether the guard runs, its `pausePercent` and `failPercent`, the run that stopped reading now (`pausedRun`), and how often it paused (`pauses`) and failed (`failures`) a run since the worker started |
+| `leakedClassLoaders`, `recentLeaks` | The class loaders reported as leaked since the worker started, and the latest ten with their plugin, run and holders |
+| `diskQuotaBytes`, `runs` | `worker.disk.quota-per-job` (`null` without one), and what each run with running tasks holds on the disk, with `quotaPercent` |
+
+```json
+"health": {
+  "heapUsedBytes": 1395864371, "heapMaxBytes": 2147483648, "heapPercent": 65,
+  "heapGuard": { "enabled": true, "pausePercent": 85, "failPercent": 92, "pausedRun": null, "pauses": 2, "failures": 0 },
+  "leakedClassLoaders": 1,
+  "recentLeaks": [{ "plugin": "jdbc@0.1.0", "run": "8f6c…", "holders": ["thread mysql-cleanup (its context class loader)"] }],
+  "diskQuotaBytes": 10737418240,
+  "runs": [{ "run": "2b91…", "usedBytes": 2147483648, "quotaPercent": 20 }]
+}
+```
+
+The same numbers are the worker metrics of the [metrics reference](../reference/metrics#worker-metrics):
+`heapGuardActions` by action, `leakedClassLoaders` and `jobDiskUsedBytes` by run, with the heap. The
+health is measured when the heartbeat goes out, the disk usage at most every five seconds; a worker
+that cannot measure it keeps sending heartbeats without it.
+
 ## Limitations
 
 - The heap guard only knows the memory that tasks account; it blames the wrong run when another
-  one fills the heap with memory that is not accounted. Its actions appear in the worker's log, not
-  yet as metrics. A worker that runs out of memory anyway still stops; the deployment restarts it.
-- Leaked class loaders are logged but not yet counted as a metric, and a worker with many of them
-  does not restart by itself yet.
-- A worker whose disk is nearly full still takes new tasks; refusing them, and a metric of the disk a
-  job uses (`jobDiskUsedBytes`), come in a later version.
+  one fills the heap with memory that is not accounted. A worker that runs out of memory anyway
+  still stops; the deployment restarts it.
+- A worker with many leaked class loaders does not restart by itself yet.
+- A worker whose disk is nearly full still takes new tasks; refusing them comes in a later version.
+- The health of a worker is kept by the leader master only; after a failover it shows again with the
+  next heartbeat.
 - A task that was given up keeps its thread until the worker restarts; restarting a worker with
   stuck threads by itself comes in a later version.
 - The memory of the source and sink plugins themselves, such as their client libraries, is not

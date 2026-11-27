@@ -66,6 +66,38 @@ message WorkerHeartbeat {
   string worker_id = 2;
   repeated SlotStatus slots = 3;
   repeated RunningTask tasks = 4;
+  WorkerHealth health = 5;            // M2 兼容增加：堆、堆守护、泄漏的 ClassLoader、各运行的磁盘占用
+}
+
+// M2 兼容增加（第 36a 个提交）：Worker 的健康信息，随每次心跳上报，Master 经 WorkerInfo 转给 Server
+message WorkerHealth {
+  int64 heap_used_bytes = 1;
+  int64 heap_max_bytes = 2;
+  HeapGuardStatus heap_guard = 3;
+  int64 leaked_class_loaders = 4;     // Worker 启动以来报告为泄漏的 ClassLoader 数
+  repeated LeakedClassLoader recent_leaks = 5;  // 最近若干条，最新的在前
+  int64 disk_quota_bytes = 6;         // 每个运行在该 Worker 上的磁盘配额；0 表示不限
+  repeated RunDiskUsage runs = 7;     // 有运行中 Task 的运行
+}
+
+message HeapGuardStatus {
+  bool enabled = 1;
+  int32 pause_percent = 2;
+  int32 fail_percent = 3;
+  string paused_run = 4;              // 正被暂停读取的运行；空表示没有
+  int64 pauses = 5;                   // Worker 启动以来暂停读取的次数
+  int64 failures = 6;                 // Worker 启动以来让运行失败的次数
+}
+
+message LeakedClassLoader {
+  string plugin = 1;                  // id@version
+  string run_id = 2;
+  repeated string holders = 3;        // 持有它的线程及方式；空表示静态缓存或 JVM 级注册
+}
+
+message RunDiskUsage {
+  string run_id = 1;
+  int64 used_bytes = 2;
 }
 
 message HeartbeatAck {

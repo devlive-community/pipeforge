@@ -30,10 +30,21 @@ public final class MetricCatalog {
     /** The resource the catalog is read from. */
     public static final String RESOURCE = "metrics/catalog.yaml";
 
-    static final Set<String> SCOPES = Set.of("job", "node");
+    static final Set<String> SCOPES = Set.of("job", "node", "worker");
     static final Set<String> TYPES = Set.of("counter", "gauge", "meter", "timer");
-    static final Set<String> UNITS =
-            Set.of("rows", "ms", "rows/s", "ratio", "bytes", "batches", "splits", "tasks", "checkpoints", "id");
+    static final Set<String> UNITS = Set.of(
+            "rows",
+            "ms",
+            "rows/s",
+            "ratio",
+            "bytes",
+            "batches",
+            "splits",
+            "tasks",
+            "checkpoints",
+            "id",
+            "actions",
+            "loaders");
     static final Set<String> LANGUAGES = Set.of("en-US", "zh-CN");
     private static final Pattern NAME = Pattern.compile("[a-z][a-zA-Z0-9]*");
 

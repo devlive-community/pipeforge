@@ -1,6 +1,6 @@
 ---
 title: 指标
-description: 引擎为作业及其节点报告的每个指标，包括类型、单位和含义，由指标目录生成。
+description: 引擎为作业、节点和 Worker 报告的每个指标，包括类型、单位和含义，由指标目录生成。
 order: 85
 data: metrics
 ---
@@ -12,5 +12,8 @@ data: metrics
 
 行数指标满足对账恒等式：`rowsRead + rowsExpanded = rowsWritten + rowsFiltered + rowsFailed + rowsInFlight`。成立时运行分析显示
 `reconcile OK`；不成立说明有数据丢失或重复。
+
+Worker 级指标描述的是 Worker 而不是作业：每个 Worker 随心跳上报，`GET /api/v1/cluster` 在该 Worker 的 `health` 中返回（见
+[隔离](../operations/isolation#在哪里看)）。
 
 <MetricList />

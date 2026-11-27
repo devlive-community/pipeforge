@@ -277,4 +277,15 @@ public final class HeapGuard {
     synchronized @Nullable String pausedRun() {
         return pausedRun;
     }
+
+    /** What the guard is set to and the run it holds back now. */
+    synchronized org.devlive.pipeforge.engine.api.WorkerHealth.HeapGuard status() {
+        return new org.devlive.pipeforge.engine.api.WorkerHealth.HeapGuard(
+                settings.enabled(), settings.pausePercent(), settings.failPercent(), pausedRun);
+    }
+
+    /** The heap the guard watches. */
+    Heap heap() {
+        return heap;
+    }
 }

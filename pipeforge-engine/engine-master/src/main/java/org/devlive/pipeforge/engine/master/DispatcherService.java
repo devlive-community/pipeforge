@@ -170,6 +170,9 @@ public final class DispatcherService extends DispatcherServiceGrpc.DispatcherSer
                                 .count())
                         .setSinceHeartbeatMs(worker.sinceHeartbeat().toMillis())
                         .setDraining(worker.draining());
+                if (worker.health() != org.devlive.pipeforge.engine.api.WorkerHealth.UNKNOWN) {
+                    info.setHealth(org.devlive.pipeforge.engine.rpc.WorkerHealthProto.toProto(worker.health()));
+                }
                 for (ResourceManager.Slot slot : worker.slots()) {
                     var proto = org.devlive.pipeforge.engine.rpc.proto.SlotStatus.newBuilder()
                             .setIndex(slot.index())

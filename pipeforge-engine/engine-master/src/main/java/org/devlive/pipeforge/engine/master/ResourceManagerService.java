@@ -89,7 +89,13 @@ public final class ResourceManagerService extends ResourceManagerServiceGrpc.Res
                     beat.getTasksList()
                             .forEach(t -> tasks.add(new ResourceManager.RunningTask(
                                     ProtoMapping.fromProto(t.getId()), ProtoMapping.fromProto(t.getState()))));
-                    ack = manager.heartbeat(beat.getWorkerId(), slots(beat.getSlotsList()), tasks);
+                    ack = manager.heartbeat(
+                            beat.getWorkerId(),
+                            slots(beat.getSlotsList()),
+                            tasks,
+                            beat.hasHealth()
+                                    ? org.devlive.pipeforge.engine.rpc.WorkerHealthProto.fromProto(beat.getHealth())
+                                    : null);
                 } catch (RuntimeException e) {
                     observer.onError(RpcErrors.toStatus(e));
                     return;

@@ -333,7 +333,28 @@ class DispatcherServiceTest {
                         .extracting(slot -> slot.getAllocated())
                         .containsExactly(false, true);
                 assertThat(info.getSlots(1).getJobId()).isEqualTo("job-1");
+                // no health before the worker reported it
+                assertThat(info.hasHealth()).isFalse();
             });
+            // the health of the last heartbeat that had one
+            var health = new org.devlive.pipeforge.engine.api.WorkerHealth(
+                    600,
+                    1000,
+                    java.util.Map.of("pause", 1L, "fail", 0L),
+                    new org.devlive.pipeforge.engine.api.WorkerHealth.HeapGuard(true, 85, 92, null),
+                    0,
+                    java.util.List.of(),
+                    0,
+                    java.util.Map.of("run-1", 42L));
+            manager.heartbeat(worker, java.util.List.of(), java.util.List.of(), health);
+            manager.heartbeat(worker, java.util.List.of(), java.util.List.of());
+            var reported = DispatcherServiceGrpc.newBlockingStub(to)
+                    .getCluster(org.devlive.pipeforge.engine.rpc.proto.ClusterRequest.newBuilder()
+                            .setHeader(header())
+                            .build())
+                    .getWorkers(0);
+            assertThat(org.devlive.pipeforge.engine.rpc.WorkerHealthProto.fromProto(reported.getHealth()))
+                    .isEqualTo(health);
             // a dispatcher in one process has no registered workers
             assertThat(stub.getCluster(org.devlive.pipeforge.engine.rpc.proto.ClusterRequest.newBuilder()
                                     .setHeader(header())

@@ -138,6 +138,39 @@ class MasterConnectionTest {
     }
 
     @Test
+    void reportsItsHealthWithTheHeartbeats() throws Exception {
+        java.util.concurrent.atomic.AtomicLong used = new java.util.concurrent.atomic.AtomicLong(100);
+        java.util.concurrent.atomic.AtomicBoolean broken = new java.util.concurrent.atomic.AtomicBoolean();
+        connection.reportHealth(() -> {
+            if (broken.get()) {
+                throw new IllegalStateException("cannot measure");
+            }
+            return new org.devlive.pipeforge.engine.api.WorkerHealth(
+                    used.get(),
+                    1000,
+                    java.util.Map.of("pause", 0L, "fail", 0L),
+                    new org.devlive.pipeforge.engine.api.WorkerHealth.HeapGuard(true, 85, 92, null),
+                    0,
+                    java.util.List.of(),
+                    0,
+                    java.util.Map.of());
+        });
+        await(
+                "the health",
+                () -> !manager.workers().isEmpty()
+                        && manager.workers().get(0).health().heapUsedBytes() == 100);
+        used.set(700);
+        await("the next health", () -> manager.workers().get(0).health().heapUsedBytes() == 700);
+
+        // a worker that cannot measure its health keeps sending heartbeats; the last health stays
+        broken.set(true);
+        Thread.sleep(300);
+        assertThat(connection.state()).isEqualTo(MasterConnection.State.CONNECTED);
+        assertThat(manager.workers().get(0).health().heapUsedBytes()).isEqualTo(700);
+        assertThat(manager.workers().get(0).sinceHeartbeat()).isLessThan(Duration.ofMillis(300));
+    }
+
+    @Test
     void registersAgainWithItsIdWhenTheMasterRestarted() throws Exception {
         await("registration", () -> connection.state() == MasterConnection.State.CONNECTED);
         String id = connection.workerId();

@@ -103,6 +103,8 @@ public final class MasterConnection implements AutoCloseable {
     private final SlotTable slots;
     private final LongSupplier nanoTime;
     private volatile java.util.function.LongConsumer leaderEpochs = epoch -> {};
+    private volatile java.util.function.@Nullable Supplier<org.devlive.pipeforge.engine.api.WorkerHealth> health;
+    private boolean healthFailed;
     /** The largest leader epoch a registration answered with; 0 before the first. */
     private long leaderEpoch;
 
@@ -158,6 +160,14 @@ public final class MasterConnection implements AutoCloseable {
      */
     public void onLeaderEpoch(java.util.function.LongConsumer listener) {
         this.leaderEpochs = listener;
+    }
+
+    /**
+     * Reports how the worker is doing with every heartbeat; the master passes it on to the server.
+     * A supplier that fails leaves the health out of that heartbeat.
+     */
+    public void reportHealth(java.util.function.Supplier<org.devlive.pipeforge.engine.api.WorkerHealth> supplier) {
+        this.health = supplier;
     }
 
     /** The largest leader epoch a registration answered with; 0 before the first. */
@@ -294,6 +304,18 @@ public final class MasterConnection implements AutoCloseable {
                 .forEach((id, taskState) -> beat.addTasks(RunningTask.newBuilder()
                         .setId(ProtoMapping.toProto(id))
                         .setState(ProtoMapping.toProto(taskState))));
+        var supplier = health;
+        if (supplier != null) {
+            try {
+                beat.setHealth(org.devlive.pipeforge.engine.rpc.WorkerHealthProto.toProto(supplier.get()));
+                healthFailed = false;
+            } catch (RuntimeException e) {
+                if (!healthFailed) {
+                    healthFailed = true;
+                    LOG.warn("Measuring the health of the worker failed; the heartbeats go without it", e);
+                }
+            }
+        }
         if (heartbeats == null) {
             heartbeats = streams.heartbeat(new StreamObserver<>() {
                 @Override

@@ -9,9 +9,9 @@
 # is listed here.
 #
 #   name:        lower camel case, as in the JSON output
-#   scope:       job | node
+#   scope:       job | node | worker (the number components of WorkerHealth)
 #   type:        counter | gauge | meter | timer
-#   unit:        rows | ms | rows/s | ratio | bytes | batches | splits | tasks | checkpoints | id
+#   unit:        rows | ms | rows/s | ratio | bytes | batches | splits | tasks | checkpoints | id | actions | loaders
 
 - name: elapsedMs
   scope: job
@@ -300,3 +300,43 @@
   description:
     en-US: "Bad rows the node skipped: they went into it and not out."
     zh-CN: "节点跳过的坏行：它们进入了节点，但没有输出。"
+
+- name: heapUsedBytes
+  scope: worker
+  type: gauge
+  unit: bytes
+  description:
+    en-US: "The heap the worker uses, garbage included, at its last heartbeat."
+    zh-CN: "Worker 最近一次心跳时使用的堆，包括尚未回收的垃圾。"
+
+- name: heapMaxBytes
+  scope: worker
+  type: gauge
+  unit: bytes
+  description:
+    en-US: "The maximum heap of the worker; its committed heap when the JVM has no maximum."
+    zh-CN: "Worker 的最大堆；JVM 没有上限时为已提交的堆。"
+
+- name: heapGuardActions
+  scope: worker
+  type: counter
+  unit: actions
+  description:
+    en-US: "How often the heap guard acted since the worker started, by action: pause (the run holding the most memory stopped reading) and fail (its tasks on the worker failed with PF-RES-0002)."
+    zh-CN: "Worker 启动以来堆守护动作的次数，按动作区分：pause（占用内存最多的运行暂停读取）和 fail（它在该 Worker 上的 Task 以 PF-RES-0002 失败）。"
+
+- name: leakedClassLoaders
+  scope: worker
+  type: counter
+  unit: loaders
+  description:
+    en-US: "Plugin class loaders still reachable after their run ended and a garbage collection, since the worker started."
+    zh-CN: "Worker 启动以来，运行结束并经过一次垃圾回收后仍可达的插件 ClassLoader 数。"
+
+- name: jobDiskUsedBytes
+  scope: worker
+  type: gauge
+  unit: bytes
+  description:
+    en-US: "What each run with running tasks holds on the disk of the worker, its task logs included, by run; a run over worker.disk.quota-per-job fails."
+    zh-CN: "每个有运行中 Task 的运行在该 Worker 磁盘上占用的空间（含 Task 日志），按运行区分；超过 worker.disk.quota-per-job 的运行会失败。"

@@ -782,6 +782,18 @@ export interface components {
             signatures?: string[];
             syntax?: string;
         };
+        HeapGuardStatus: {
+            enabled?: boolean;
+            /** Format: int32 */
+            failPercent?: number;
+            /** Format: int64 */
+            failures?: number;
+            pausedRun?: string;
+            /** Format: int32 */
+            pausePercent?: number;
+            /** Format: int64 */
+            pauses?: number;
+        };
         Job: {
             delivery?: string;
             description?: string;
@@ -828,6 +840,11 @@ export interface components {
             /** @deprecated */
             textual?: boolean;
             valueNode?: boolean;
+        };
+        LeakedClassLoader: {
+            holders?: string[];
+            plugin?: string;
+            run?: string;
         };
         LogChunk: {
             eof?: boolean;
@@ -979,6 +996,13 @@ export interface components {
             run?: components["schemas"]["Run"];
             transitions?: components["schemas"]["Transition"][];
         };
+        RunDiskUsage: {
+            /** Format: int32 */
+            quotaPercent?: number;
+            run?: string;
+            /** Format: int64 */
+            usedBytes?: number;
+        };
         RunError: {
             code?: string;
             message?: string;
@@ -1128,6 +1152,7 @@ export interface components {
             cpuCores?: number;
             dataAddress?: string;
             draining?: boolean;
+            health?: components["schemas"]["WorkerHealth"];
             id?: string;
             labels?: {
                 [key: string]: string;
@@ -1146,6 +1171,21 @@ export interface components {
             /** Format: int32 */
             tasksRunning?: number;
             version?: string;
+        };
+        WorkerHealth: {
+            /** Format: int64 */
+            diskQuotaBytes?: number;
+            heapGuard?: components["schemas"]["HeapGuardStatus"];
+            /** Format: int64 */
+            heapMaxBytes?: number;
+            /** Format: int32 */
+            heapPercent?: number;
+            /** Format: int64 */
+            heapUsedBytes?: number;
+            /** Format: int64 */
+            leakedClassLoaders?: number;
+            recentLeaks?: components["schemas"]["LeakedClassLoader"][];
+            runs?: components["schemas"]["RunDiskUsage"][];
         };
     };
     responses: never;

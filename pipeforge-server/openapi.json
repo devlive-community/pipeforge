@@ -2567,6 +2567,33 @@
           }
         }
       },
+      "HeapGuardStatus" : {
+        "type" : "object",
+        "properties" : {
+          "enabled" : {
+            "type" : "boolean"
+          },
+          "failPercent" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "failures" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "pausePercent" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "pausedRun" : {
+            "type" : "string"
+          },
+          "pauses" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
       "Job" : {
         "type" : "object",
         "properties" : {
@@ -2692,6 +2719,23 @@
           },
           "valueNode" : {
             "type" : "boolean"
+          }
+        }
+      },
+      "LeakedClassLoader" : {
+        "type" : "object",
+        "properties" : {
+          "holders" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "plugin" : {
+            "type" : "string"
+          },
+          "run" : {
+            "type" : "string"
           }
         }
       },
@@ -3114,6 +3158,22 @@
           }
         }
       },
+      "RunDiskUsage" : {
+        "type" : "object",
+        "properties" : {
+          "quotaPercent" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "run" : {
+            "type" : "string"
+          },
+          "usedBytes" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
       "RunError" : {
         "type" : "object",
         "properties" : {
@@ -3483,6 +3543,9 @@
           "draining" : {
             "type" : "boolean"
           },
+          "health" : {
+            "$ref" : "#/components/schemas/WorkerHealth"
+          },
           "id" : {
             "type" : "string"
           },
@@ -3526,6 +3589,46 @@
           },
           "version" : {
             "type" : "string"
+          }
+        }
+      },
+      "WorkerHealth" : {
+        "type" : "object",
+        "properties" : {
+          "diskQuotaBytes" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "heapGuard" : {
+            "$ref" : "#/components/schemas/HeapGuardStatus"
+          },
+          "heapMaxBytes" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "heapPercent" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "heapUsedBytes" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "leakedClassLoaders" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "recentLeaks" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/LeakedClassLoader"
+            }
+          },
+          "runs" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/RunDiskUsage"
+            }
           }
         }
       }

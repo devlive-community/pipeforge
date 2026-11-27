@@ -196,7 +196,11 @@ public final class GrpcMasterClient implements MasterClient {
                                 .toList(),
                         w.getTasksRunning(),
                         w.getSinceHeartbeatMs(),
-                        w.getDraining()))
+                        w.getDraining(),
+                        w.hasHealth()
+                                ? ClusterView.WorkerHealth.of(
+                                        org.devlive.pipeforge.engine.rpc.WorkerHealthProto.fromProto(w.getHealth()))
+                                : null))
                 .toList();
         return ClusterView.of(
                 new ClusterView.Master(

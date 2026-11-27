@@ -158,6 +158,7 @@ public final class WorkerProcess implements AutoCloseable {
                 table);
         // requests of the leaders before the one this worker registered with are refused
         connection.onLeaderEpoch(fencing::learnLeader);
+        connection.reportHealth(() -> executor.health(plugins.leaks().leaks()));
         connection.start(threads);
         LOG.info(
                 "Worker {} offers {} slot(s), exchanges data on port {} and registers with {}",

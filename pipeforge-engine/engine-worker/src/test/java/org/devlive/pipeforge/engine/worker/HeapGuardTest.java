@@ -114,6 +114,8 @@ class HeapGuardTest {
             heap.used.set(88);
             guard.check();
             assertThat(guard.pausedRun()).isEqualTo("run-1");
+            assertThat(guard.status())
+                    .isEqualTo(new org.devlive.pipeforge.engine.api.WorkerHealth.HeapGuard(true, 85, 92, "run-1"));
             guard.check();
             assertThat(guard.actions()).containsEntry("pause", 1L).containsEntry("fail", 0L);
 

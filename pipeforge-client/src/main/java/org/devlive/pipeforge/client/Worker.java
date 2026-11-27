@@ -27,6 +27,7 @@ import org.jspecify.annotations.Nullable;
  * @param version its version
  * @param slots its slots
  * @param draining whether it takes no new tasks ({@code pipeforge cluster drain})
+ * @param health how it is doing at its last heartbeat; {@code null} before it reported it
  */
 public record Worker(
         String id,
@@ -42,7 +43,8 @@ public record Worker(
         long sinceHeartbeatMs,
         @Nullable String version,
         List<Slot> slots,
-        boolean draining) {
+        boolean draining,
+        @Nullable WorkerHealth health) {
 
     public Worker {
         labels = labels == null

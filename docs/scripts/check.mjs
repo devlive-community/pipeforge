@@ -35,8 +35,12 @@ const generatedAnchors = {
   functions: existsSync(functionsFile)
     ? JSON.parse(readFileSync(functionsFile, "utf8")).map((f) => f.name.toLowerCase())
     : [],
+  // each metric, and the heading of the table of each scope
   metrics: existsSync(metricsFile)
-    ? JSON.parse(readFileSync(metricsFile, "utf8")).map((m) => `${m.scope}-${m.name}`.toLowerCase())
+    ? JSON.parse(readFileSync(metricsFile, "utf8")).flatMap((m) => [
+        `${m.scope}-${m.name}`.toLowerCase(),
+        `${m.scope}-metrics`,
+      ])
     : [],
   cli: existsSync(cliFile)
     ? ["exit-codes", "global-options", ...JSON.parse(readFileSync(cliFile, "utf8")).commands.map((c) => c.anchor)]
