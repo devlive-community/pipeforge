@@ -67,6 +67,26 @@ class ResourceManagerTest {
     }
 
     @Test
+    void aNewLeaderOffersNoSlotsUntilTheTasksOfTheLeaderBeforeHaveEnded() {
+        manager.register(spec("a:6124", 2, Map.of(), null));
+        // the first leader of a cluster has no one before it
+        manager.leaderEpoch(1);
+        assertThat(manager.settling()).isFalse();
+        assertThat(manager.freeSlots(Map.of())).hasSize(2);
+
+        // the tasks of an earlier leader end within a heartbeat timeout, plus an interval for its last heartbeat
+        manager.leaderEpoch(2);
+        assertThat(manager.leaderEpoch()).isEqualTo(2);
+        assertThat(manager.settling()).isTrue();
+        assertThat(manager.freeSlots(Map.of())).isEmpty();
+        advance(Duration.ofSeconds(34));
+        assertThat(manager.freeSlots(Map.of())).isEmpty();
+        advance(Duration.ofSeconds(1));
+        assertThat(manager.settling()).isFalse();
+        assertThat(manager.freeSlots(Map.of())).hasSize(2);
+    }
+
+    @Test
     void aDrainedWorkerIsOfferedToNoRunUntilItIsUncordoned() {
         String a = manager.register(spec("a:6124", 2, Map.of(), null)).workerId();
         String b = manager.register(spec("b:6124", 1, Map.of(), null)).workerId();

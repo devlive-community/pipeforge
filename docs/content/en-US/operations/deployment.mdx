@@ -163,9 +163,14 @@ over:
    neither lost nor written twice, as far as the job's delivery guarantee holds.
 3. A run without a checkpoint to go on from fails with `PF-CLUS-0016` `RUN_LOST`, and is retried
    when `env.retry` allows.
+4. For a heartbeat timeout and interval after it took over, the new leader offers no slots, so the
+   runs wait in the queue. Until then a worker that has not registered with it may still run tasks
+   of the old leader and write to the same targets; it cancels them when it registers, or when the
+   old leader has not answered it for a heartbeat timeout. Only then do the runs start again, so
+   the old tasks and the new ones never write at the same time.
 
 With the default settings a failover takes about a lease and a heartbeat timeout, 15 to 45 seconds,
-plus the time the runs take to start again.
+plus a heartbeat timeout of waiting and the time the runs take to start again.
 
 
 ## Maintenance drills

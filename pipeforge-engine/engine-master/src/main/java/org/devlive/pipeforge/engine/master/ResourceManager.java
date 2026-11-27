@@ -178,6 +178,8 @@ public final class ResourceManager {
     private final Settings settings;
     /** The epoch of this master's leadership, which its answers carry; starts at the settings' one. */
     private volatile long leaderEpoch;
+    /** Until when, by {@link #nanoTime}, no slots are offered after taking over; 0 when there is no wait. */
+    private volatile long settledAt;
 
     private final LongSupplier nanoTime;
     private final Map<String, Entry> workers = new LinkedHashMap<>();
@@ -198,9 +200,36 @@ public final class ResourceManager {
     /**
      * Leads with a new epoch, after this master won an election: workers learn it from the next
      * answer and reject requests of the masters before.
+     *
+     * <p>After an earlier leader (an epoch above 1), the tasks it deployed may still run on workers
+     * that have not registered with this master yet, and write to the same targets as the runs that
+     * go on here from their checkpoints. Such a worker cancels them a heartbeat timeout after its
+     * leader stopped answering, at the latest, or when it registers here. So for a heartbeat timeout
+     * and interval this master offers no slots: runs wait in the queue rather than start next to the
+     * tasks of the leader before.
      */
     public void leaderEpoch(long epoch) {
+        if (epoch > 1) {
+            long settled = nanoTime.getAsLong()
+                    + settings.heartbeatTimeout()
+                            .plus(settings.heartbeatInterval())
+                            .toNanos();
+            settledAt = settled == 0 ? 1 : settled;
+            LOG.info(
+                    "Leading with epoch {}: no slots are offered for {} ms, until the tasks of the leader before"
+                            + " have ended on every worker",
+                    epoch,
+                    settings.heartbeatTimeout()
+                            .plus(settings.heartbeatInterval())
+                            .toMillis());
+        }
         this.leaderEpoch = epoch;
+    }
+
+    /** Whether this master still waits for the tasks of the leader before to end; no slots are offered meanwhile. */
+    public boolean settling() {
+        long settled = settledAt;
+        return settled != 0 && nanoTime.getAsLong() - settled < 0;
     }
 
     /** The epoch the answers to workers carry. */
@@ -451,6 +480,9 @@ public final class ResourceManager {
      * the order they registered.
      */
     public synchronized List<FreeSlot> freeSlots(Map<String, String> labels) {
+        if (settling()) {
+            return List.of();
+        }
         List<FreeSlot> free = new ArrayList<>();
         for (Entry entry : workers.values()) {
             if (draining.contains(entry.id) || !entry.spec.labels().entrySet().containsAll(labels.entrySet())) {
