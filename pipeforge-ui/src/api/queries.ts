@@ -122,11 +122,17 @@ export function useRunAttempts(id: string, live: boolean) {
 }
 
 /** The master, the workers and their slots; asked again like the run pages. */
+/** PF-CLUS-0015: the server was started without a master, which only a restart changes. */
+export function noMaster(error: unknown): boolean {
+  return error instanceof ApiError && error.code === "PF-CLUS-0015";
+}
+
+/** The cluster, followed while the page is open; not asked again from a server without a master. */
 export function useCluster() {
   return useQuery({
     queryKey: ["cluster"],
     queryFn: () => api.getCluster(),
-    refetchInterval: RUN_POLL_MS,
+    refetchInterval: (query) => (noMaster(query.state.error) ? false : RUN_POLL_MS),
     placeholderData: (previous) => previous,
   });
 }

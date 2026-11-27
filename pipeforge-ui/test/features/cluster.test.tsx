@@ -286,13 +286,16 @@ describe("ClusterPage", () => {
     expect(within(second).getByText("No labels")).toBeInTheDocument();
   });
 
-  it("explains a server without a master", async () => {
-    fakeServer({
+  it("explains a server without a master and does not ask it again", async () => {
+    const requests = fakeServer({
       "/api/v1/cluster": [503, { code: "PF-CLUS-0015", message: "The server has no master to run jobs on" }],
     });
     renderApp("/cluster");
     expect(await screen.findByText("The server has no master")).toBeInTheDocument();
     expect(screen.getByText(/pipeforge\.master\.address/)).toBeInTheDocument();
+    // only a restart gives the server a master: the page does not poll it
+    await new Promise((resolve) => setTimeout(resolve, 2_500));
+    expect(requests.filter((r) => r.path === "/api/v1/cluster")).toHaveLength(1);
   });
 
   it("explains an unreachable master", async () => {
