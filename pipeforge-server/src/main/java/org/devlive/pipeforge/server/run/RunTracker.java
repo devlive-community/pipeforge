@@ -141,6 +141,13 @@ public class RunTracker implements SmartLifecycle {
             if (now.state() == RunState.FAILED && now.error() != null && retry(run, now.error())) {
                 continue;
             }
+            if (run.status() == RunState.QUEUE
+                    && now.state() == RunState.PAUSED
+                    && run.updatedAt().plus(SUBMIT_GRACE).isAfter(clock.instant())) {
+                // the run was just resumed: its submission is on its way to the master, which still
+                // reports it as paused
+                continue;
+            }
             if (run.status() == RunState.PAUSING
                     && now.state() == RunState.RUNNING
                     && run.updatedAt().plus(GrpcMasterClient.SAVEPOINT_TIMEOUT).isAfter(clock.instant())) {

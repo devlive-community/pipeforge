@@ -107,17 +107,19 @@ describe("createClient", () => {
     expect((error as ApiError).code).toBe("PF-CLUS-0020");
   });
 
-  it("pauses, resumes and takes savepoints of runs with an optional name", async () => {
+  it("pauses, resumes (at another parallelism) and takes savepoints of runs with an optional name", async () => {
     const { calls, fetch } = server(200, { id: "r1", status: "PAUSING" });
     const client = createClient({ baseUrl: "http://pf.test", fetch });
     await client.pauseRun("r1", "before-upgrade");
     await client.resumeRun("r1");
+    await client.resumeRun("r1", 4);
     await client.savepointRun("r1");
     await client.listRunCheckpoints("r1");
     await client.listRunAttempts("r1");
     expect(calls.map((c) => `${c.method} ${c.url} ${c.body}`)).toEqual([
       'POST http://pf.test/api/v1/runs/r1/pause {"name":"before-upgrade"}',
-      "POST http://pf.test/api/v1/runs/r1/resume ",
+      "POST http://pf.test/api/v1/runs/r1/resume {}",
+      'POST http://pf.test/api/v1/runs/r1/resume {"parallelism":4}',
       "POST http://pf.test/api/v1/runs/r1/savepoint {}",
       "GET http://pf.test/api/v1/runs/r1/checkpoints ",
       "GET http://pf.test/api/v1/runs/r1/attempts ",

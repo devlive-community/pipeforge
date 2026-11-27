@@ -475,7 +475,11 @@
         "title": "Resume {job}?",
         "description": "The run starts again from the savepoint it was paused at, in the same attempt, as soon as slots are free.",
         "confirm": "Resume",
-        "busy": "Submitting the run again"
+        "busy": "Submitting the run again",
+        "parallelism": "Parallelism",
+        "parallelismPlaceholder": "As before",
+        "parallelismHint": "Optional: the run goes on at this parallelism, which replaces env.parallelism of its definition from then on; nodes with their own keep it.",
+        "invalid": "A whole number from 1 to 32768, or empty to keep the parallelism."
       },
       "savepoint": {
         "button": "Savepoint",

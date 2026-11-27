@@ -309,6 +309,26 @@ class RunApiTest {
         assertThat((List<String>) JsonPath.read(detail, "$.transitions[*].to"))
                 .containsSubsequence("RUNNING", "PAUSING", "PAUSED", "QUEUE", "RUNNING");
 
+        // paused again, it goes on at another parallelism, which its definition keeps from then on
+        // (the in-process cluster of this test has no data exchange to run it on: the end-to-end
+        // recovery tests run a rescaled run)
+        mvc.perform(post("/api/v1/runs/" + id + "/pause")).andExpect(status().isAccepted());
+        awaitStatus(id, "PAUSED");
+        mvc.perform(post("/api/v1/runs/" + id + "/resume")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"parallelism\": 0}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("PF-CONF-0007"));
+        mvc.perform(post("/api/v1/runs/" + id + "/resume")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"parallelism\": 3}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("QUEUE"));
+        String resumed = getJson("/api/v1/runs/" + id);
+        assertThat((String) JsonPath.read(resumed, "$.definition")).contains("parallelism: 3");
+        assertThat((List<String>) JsonPath.read(resumed, "$.transitions[*].reason"))
+                .anyMatch(reason -> reason.startsWith("resumed from ") && reason.endsWith(" at parallelism 3"));
+
         mvc.perform(post("/api/v1/runs/" + id + "/cancel")).andExpect(status().isOk());
         mvc.perform(get("/api/v1/runs/nobody/checkpoints")).andExpect(status().isNotFound());
     }

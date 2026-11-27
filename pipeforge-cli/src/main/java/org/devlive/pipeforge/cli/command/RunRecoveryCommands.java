@@ -177,9 +177,13 @@ public final class RunRecoveryCommands {
         @Parameters(paramLabel = "<run>", descriptionKey = "run.id")
         String id;
 
+        @Option(names = "--parallelism", paramLabel = "<n>", descriptionKey = "run.resume.parallelism")
+        @Nullable
+        Integer parallelism;
+
         @Override
         protected ExitCode execute(Session session) {
-            Run run = session.client().resumeRun(id);
+            Run run = session.client().resumeRun(id, parallelism);
             session.print(run, session.messages().get("run.resume.done", run.id(), run.status()) + "\n");
             return ExitCode.SUCCESS;
         }

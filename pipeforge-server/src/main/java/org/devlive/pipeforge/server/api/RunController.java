@@ -399,13 +399,22 @@ public class RunController {
         return service.pause(id, request == null ? null : request.name());
     }
 
+    /**
+     * How a paused run goes on: at another parallelism, which replaces {@code env.parallelism} of its
+     * definition; nodes that set their own keep it. As before when not given.
+     */
+    public record ResumeRequest(@Schema(minimum = "1", maximum = "32768") @Nullable Integer parallelism) {}
+
     @PostMapping("/{id}/resume")
     @Operation(
             operationId = "resumeRun",
             summary = "Resume a paused run",
             description =
-                    "Starts a paused run again from the savepoint it was paused at, in the same attempt; it moves to QUEUE. HTTP 400"
-                            + " when the run is not paused.",
+                    "Starts a paused run again from the savepoint it was paused at, in the same attempt; it moves to QUEUE."
+                            + " With a parallelism it goes on at that parallelism: it replaces env.parallelism of the"
+                            + " run's definition, which the run keeps for later restarts and retries, and the savepoint's"
+                            + " splits and writer states are spread over the new subtasks. HTTP 400 when the run is not"
+                            + " paused or the parallelism is not from 1 to 32768.",
             extensions =
                     @Extension(
                             name = Docs.ZH,
@@ -413,9 +422,12 @@ public class RunController {
                                 @ExtensionProperty(name = "summary", value = "继续已暂停的运行"),
                                 @ExtensionProperty(
                                         name = "description",
-                                        value = "从暂停时的 savepoint 重新启动已暂停的运行，仍是同一次尝试；它进入 QUEUE。运行没有暂停时返回 HTTP 400。")
+                                        value =
+                                                "从暂停时的 savepoint 重新启动已暂停的运行，仍是同一次尝试；它进入 QUEUE。"
+                                                        + "指定并行度时以该并行度继续：它替换运行定义中的 env.parallelism，之后的重启和重试也沿用；"
+                                                        + "savepoint 中的分片和 Writer 状态会分配给新的子任务。运行没有暂停或并行度不在 1 到 32768 之间时返回 HTTP 400。")
                             }))
-    public Runs.Run resume(@PathVariable String id) {
-        return service.resume(id);
+    public Runs.Run resume(@PathVariable String id, @RequestBody(required = false) @Nullable ResumeRequest request) {
+        return service.resume(id, request == null ? null : request.parallelism());
     }
 }

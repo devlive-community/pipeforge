@@ -7,7 +7,7 @@
 
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { actionsOf } from "@/features/run-detail/RunControls";
+import { actionsOf, validParallelism } from "@/features/run-detail/RunControls";
 import { usePreferences } from "@/state/preferences";
 import { fakeServer, renderApp } from "../render";
 
@@ -94,6 +94,36 @@ describe("the controls of a run", () => {
     await userEvent.click(screen.getByRole("button", { name: "Resume" }));
     await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Resume" }));
     await vi.waitFor(() => expect(requests.some((r) => r.path.endsWith("/resume"))).toBe(true));
+    expect(JSON.parse(requests.find((r) => r.path.endsWith("/resume"))?.body || "{}")).toEqual({});
+  });
+
+  it("resumes a paused run at another parallelism", async () => {
+    const requests = server("PAUSED", { [`/api/v1/runs/${ID}/resume`]: run("QUEUE") });
+    renderApp(`/runs/${ID}`);
+    await userEvent.click(await screen.findByRole("button", { name: "Resume" }));
+    const dialog = screen.getByRole("dialog");
+    const field = within(dialog).getByRole("textbox", { name: "Parallelism" });
+    expect(field).toHaveAttribute("placeholder", "As before");
+    await userEvent.type(field, "0");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Resume" }));
+    expect(
+      within(dialog).getByText("A whole number from 1 to 32768, or empty to keep the parallelism."),
+    ).toBeInTheDocument();
+    expect(requests.some((r) => r.path.endsWith("/resume"))).toBe(false);
+    await userEvent.clear(field);
+    await userEvent.type(field, "4");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Resume" }));
+    await vi.waitFor(() => expect(requests.some((r) => r.path.endsWith("/resume"))).toBe(true));
+    expect(JSON.parse(requests.find((r) => r.path.endsWith("/resume"))?.body ?? "{}")).toEqual({ parallelism: 4 });
+  });
+
+  it("knows a parallelism a run may go on at", () => {
+    expect(validParallelism("4")).toBe(true);
+    expect(validParallelism(" 32768 ")).toBe(true);
+    expect(validParallelism("0")).toBe(false);
+    expect(validParallelism("32769")).toBe(false);
+    expect(validParallelism("2.5")).toBe(false);
+    expect(validParallelism("x")).toBe(false);
   });
 
   it("retries an ended run from its last checkpoint or from the beginning", async () => {

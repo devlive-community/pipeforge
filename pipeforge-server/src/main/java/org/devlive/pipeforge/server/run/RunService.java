@@ -171,31 +171,46 @@ public class RunService {
         return run(id);
     }
 
-    /**
-     * Resumes a paused run from the savepoint it was paused at, in the same attempt.
-     *
-     * @throws PipeForgeException {@code PF-CONF-0007} when the run is not paused
-     */
+    /** Resumes a paused run from the savepoint it was paused at, in the same attempt. */
     public Runs.Run resume(String id) {
+        return resume(id, null);
+    }
+
+    /**
+     * Resumes a paused run from the savepoint it was paused at, in the same attempt; at {@code
+     * parallelism} when given, which replaces {@code env.parallelism} of the run's definition from
+     * then on.
+     *
+     * @throws PipeForgeException {@code PF-CONF-0007} when the run is not paused or the parallelism
+     *     is out of range
+     */
+    public Runs.Run resume(String id, @Nullable Integer parallelism) {
         Runs.Run run = run(id);
         if (run.status() != RunState.PAUSED) {
             throw invalid("run " + id + " is " + run.status() + "; only a paused run can be resumed");
         }
+        if (parallelism != null
+                && (parallelism < 1 || parallelism > org.devlive.pipeforge.core.job.EnvOptions.MAX_PARALLELISM)) {
+            throw invalid("the parallelism must be from 1 to "
+                    + org.devlive.pipeforge.core.job.EnvOptions.MAX_PARALLELISM + ", not " + parallelism);
+        }
+        String definition = runs.detail(id).definition();
+        String goesOn = parallelism == null ? definition : JobDefinitions.withParallelism(definition, parallelism);
         RunRetries.Resubmission submission = runs.submission(id)
                 .map(text -> json.readValue(text, RunRetries.Resubmission.class))
                 .orElseThrow(() -> invalid("run " + id + " was submitted by an earlier version and cannot be"
                         + " resumed; submit its job instead"));
         String savepoint =
                 runs.lastCheckpoint(id).orElseThrow(() -> invalid("run " + id + " has no savepoint to go on from"));
-        if (!runs.transition(
-                id, RunState.PAUSED, RunState.QUEUE, clock.instant(), null, null, "resumed from " + savepoint)) {
+        String reason = "resumed from " + savepoint + (parallelism == null ? "" : " at parallelism " + parallelism);
+        if (!runs.transition(id, RunState.PAUSED, RunState.QUEUE, clock.instant(), null, null, reason)) {
             return run(id);
         }
         try {
             master.submit(new MasterClient.Submission(
                     run.job(),
                     id,
-                    runs.detail(id).definition(),
+                    goesOn,
                     submission.variables(),
                     Instant.ofEpochMilli(submission.scheduledMs()),
                     submission.plugins(),
@@ -214,7 +229,11 @@ public class RunService {
                     "resume failed: " + e.getMessage());
             throw e;
         }
-        LOG.info("Run {} of job {} resumed from {}", id, run.job(), savepoint);
+        if (!goesOn.equals(definition)) {
+            // later restarts and retries go on at the new parallelism
+            runs.definition(id, goesOn);
+        }
+        LOG.info("Run {} of job {} {}", id, run.job(), reason);
         return run(id);
     }
 

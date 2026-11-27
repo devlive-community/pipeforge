@@ -189,6 +189,7 @@ class PipeForgeClientTest {
 
         assertThat(client.pauseRun("r", "before-upgrade").status()).isEqualTo("PAUSING");
         assertThat(client.resumeRun("r").status()).isEqualTo("QUEUE");
+        assertThat(client.resumeRun("r", 4).status()).isEqualTo("QUEUE");
         RunCheckpoint taken = client.savepoint("r", null);
         assertThat(taken.tasks()).singleElement().satisfies(t -> assertThat(t.syncMs())
                 .isEqualTo(2));
@@ -204,6 +205,8 @@ class PipeForgeClientTest {
                 .extracting(r -> r.method() + " " + r.uri() + " " + r.body())
                 .contains(
                         "POST /api/v1/runs/r/pause {\"name\":\"before-upgrade\"}",
+                        "POST /api/v1/runs/r/resume {}",
+                        "POST /api/v1/runs/r/resume {\"parallelism\":4}",
                         "POST /api/v1/runs/r/savepoint {}",
                         "POST /api/v1/cluster/workers/w1/drain {}");
     }

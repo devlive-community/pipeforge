@@ -93,7 +93,10 @@ to the new readers. The writer states of the old subtasks are spread over the ne
 *j* to new subtask *j* mod the new parallelism, so a new writer may take over several and commit
 or abort what they left open. What the sinks prepared for the point is committed when the run
 starts, as always. So a run paused at parallelism 2 can go on at 4, or one at 4 at 2, with the same
-rows in the target.
+rows in the target: pause it, then resume it with a parallelism (`pipeforge run resume <run>
+--parallelism 4`, the **Parallelism** of the run page's Resume dialog, or `{"parallelism": 4}` in
+`POST /api/v1/runs/{id}/resume`). It replaces `env.parallelism` of the run's definition, which the
+run keeps for later restarts and retries; nodes that set their own parallelism keep it.
 
 ## Quick start
 

@@ -502,6 +502,9 @@ class RunClusterTest {
         routes.put("POST /api/v1/runs/" + ID + "/resume", () -> run("QUEUE", ""));
         Shell.Result resumed = shell.run("run", "resume", ID);
         assertThat(resumed.out()).isEqualTo("Run " + ID + " is QUEUE: it goes on from its savepoint.\n");
+        Shell.Result rescaled = shell.run("run", "resume", ID, "--parallelism", "4");
+        assertThat(rescaled.exit()).as(rescaled.err()).isZero();
+        assertThat(received).contains("POST /api/v1/runs/" + ID + "/resume {\"parallelism\":4}");
 
         routes.put(
                 "POST /api/v1/runs/" + ID + "/savepoint",

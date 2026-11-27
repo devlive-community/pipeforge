@@ -472,7 +472,16 @@
         "zh-CN" : "运行 ID。"
       }
     } ],
-    "options" : [ ]
+    "options" : [ {
+      "names" : [ "--parallelism" ],
+      "label" : "<n>",
+      "default" : null,
+      "repeatable" : false,
+      "description" : {
+        "en-US" : "Go on at this parallelism: it replaces env.parallelism of the run's definition, from then on also for restarts and retries; nodes with their own parallelism keep it.",
+        "zh-CN" : "以该并行度继续：它替换运行定义中的 env.parallelism，之后的重启和重试也沿用；设置了自身并行度的节点保持不变。"
+      }
+    } ]
   }, {
     "name" : "run savepoint",
     "anchor" : "cmd-run-savepoint",

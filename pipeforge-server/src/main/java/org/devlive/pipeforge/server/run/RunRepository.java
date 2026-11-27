@@ -318,6 +318,13 @@ public class RunRepository {
         return running;
     }
 
+    /** Replaces the definition of a run, as it goes on from then on. */
+    public void definition(String id, String definition) {
+        jdbc.sql("UPDATE job_run SET job_yaml = ? WHERE id = ?")
+                .params(definition, id)
+                .update();
+    }
+
     public Runs.RunDetail detail(String id) {
         Runs.Run run = find(id).orElseThrow(() -> notFound(id));
         String definition = jdbc.sql("SELECT job_yaml FROM job_run WHERE id = ?")

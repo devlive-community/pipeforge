@@ -56,7 +56,7 @@ the server's error when it refuses:
 | State | Actions |
 |---|---|
 | Running | **Pause** stops the run with a savepoint, with an optional name: it is *Pausing*, then *Paused* once its sinks committed, holding no slots; when the savepoint fails it reads on. **Savepoint** takes one and the run goes on. **Cancel** stops it, with an optional reason kept with the run |
-| Paused | **Resume** starts it again from its savepoint, in the same attempt. **Cancel** |
+| Paused | **Resume** starts it again from its savepoint, in the same attempt; an optional **Parallelism** makes it go on at another parallelism, which replaces `env.parallelism` of its definition from then on. **Cancel** |
 | Queued | **Cancel** |
 | Failed, timed out, cancelled | **Retry** starts the next attempt, whatever `env.retry` allows: from the last completed checkpoint or from the beginning; a run without a completed checkpoint starts from the beginning |
 

@@ -100,30 +100,46 @@ export interface ClientOptions {
  * {@link ApiError} when the server answers with an error.
  */
 export function createClient(options: ClientOptions = {}) {
-  const raw = createFetchClient<paths>({ baseUrl: options.baseUrl ?? "", fetch: options.fetch });
+  const raw = createFetchClient<paths>({
+    baseUrl: options.baseUrl ?? "",
+    fetch: options.fetch,
+  });
   const language = options.language;
   if (language) {
     raw.use({
       onRequest({ request }) {
-        request.headers.set("Accept-Language", typeof language === "function" ? language() : language);
+        request.headers.set(
+          "Accept-Language",
+          typeof language === "function" ? language() : language,
+        );
         return request;
       },
     });
   }
 
-  async function unwrap<T>(call: Promise<{ data?: T; error?: unknown; response: Response }>): Promise<T> {
+  async function unwrap<T>(
+    call: Promise<{ data?: T; error?: unknown; response: Response }>,
+  ): Promise<T> {
     const { data, error, response } = await call;
     if (!response.ok || data === undefined) {
-      throw new ApiError(response.status, (error ?? { message: response.statusText }) as ErrorInfo);
+      throw new ApiError(
+        response.status,
+        (error ?? { message: response.statusText }) as ErrorInfo,
+      );
     }
     return data;
   }
 
   /** Like unwrap, for operations that answer with no content (204). */
-  async function done(call: Promise<{ error?: unknown; response: Response }>): Promise<void> {
+  async function done(
+    call: Promise<{ error?: unknown; response: Response }>,
+  ): Promise<void> {
     const { error, response } = await call;
     if (!response.ok) {
-      throw new ApiError(response.status, (error ?? { message: response.statusText }) as ErrorInfo);
+      throw new ApiError(
+        response.status,
+        (error ?? { message: response.statusText }) as ErrorInfo,
+      );
     }
   }
 
@@ -132,46 +148,115 @@ export function createClient(options: ClientOptions = {}) {
     raw,
     getVersion: () => unwrap(raw.GET("/api/v1/version")),
     listPlugins: () => unwrap(raw.GET("/api/v1/plugins")),
-    getComponent: (type: "source" | "transform" | "sink", identifier: string, plugin?: string) =>
+    getComponent: (
+      type: "source" | "transform" | "sink",
+      identifier: string,
+      plugin?: string,
+    ) =>
       unwrap(
         raw.GET("/api/v1/components/{type}/{identifier}", {
-          params: { path: { type, identifier }, query: plugin ? { plugin } : {} },
+          params: {
+            path: { type, identifier },
+            query: plugin ? { plugin } : {},
+          },
         }),
       ),
     listFunctions: () => unwrap(raw.GET("/api/v1/functions")),
     listErrorCodes: () => unwrap(raw.GET("/api/v1/errors")),
     getJobSchema: () => unwrap(raw.GET("/api/v1/jobs/schema")),
-    validateJob: (body: JobRequest) => unwrap(raw.POST("/api/v1/jobs/validate", { body })),
-    previewJob: (body: PreviewRequest) => unwrap(raw.POST("/api/v1/jobs/preview", { body })),
-    explainJob: (body: JobRequest) => unwrap(raw.POST("/api/v1/explain", { body })),
-    evaluateExpression: (body: EvaluationRequest) => unwrap(raw.POST("/api/v1/expressions/evaluate", { body })),
-    submitRun: (body: SubmitRequest) => unwrap(raw.POST("/api/v1/runs", { body })),
-    listRuns: (query: RunQuery = {}) => unwrap(raw.GET("/api/v1/runs", { params: { query } })),
-    getRun: (id: string) => unwrap(raw.GET("/api/v1/runs/{id}", { params: { path: { id } } })),
+    validateJob: (body: JobRequest) =>
+      unwrap(raw.POST("/api/v1/jobs/validate", { body })),
+    previewJob: (body: PreviewRequest) =>
+      unwrap(raw.POST("/api/v1/jobs/preview", { body })),
+    explainJob: (body: JobRequest) =>
+      unwrap(raw.POST("/api/v1/explain", { body })),
+    evaluateExpression: (body: EvaluationRequest) =>
+      unwrap(raw.POST("/api/v1/expressions/evaluate", { body })),
+    submitRun: (body: SubmitRequest) =>
+      unwrap(raw.POST("/api/v1/runs", { body })),
+    listRuns: (query: RunQuery = {}) =>
+      unwrap(raw.GET("/api/v1/runs", { params: { query } })),
+    getRun: (id: string) =>
+      unwrap(raw.GET("/api/v1/runs/{id}", { params: { path: { id } } })),
     getCluster: () => unwrap(raw.GET("/api/v1/cluster")),
-    getRunMetrics: (id: string) => unwrap(raw.GET("/api/v1/runs/{id}/metrics", { params: { path: { id } } })),
+    getRunMetrics: (id: string) =>
+      unwrap(
+        raw.GET("/api/v1/runs/{id}/metrics", { params: { path: { id } } }),
+      ),
     getRunMetricsHistory: (id: string, since?: string) =>
-      unwrap(raw.GET("/api/v1/runs/{id}/metrics/history", { params: { path: { id }, query: since ? { since } : {} } })),
-    getRunAnalysis: (id: string) => unwrap(raw.GET("/api/v1/runs/{id}/analysis", { params: { path: { id } } })),
-    listRunSplits: (id: string) => unwrap(raw.GET("/api/v1/runs/{id}/splits", { params: { path: { id } } })),
-    listRunTasks: (id: string) => unwrap(raw.GET("/api/v1/runs/{id}/tasks", { params: { path: { id } } })),
+      unwrap(
+        raw.GET("/api/v1/runs/{id}/metrics/history", {
+          params: { path: { id }, query: since ? { since } : {} },
+        }),
+      ),
+    getRunAnalysis: (id: string) =>
+      unwrap(
+        raw.GET("/api/v1/runs/{id}/analysis", { params: { path: { id } } }),
+      ),
+    listRunSplits: (id: string) =>
+      unwrap(raw.GET("/api/v1/runs/{id}/splits", { params: { path: { id } } })),
+    listRunTasks: (id: string) =>
+      unwrap(raw.GET("/api/v1/runs/{id}/tasks", { params: { path: { id } } })),
     readRunLog: (id: string, query: LogQuery) =>
-      unwrap(raw.GET("/api/v1/runs/{id}/logs", { params: { path: { id }, query } })),
+      unwrap(
+        raw.GET("/api/v1/runs/{id}/logs", { params: { path: { id }, query } }),
+      ),
     cancelRun: (id: string, reason?: string) =>
-      unwrap(raw.POST("/api/v1/runs/{id}/cancel", { params: { path: { id } }, body: reason ? { reason } : {} })),
+      unwrap(
+        raw.POST("/api/v1/runs/{id}/cancel", {
+          params: { path: { id } },
+          body: reason ? { reason } : {},
+        }),
+      ),
     retryRun: (id: string, from?: "CHECKPOINT" | "SCRATCH") =>
-      unwrap(raw.POST("/api/v1/runs/{id}/retry", { params: { path: { id } }, body: from ? { from } : {} })),
-    listRunCheckpoints: (id: string) => unwrap(raw.GET("/api/v1/runs/{id}/checkpoints", { params: { path: { id } } })),
-    listRunAttempts: (id: string) => unwrap(raw.GET("/api/v1/runs/{id}/attempts", { params: { path: { id } } })),
+      unwrap(
+        raw.POST("/api/v1/runs/{id}/retry", {
+          params: { path: { id } },
+          body: from ? { from } : {},
+        }),
+      ),
+    listRunCheckpoints: (id: string) =>
+      unwrap(
+        raw.GET("/api/v1/runs/{id}/checkpoints", { params: { path: { id } } }),
+      ),
+    listRunAttempts: (id: string) =>
+      unwrap(
+        raw.GET("/api/v1/runs/{id}/attempts", { params: { path: { id } } }),
+      ),
     savepointRun: (id: string, name?: string) =>
-      unwrap(raw.POST("/api/v1/runs/{id}/savepoint", { params: { path: { id } }, body: name ? { name } : {} })),
+      unwrap(
+        raw.POST("/api/v1/runs/{id}/savepoint", {
+          params: { path: { id } },
+          body: name ? { name } : {},
+        }),
+      ),
     pauseRun: (id: string, name?: string) =>
-      unwrap(raw.POST("/api/v1/runs/{id}/pause", { params: { path: { id } }, body: name ? { name } : {} })),
-    resumeRun: (id: string) => unwrap(raw.POST("/api/v1/runs/{id}/resume", { params: { path: { id } } })),
+      unwrap(
+        raw.POST("/api/v1/runs/{id}/pause", {
+          params: { path: { id } },
+          body: name ? { name } : {},
+        }),
+      ),
+    resumeRun: (id: string, parallelism?: number) =>
+      unwrap(
+        raw.POST("/api/v1/runs/{id}/resume", {
+          params: { path: { id } },
+          body: parallelism === undefined ? {} : { parallelism },
+        }),
+      ),
     failoverMaster: () => unwrap(raw.POST("/api/v1/cluster/failover")),
-    drainWorker: (id: string) => done(raw.POST("/api/v1/cluster/workers/{id}/drain", { params: { path: { id } } })),
+    drainWorker: (id: string) =>
+      done(
+        raw.POST("/api/v1/cluster/workers/{id}/drain", {
+          params: { path: { id } },
+        }),
+      ),
     uncordonWorker: (id: string) =>
-      done(raw.POST("/api/v1/cluster/workers/{id}/uncordon", { params: { path: { id } } })),
+      done(
+        raw.POST("/api/v1/cluster/workers/{id}/uncordon", {
+          params: { path: { id } },
+        }),
+      ),
   };
 }
 

@@ -13,6 +13,17 @@ import { useRunCheckpoints } from "@/api/queries";
 import { useT } from "@/i18n";
 import { Button, ConfirmDialog, Input, SegmentedControl } from "@/ui";
 
+/** The largest parallelism a run may have, as env.parallelism allows. */
+const MAX_PARALLELISM = 32_768;
+
+/** Whether `text` is a parallelism a run may go on at: a whole number from 1 to 32768. */
+export function validParallelism(text: string): boolean {
+  const trimmed = text.trim();
+  if (!/^\d+$/.test(trimmed)) return false;
+  const value = Number(trimmed);
+  return value >= 1 && value <= MAX_PARALLELISM;
+}
+
 /** What can be done to a run. */
 export type RunAction = "pause" | "resume" | "savepoint" | "cancel" | "retry";
 
@@ -45,6 +56,8 @@ export function RunControls({ run }: { run: Run }) {
   const [name, setName] = useState("");
   const [reason, setReason] = useState("");
   const [from, setFrom] = useState<"CHECKPOINT" | "SCRATCH">("CHECKPOINT");
+  const [parallelism, setParallelism] = useState("");
+  const [parallelismError, setParallelismError] = useState<string | null>(null);
   const queries = useQueryClient();
   // a run that may be retried: what it can go on from is known before the dialog opens
   const checkpoints = useRunCheckpoints(id, false);
@@ -57,7 +70,7 @@ export function RunControls({ run }: { run: Run }) {
         case "pause":
           return api.pauseRun(id, named);
         case "resume":
-          return api.resumeRun(id);
+          return api.resumeRun(id, parallelism.trim() === "" ? undefined : Number(parallelism.trim()));
         case "savepoint":
           return api.savepointRun(id, named);
         case "cancel":
@@ -78,6 +91,8 @@ export function RunControls({ run }: { run: Run }) {
     action.reset();
     setName("");
     setReason("");
+    setParallelism("");
+    setParallelismError(null);
     setFrom(resumable ? "CHECKPOINT" : "SCRATCH");
     setOpen(which);
   };
@@ -116,7 +131,13 @@ export function RunControls({ run }: { run: Run }) {
         tone={texts[which].tone}
         busy={action.isPending}
         error={action.isError ? t("runDetail.controls.failed", { message: action.error.message }) : null}
-        onConfirm={() => action.mutate(which)}
+        onConfirm={() => {
+          if (which === "resume" && parallelism.trim() !== "" && !validParallelism(parallelism)) {
+            setParallelismError(t("runDetail.controls.resume.invalid"));
+            return;
+          }
+          action.mutate(which);
+        }}
         onClose={() => setOpen(null)}
       >
         {which === "pause" || which === "savepoint" ? (
@@ -126,6 +147,22 @@ export function RunControls({ run }: { run: Run }) {
             value={name}
             onChange={(event) => setName(event.target.value)}
           />
+        ) : null}
+        {which === "resume" ? (
+          <>
+            <Input
+              label={t("runDetail.controls.resume.parallelism")}
+              placeholder={t("runDetail.controls.resume.parallelismPlaceholder")}
+              inputMode="numeric"
+              value={parallelism}
+              error={parallelismError ?? undefined}
+              onChange={(event) => {
+                setParallelism(event.target.value);
+                setParallelismError(null);
+              }}
+            />
+            <p className="text-xs text-fg-muted">{t("runDetail.controls.resume.parallelismHint")}</p>
+          </>
         ) : null}
         {which === "cancel" ? (
           <Input

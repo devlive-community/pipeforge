@@ -484,7 +484,7 @@ export interface paths {
         put?: never;
         /**
          * Resume a paused run
-         * @description Starts a paused run again from the savepoint it was paused at, in the same attempt; it moves to QUEUE. HTTP 400 when the run is not paused.
+         * @description Starts a paused run again from the savepoint it was paused at, in the same attempt; it moves to QUEUE. With a parallelism it goes on at that parallelism: it replaces env.parallelism of the run's definition, which the run keeps for later restarts and retries, and the savepoint's splits and writer states are spread over the new subtasks. HTTP 400 when the run is not paused or the parallelism is not from 1 to 32768.
          */
         post: operations["resumeRun"];
         delete?: never;
@@ -979,6 +979,10 @@ export interface components {
             rows?: unknown[][];
             table?: string;
             truncated?: boolean;
+        };
+        ResumeRequest: {
+            /** Format: int32 */
+            parallelism?: number;
         };
         RetryRequest: {
             /** @enum {string} */
@@ -2444,7 +2448,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ResumeRequest"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {

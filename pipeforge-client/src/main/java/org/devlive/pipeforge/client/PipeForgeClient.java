@@ -191,7 +191,19 @@ public final class PipeForgeClient {
 
     /** Starts a paused run again from its savepoint. */
     public Run resumeRun(String id) {
-        return call(Endpoint.RESUME_RUN, Map.of("id", id), Map.of(), null);
+        return resumeRun(id, null);
+    }
+
+    /**
+     * Starts a paused run again from its savepoint, at {@code parallelism} when given: it replaces
+     * {@code env.parallelism} of the run's definition.
+     */
+    public Run resumeRun(String id, @Nullable Integer parallelism) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        if (parallelism != null) {
+            body.put("parallelism", parallelism);
+        }
+        return call(Endpoint.RESUME_RUN, Map.of("id", id), Map.of(), body);
     }
 
     private static Map<String, Object> named(@Nullable String name) {

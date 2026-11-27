@@ -475,7 +475,11 @@
         "title": "继续 {job}？",
         "description": "运行从暂停时的 savepoint 重新开始，仍是同一次尝试，有空闲 Slot 时立即启动。",
         "confirm": "继续",
-        "busy": "正在重新提交运行"
+        "busy": "正在重新提交运行",
+        "parallelism": "并行度",
+        "parallelismPlaceholder": "保持不变",
+        "parallelismHint": "可选：运行以该并行度继续，它从此替换运行定义中的 env.parallelism；设置了自身并行度的节点保持不变。",
+        "invalid": "请输入 1 到 32768 之间的整数，或留空保持并行度不变。"
       },
       "savepoint": {
         "button": "Savepoint",

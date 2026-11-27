@@ -105,6 +105,7 @@ fabric.properties
 
 .claude
 .Codex
+
 ### PipeForge
 .idea/
 *.iml
@@ -117,3 +118,5 @@ node_modules/
 .env
 .env.*
 !.env.example
+data/
+run/
