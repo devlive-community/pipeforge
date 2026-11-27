@@ -72,6 +72,29 @@ class MasterChannelTest {
     }
 
     @Test
+    void callsGoDirectlyEvenWhenTheMachineHasAProxy() throws Exception {
+        String master = master("a", new AtomicBoolean(true), "");
+        // a proxy that refuses every connection, as a closed local proxy of a developer's machine
+        int closed = freePort();
+        java.net.ProxySelector before = java.net.ProxySelector.getDefault();
+        java.net.ProxySelector.setDefault(new java.net.ProxySelector() {
+            @Override
+            public List<java.net.Proxy> select(java.net.URI uri) {
+                return List.of(new java.net.Proxy(
+                        java.net.Proxy.Type.HTTP, new java.net.InetSocketAddress("127.0.0.1", closed)));
+            }
+
+            @Override
+            public void connectFailed(java.net.URI uri, java.net.SocketAddress address, java.io.IOException e) {}
+        });
+        try (MasterChannel channel = channel(List.of(master))) {
+            assertThat(ask(channel)).isEqualTo("a");
+        } finally {
+            java.net.ProxySelector.setDefault(before);
+        }
+    }
+
+    @Test
     void aStandbyNamesTheLeaderAndTheNextCallGoesThere() throws Exception {
         AtomicBoolean first = new AtomicBoolean(false);
         AtomicBoolean second = new AtomicBoolean(true);

@@ -96,6 +96,10 @@ public final class GrpcTransport {
                         .trustManager(trustManagers(security.tls()).getTrustManagers())
                         .build();
         return Grpc.newChannelBuilder(target, credentials)
+                // the processes of a cluster reach each other directly: an HTTP or SOCKS proxy of the
+                // machine or the JVM (a developer's or a company's) would carry the calls to a host it
+                // may not reach, and close them
+                .proxyDetector(address -> null)
                 .intercept(security.token().client())
                 .build();
     }
