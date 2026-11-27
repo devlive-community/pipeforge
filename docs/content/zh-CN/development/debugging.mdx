@@ -1,0 +1,104 @@
+---
+title: 本地运行与调试
+description: 从源码运行 PipeForge 的几种方式——单进程、在 IDE 中运行集群、附加调试器、容器——以及如何在 IntelliJ IDEA 中配置。
+order: 22
+---
+
+在开发机上可以用四种方式运行 PipeForge。选择能覆盖你所改动内容的最小方式：
+
+| 方式 | 运行什么 | 适用于 |
+|---|---|---|
+| [单进程](#单进程) | `pipeforge run --local`，或不连接 Master 的 Server | 连接器、转换、作业 DSL、作业编辑器 |
+| [在 IDE 中运行集群](#在-ide-中运行集群) | 在 IntelliJ IDEA 中运行同一 JVM 内的 Master 和 Worker，以及 Server | Master、Worker、调度、checkpoint、REST API 和 Web UI，可以打断点 |
+| [附加调试器](#附加调试器) | 构建好的发行版中的进程，与生产环境相同 | 启动、打包、插件加载、脚本 |
+| [容器](#容器) | Docker 中的一个 Master 和三个 Worker | Worker 之间传输数据、故障注入、多机 |
+
+凡是用到集群的方式，都需要先构建一次发行版；进程从中读取配置（`conf/`）和插件（`plugins/`）：
+
+```bash
+./mvnw -o -pl pipeforge-dist -am package -DskipTests -Djacoco.skip=true
+```
+
+结果在 `pipeforge-dist/target/pipeforge-0.1.0-SNAPSHOT/`。修改连接器或插件后需要重新构建；引擎和 Server 的代码从 IDE 的 classpath
+运行，不需要重新构建。
+
+## 单进程
+
+`pipeforge run --local job.yaml` 在命令自身的进程中规划并运行作业：没有 Server、Master 和 Worker（见[快速开始](../getting-started/quickstart#运行)）。
+这是试用连接器或转换最快的方式。
+
+Server 也可以不连接 Master 运行：不设置 `pipeforge.master.address`。此时作业编辑器可以校验、解释、预览和试运行作业；提交运行和集群页会说明
+Server 没有 Master（`PF-CLUS-0015`）。集群页只请求一次，不会轮询，Server 最多每分钟记录一条警告。
+
+## 在 IDE 中运行集群
+
+在 IntelliJ IDEA 中建两个 **Application** 类型的运行配置，就能得到完整的集群，并在 Master、Worker 和 Server 的任何位置打断点。先启动第一个，再启动第二个。
+
+**1. Master 和 Worker**（`ClusterMain standalone`：同一 JVM 中的 Master 和 Worker）
+
+| 字段 | 值 |
+|---|---|
+| JDK | 21，与构建一致 |
+| 模块（`-cp`） | `pipeforge-dist` |
+| 主类 | `org.devlive.pipeforge.dist.ClusterMain` |
+| 程序参数（Program arguments） | `standalone --set cluster.token=dev-token` |
+| VM 选项（Modify options → Add VM options） | `-Dpipeforge.home=$PROJECT_DIR$/pipeforge-dist/target/pipeforge-0.1.0-SNAPSHOT` |
+| 工作目录 | 源码目录 |
+
+`pipeforge.home` 是进程读取 `conf/` 和 `plugins/` 的安装目录。设置依次来自 `conf/*.yaml`、`PIPEFORGE_*` 环境变量和 `--set key=value`，
+所以令牌也可以用 `PIPEFORGE_CLUSTER_TOKEN` 提供；命令行参数总能到达进程。程序参数是进程角色：`master`、`worker` 或 `standalone`。
+
+启动后，输出中会显示 Master 监听 6123 端口（`master.rpc.port`）以及 `Worker … offers N slot(s)`。
+
+**2. Server**（`PipeForgeServer`）
+
+| 字段 | 值 |
+|---|---|
+| JDK | 21 |
+| 模块（`-cp`） | `pipeforge-server` |
+| 主类 | `org.devlive.pipeforge.server.PipeForgeServer` |
+| 程序参数 | `--spring.profiles.active=dev --pipeforge.master.address=localhost:6123 --pipeforge.master.token=dev-token` |
+
+令牌必须与集群一致。`dev` 配置还会从构建输出加载源码中的插件模块，因此在 IDE 中构建并重启 Server 即可生效；首次使用前先运行一次
+`./mvnw compile`。Server 监听 `http://127.0.0.1:8080`，元数据库是 `~/.pipeforge/metastore/` 下的 H2。
+
+**3. Web UI**
+
+```bash
+pnpm --filter @pipeforge/ui dev
+```
+
+它在 `http://localhost:5173` 提供页面，把 `/api` 转发到 8080 端口的 Server（`PIPEFORGE_SERVER` 可以指定其他地址）。集群页显示一个主 Master 和一个 Worker。
+
+**常见错误**
+
+| 提示 | 原因 |
+|---|---|
+| `ERROR usage: <master\|worker\|standalone> …` | VM 选项填在了程序参数中；第一个程序参数必须是角色 |
+| `PF-CONF-0011 Setting 'cluster.token' … is required` | 令牌没有传给 `ClusterMain`：加上 `--set cluster.token=…`，并确认运行的正是你修改的那个运行配置 |
+| 集群页显示无法连接 Master（`PF-CLUS-0008`） | 配置 1 没有运行，或监听了其他端口 |
+| `PF-CLUS-0005` | 两个配置的令牌不同 |
+| 连接器的修改没有生效 | Worker 从发行版加载插件：重新构建发行版 |
+
+## 附加调试器
+
+如果要像生产环境一样调试进程，就从解压后的发行版启动它们，加上 JDWP 代理，再用 IDEA 的 **Remote JVM Debug** 连接该端口：
+
+```bash
+cd pipeforge-dist/target/pipeforge-0.1.0-SNAPSHOT
+export PIPEFORGE_CLUSTER_TOKEN=dev-token
+JAVA_OPTS="-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005" bin/pipeforge-standalone.sh start
+```
+
+`suspend=y` 会等调试器连上之后才开始启动，适合排查启动问题。分开运行 Master 和 Worker 时各用一个端口，例如 `bin/pipeforge-master.sh start`
+用 5005，`bin/pipeforge-worker.sh start` 用 5006。日志在发行版的 `logs/` 中，每个 Task 的日志在 `logs/tasks/`；`bin/pipeforge-standalone.sh stop`
+停止进程。
+
+## 容器
+
+```bash
+pipeforge dev up --cluster
+```
+
+用你构建的发行版在 Docker 中启动一个 Master 和三个 Worker（见[本地开发环境](./local-environment#在三个-worker-的集群上运行作业)），数据库也在旁边。
+需要数据在 Worker 之间传输，或要用故障注入代理断开连接时使用。日志在容器中。

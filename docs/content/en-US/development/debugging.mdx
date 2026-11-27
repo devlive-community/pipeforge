@@ -1,0 +1,121 @@
+---
+title: Running and debugging locally
+description: The ways to run PipeForge from a checkout - in one process, as a cluster in the IDE, with a debugger attached or in containers - and how to set each up in IntelliJ IDEA.
+order: 22
+---
+
+PipeForge can run in four ways on a development machine. Pick the smallest one that shows what you
+work on:
+
+| Way | What runs | Use it for |
+|---|---|---|
+| [In one process](#in-one-process) | `pipeforge run --local`, or the server without a master | Connectors, transforms, the job DSL, the job editor |
+| [A cluster in the IDE](#a-cluster-in-the-ide) | A master and a worker in one JVM, and the server, from IntelliJ IDEA | The master, the worker, scheduling, checkpoints, the REST API and the Web UI, with breakpoints |
+| [With a debugger attached](#with-a-debugger-attached) | The processes of the built distribution, as in production | Startup, packaging, plugin loading, the scripts |
+| [In containers](#in-containers) | A master and three workers in Docker | Rows between workers, faults, several machines |
+
+Every way that uses a cluster needs the distribution built once; it brings the configuration
+(`conf/`) and the plugins (`plugins/`) the processes load:
+
+```bash
+./mvnw -o -pl pipeforge-dist -am package -DskipTests -Djacoco.skip=true
+```
+
+The result is `pipeforge-dist/target/pipeforge-0.1.0-SNAPSHOT/`. Build it again after changing a
+connector or a plugin; code of the engine and the server runs from the IDE's classpath and needs no
+new build.
+
+## In one process
+
+`pipeforge run --local job.yaml` plans and runs a job inside the command itself: no server, no
+master, no worker (see the [quickstart](../getting-started/quickstart#run-it)). It is the quickest
+way to try a connector or a transform.
+
+The server also runs without a master: leave `pipeforge.master.address` unset. The job editor then
+validates, explains, previews and dry-runs jobs; submitting a run and the cluster page answer that
+the server has no master (`PF-CLUS-0015`). The page asks once and does not poll, and the server logs
+it as one warning a minute at most.
+
+## A cluster in the IDE
+
+Two run configurations of type **Application** in IntelliJ IDEA give a whole cluster with
+breakpoints anywhere in the master, the worker and the server. Start the first, then the second.
+
+**1. Master and worker** (`ClusterMain standalone`: a master and a worker in one JVM)
+
+| Field | Value |
+|---|---|
+| JDK | 21, as the build |
+| Module (`-cp`) | `pipeforge-dist` |
+| Main class | `org.devlive.pipeforge.dist.ClusterMain` |
+| Program arguments | `standalone --set cluster.token=dev-token` |
+| VM options (Modify options → Add VM options) | `-Dpipeforge.home=$PROJECT_DIR$/pipeforge-dist/target/pipeforge-0.1.0-SNAPSHOT` |
+| Working directory | the checkout |
+
+`pipeforge.home` is the installation the process reads `conf/` and `plugins/` from. Settings come
+from `conf/*.yaml`, then `PIPEFORGE_*` environment variables, then `--set key=value`, so the token
+can also be given as `PIPEFORGE_CLUSTER_TOKEN`; the command line is the one that always reaches the
+process. The program argument is the role: `master`, `worker` or `standalone`.
+
+Once it runs, its output shows the master on port 6123 (`master.rpc.port`) and
+`Worker … offers N slot(s)`.
+
+**2. Server** (`PipeForgeServer`)
+
+| Field | Value |
+|---|---|
+| JDK | 21 |
+| Module (`-cp`) | `pipeforge-server` |
+| Main class | `org.devlive.pipeforge.server.PipeForgeServer` |
+| Program arguments | `--spring.profiles.active=dev --pipeforge.master.address=localhost:6123 --pipeforge.master.token=dev-token` |
+
+The token must be the cluster's. The `dev` profile also loads the plugin modules of the checkout
+from their build output, so a build in the IDE and a restart of the server pick up plugin changes;
+run `./mvnw compile` once first. The server listens on `http://127.0.0.1:8080` with an H2 metastore in
+`~/.pipeforge/metastore/`.
+
+**3. Web UI**
+
+```bash
+pnpm --filter @pipeforge/ui dev
+```
+
+It serves `http://localhost:5173` and sends `/api` to the server on port 8080 (`PIPEFORGE_SERVER`
+names another one). The cluster page shows one master as the leader and one worker.
+
+**Common mistakes**
+
+| Message | Cause |
+|---|---|
+| `ERROR usage: <master\|worker\|standalone> …` | The VM option is in Program arguments; the first argument must be the role |
+| `PF-CONF-0011 Setting 'cluster.token' … is required` | The token did not reach `ClusterMain`: add `--set cluster.token=…`, and check that the run configuration you edited is the one you run |
+| The cluster page says the master cannot be reached (`PF-CLUS-0008`) | Configuration 1 does not run, or listens on another port |
+| `PF-CLUS-0005` | The tokens of the two configurations differ |
+| A connector change does not show | The worker loads plugins from the distribution: build it again |
+
+## With a debugger attached
+
+To debug the processes exactly as they run in production, start them from the unpacked
+distribution with the JDWP agent and attach IDEA's **Remote JVM Debug** to the port:
+
+```bash
+cd pipeforge-dist/target/pipeforge-0.1.0-SNAPSHOT
+export PIPEFORGE_CLUSTER_TOKEN=dev-token
+JAVA_OPTS="-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005" bin/pipeforge-standalone.sh start
+```
+
+`suspend=y` waits for the debugger before anything starts, for problems at startup. A separate
+master and worker take one port each, for example 5005 for `bin/pipeforge-master.sh start` and 5006
+for `bin/pipeforge-worker.sh start`. The logs are in `logs/` of the distribution, the log of every
+task in `logs/tasks/`; `bin/pipeforge-standalone.sh stop` stops the process.
+
+## In containers
+
+```bash
+pipeforge dev up --cluster
+```
+
+starts a master and three workers in Docker from the distribution you built (see the
+[local environment](./local-environment#run-a-job-on-a-three-worker-cluster)), with the databases
+next to them. Use it when rows have to travel between workers, or to cut connections with the
+fault-injection proxy. The logs are in the containers.

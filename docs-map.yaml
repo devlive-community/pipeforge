@@ -19,6 +19,10 @@
   docs: ["getting-started/quickstart"]
 - paths: ["dev/**"]
   docs: ["development/local-environment"]
+- paths:
+    - "pipeforge-dist/src/main/java/org/devlive/pipeforge/dist/ClusterMain.java"
+    - "pipeforge-server/src/main/resources/application-dev.yaml"
+  docs: ["development/debugging"]
 - paths: ["docs/app/**", "docs/components/**", "docs/lib/**", "docs/styles/**", "docs/scripts/**"]
   docs: ["development/docs-guide"]
 - paths: ["pipeforge-design-tokens/**"]
