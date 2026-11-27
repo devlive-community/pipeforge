@@ -954,12 +954,23 @@ public final class JobMaster {
      * Restarts the regions of {@code failed}: cancels their tasks, gives the checkpoints in
      * progress up, returns the splits their readers got since the last completed checkpoint, and
      * deploys them again after {@code delay}.
+     *
+     * <p>A restart that waits already for some of these tasks, as when a worker is found lost while
+     * its tasks wait to restart after another failure, is taken into this one: the tasks restart
+     * once, after the new wait. Two restarts of the same task would deploy it twice, or leave the
+     * first one waiting for good and the updates of the deployed tasks ignored.
      */
     @SuppressWarnings("FutureReturnValueIgnored") // the timer posts to the job master thread
     private void restartRegions(List<ExecutionGraph.Task> failed, PipeForgeException error, Duration delay) {
         Set<ExecutionGraph.Task> tasks = new LinkedHashSet<>();
         for (ExecutionGraph.Task task : failed) {
             tasks.addAll(execution.regionOf(task));
+        }
+        for (RegionRestart pending : List.copyOf(restarts)) {
+            if (pending.tasks.stream().anyMatch(tasks::contains)) {
+                restarts.remove(pending);
+                tasks.addAll(pending.tasks);
+            }
         }
         RegionRestart restart = new RegionRestart(List.copyOf(tasks));
         restarts.add(restart);
@@ -1059,6 +1070,12 @@ public final class JobMaster {
                 .replace(id.value(), id.value(), lost)
                 .whenComplete((replaced, error) -> post(() -> {
                     if (!restarts.remove(restart)) {
+                        // taken into a later restart: the slots replace the lost ones for it
+                        if (error == null && restarts.stream().anyMatch(r -> r.tasks.containsAll(restart.tasks))) {
+                            List<Placement.Slot> updated = new ArrayList<>(slots);
+                            replaced.forEach(slot -> updated.set(slot.index(), slot));
+                            slots = List.copyOf(updated);
+                        }
                         return;
                     }
                     if (error != null) {

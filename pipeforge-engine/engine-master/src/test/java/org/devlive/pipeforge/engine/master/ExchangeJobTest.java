@@ -54,14 +54,36 @@ class ExchangeJobTest {
         final InProcessRpc.Endpoint<TaskExecutorGateway> endpoint;
         final SlotTable slots;
         String id = "";
+        /** A worker that died says nothing to the master any more, as a killed process. */
+        volatile boolean dead;
 
         Worker(String name, JobMasterGateway master) {
             network = new NetworkEnvironment(
                     name, "token", NetworkOptions.defaults().withMemory(16L << 20, 4096));
             data = network.start("127.0.0.1", 0);
             slots = new SlotTable(name, 2);
-            executor = new TaskExecutor(name, master, slots, network);
+            executor = new TaskExecutor(name, silencing(master), slots, network);
             endpoint = InProcessRpc.serve(name, executor);
+        }
+
+        /** {@code master} until the worker dies; afterwards no call reaches it and none is answered. */
+        private JobMasterGateway silencing(JobMasterGateway master) {
+            return (JobMasterGateway) java.lang.reflect.Proxy.newProxyInstance(
+                    JobMasterGateway.class.getClassLoader(),
+                    new Class<?>[] {JobMasterGateway.class},
+                    (proxy, method, args) -> {
+                        if (method.getDeclaringClass() == Object.class) {
+                            return method.invoke(this, args);
+                        }
+                        if (dead) {
+                            return new java.util.concurrent.CompletableFuture<>();
+                        }
+                        try {
+                            return method.invoke(master, args);
+                        } catch (java.lang.reflect.InvocationTargetException e) {
+                            throw e.getCause();
+                        }
+                    });
         }
 
         void close() {
@@ -290,6 +312,84 @@ class ExchangeJobTest {
                 .hasSize(5)
                 .allSatisfy(t -> assertThat(t.attempt().attempt()).isOne());
         awaitIdle();
+    }
+
+    @Test
+    void aWorkerLostWhileItsRegionWaitsToRestartRestartsItOnce(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
+            throws Exception {
+        String probe = Probe.create();
+        JobPlan plan = ClusterJobTest.withRestarts(
+                ClusterJobTest.withCheckpoints(
+                        pipeline(
+                                probe,
+                                "rows: 30000, splits: 8, unbounded: true",
+                                2,
+                                ", commit: transactional, slow-ms: 1",
+                                3),
+                        Duration.ofMillis(100),
+                        3,
+                        2),
+                3,
+                Duration.ofMillis(50));
+        JobMaster job = start(
+                plan,
+                SubmitOptions.defaults()
+                        .withWriteBatchSize(10)
+                        .withWriteQueueCapacity(20)
+                        .withCancelTimeout(ClusterJobTest.CANCEL_TIMEOUT),
+                new org.devlive.pipeforge.engine.master.checkpoint.Checkpoints(
+                        new org.devlive.pipeforge.engine.api.checkpoint.FileSystemCheckpointStorage(dir),
+                        new org.devlive.pipeforge.engine.master.checkpoint.MemoryCheckpointStore(),
+                        Runnable::run));
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+        while (job.checkpointStats().lastCompletedId() < 1) {
+            assertThat(System.nanoTime()).as("a checkpoint completed").isLessThan(deadline);
+            Thread.sleep(10);
+        }
+
+        // a worker with tasks of the region falls silent, as a killed process; a task on another worker
+        // ends, so the region restarts and waits for the silent worker's tasks, which never report that
+        // they ended; then the worker is found lost, which fails them again while the restart waits
+        Worker victim = workers.get(job.tasks().stream()
+                .filter(t -> t.attempt().vertexId().startsWith("src"))
+                .findFirst()
+                .orElseThrow()
+                .workerId());
+        victim.dead = true;
+        JobMaster.TaskView ending = job.tasks().stream()
+                .filter(t -> !t.workerId().equals(victim.id))
+                .findFirst()
+                .orElseThrow();
+        workers.get(ending.workerId()).executor.cancelTask(ending.attempt()).get();
+        long waiting = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+        while (job.restarts() < 1) {
+            assertThat(System.nanoTime())
+                    .as("the region restarts: %s %s", job.handle().status(), job.tasks())
+                    .isLessThan(waiting);
+            Thread.sleep(5);
+        }
+        now.addAndGet(ResourceManager.Settings.DEFAULTS.heartbeatTimeout().toNanos());
+        workers.values().stream().filter(w -> w != victim).forEach(w -> manager.heartbeat(w.id, List.of(), List.of()));
+        assertThat(manager.expire())
+                .extracting(ResourceManager.WorkerLost::workerId)
+                .containsExactly(victim.id);
+
+        // the tasks start once more, are followed as any others, and the run ends with every row once
+        JobResult result;
+        try {
+            result = job.handle().result().get(30, TimeUnit.SECONDS);
+        } catch (java.util.concurrent.TimeoutException e) {
+            throw new AssertionError(
+                    "the run did not end: " + job.handle().status() + " restarts " + job.restarts() + " " + job.tasks()
+                            + " " + job.checkpointStats(),
+                    e);
+        }
+        assertThat(result.status()).as(String.valueOf(result.error())).isEqualTo(JobStatus.SUCCESS);
+        ClusterJobTest.assertExactlyOnce(probe, 30000);
+        assertThat(job.tasks())
+                .hasSize(5)
+                .noneMatch(t -> t.workerId().equals(victim.id))
+                .allSatisfy(t -> assertThat(t.attempt().attempt()).isOne());
     }
 
     @Test
