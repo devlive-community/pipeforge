@@ -99,6 +99,11 @@ where it records the checkpoints. The workers write the states of their tasks to
 | 6125 | `worker.rpc.port` | the master, to deploy and cancel tasks |
 | 6124 | `worker.data.port` | other workers, to read the rows of tasks |
 
+A worker tells the master and the other workers to reach it at `worker.host` and these ports. When
+they reach it at other ports, such as through NAT, a container's port mapping or a proxy, set
+`worker.rpc.advertised-port` and `worker.data.advertised-port` in `conf/worker.yaml` to those
+ports; the worker still listens on `worker.rpc.port` and `worker.data.port`.
+
 Every call carries the cluster token; a process with another token is refused with
 [`PF-CLUS-0005`](../reference/errors#pf-clus-0005). With `security.tls.enabled`, the RPC between
 the processes is encrypted with the PKCS#12 key and trust stores of `security.tls.*`. Keep the

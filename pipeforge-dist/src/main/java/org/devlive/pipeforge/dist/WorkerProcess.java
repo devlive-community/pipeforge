@@ -147,8 +147,8 @@ public final class WorkerProcess implements AutoCloseable {
         connection = new MasterConnection(
                 toMaster,
                 new MasterConnection.Config(
-                        name,
-                        host + ":" + data.getPort(),
+                        rpcAddress(config, host, rpcPort),
+                        dataAddress(config, host, data.getPort()),
                         slots,
                         config.map(Settings.WORKER_LABELS),
                         config.string(Settings.WORKER_RESOURCE_GROUP),
@@ -161,10 +161,11 @@ public final class WorkerProcess implements AutoCloseable {
         connection.reportHealth(() -> executor.health(plugins.leaks().leaks()));
         connection.start(threads);
         LOG.info(
-                "Worker {} offers {} slot(s), exchanges data on port {} and registers with {}",
+                "Worker {} offers {} slot(s), exchanges data on port {} (reached at {}) and registers with {}",
                 name,
                 slots,
                 data.getPort(),
+                dataAddress(config, host, data.getPort()),
                 config.string(Settings.WORKER_MASTER));
     }
 
@@ -209,6 +210,16 @@ public final class WorkerProcess implements AutoCloseable {
                     .param("reason", e.getMessage())
                     .build();
         }
+    }
+
+    /** Where the master reaches this worker: its host and the advertised RPC port, the bound one by default. */
+    static String rpcAddress(Configuration config, String host, int bound) {
+        return host + ":" + config.integer(Settings.WORKER_RPC_ADVERTISED_PORT, bound);
+    }
+
+    /** Where other workers read rows from this worker: its host and the advertised data port, the bound one by default. */
+    static String dataAddress(Configuration config, String host, int bound) {
+        return host + ":" + config.integer(Settings.WORKER_DATA_ADVERTISED_PORT, bound);
     }
 
     static String hostName() {

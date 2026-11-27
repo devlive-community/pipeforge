@@ -92,6 +92,10 @@ Checkpoint 写入 `checkpoint.dir` 指定的存储，所有 Master 和 Worker �
 | 6125 | `worker.rpc.port` | Master，用于部署和取消 Task |
 | 6124 | `worker.data.port` | 其他 Worker，用于读取 Task 的数据 |
 
+Worker 告诉 Master 和其他 Worker 通过 `worker.host` 和这些端口访问它。如果它们要通过其他端口访问（例如经过 NAT、容器端口映射或代理），
+在 `conf/worker.yaml` 中把 `worker.rpc.advertised-port` 和 `worker.data.advertised-port` 设为这些端口；Worker 仍然在 `worker.rpc.port`
+和 `worker.data.port` 上监听。
+
 每次调用都携带集群令牌；令牌不同的进程会被以 [`PF-CLUS-0005`](../reference/errors#pf-clus-0005) 拒绝。开启
 `security.tls.enabled` 后，进程之间的 RPC 使用 `security.tls.*` 中的 PKCS#12 密钥库和信任库加密。这些端口只应在集群网络内部可达。
 

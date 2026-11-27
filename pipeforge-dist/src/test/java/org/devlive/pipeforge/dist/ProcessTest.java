@@ -412,6 +412,20 @@ class ProcessTest {
     }
 
     @Test
+    void aWorkerAdvertisesItsBoundPortsUnlessToldOtherwise() {
+        Configuration defaults =
+                Configuration.load(home.resolve("conf"), Map.of("PIPEFORGE_CLUSTER_TOKEN", "t"), Map.of());
+        assertThat(WorkerProcess.rpcAddress(defaults, "w1", 6125)).isEqualTo("w1:6125");
+        assertThat(WorkerProcess.dataAddress(defaults, "w1", 6124)).isEqualTo("w1:6124");
+        Configuration mapped = Configuration.load(
+                home.resolve("conf"),
+                Map.of("PIPEFORGE_WORKER_RPC_ADVERTISED_PORT", "16125"),
+                Map.of("cluster.token", "t", "worker.data.advertised-port", "16124"));
+        assertThat(WorkerProcess.rpcAddress(mapped, "w1", 6125)).isEqualTo("w1:16125");
+        assertThat(WorkerProcess.dataAddress(mapped, "w1", 6124)).isEqualTo("w1:16124");
+    }
+
+    @Test
     void theHeapGuardIsOnByDefaultAndItsPercentsMustBeOrdered() {
         Configuration defaults =
                 Configuration.load(home.resolve("conf"), Map.of("PIPEFORGE_CLUSTER_TOKEN", "t"), Map.of());

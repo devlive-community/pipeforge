@@ -390,6 +390,36 @@
       "zh-CN" : "其他 Worker 上的 Task 读取本 Worker 上 Task 数据的端口。"
     }
   }, {
+    "key" : "worker.rpc.advertised-port",
+    "file" : "conf/worker.yaml",
+    "type" : "int",
+    "default" : null,
+    "derived" : {
+      "en-US" : "worker.rpc.port",
+      "zh-CN" : "worker.rpc.port"
+    },
+    "required" : false,
+    "env" : "PIPEFORGE_WORKER_RPC_ADVERTISED_PORT",
+    "description" : {
+      "en-US" : "The port the master reaches worker.rpc.port at when it differs, such as behind NAT, a container port mapping or a proxy.",
+      "zh-CN" : "Master 访问 worker.rpc.port 时使用的端口，在两者不同时设置，例如经过 NAT、容器端口映射或代理时。"
+    }
+  }, {
+    "key" : "worker.data.advertised-port",
+    "file" : "conf/worker.yaml",
+    "type" : "int",
+    "default" : null,
+    "derived" : {
+      "en-US" : "worker.data.port",
+      "zh-CN" : "worker.data.port"
+    },
+    "required" : false,
+    "env" : "PIPEFORGE_WORKER_DATA_ADVERTISED_PORT",
+    "description" : {
+      "en-US" : "The port other workers reach worker.data.port at when it differs, such as behind NAT, a container port mapping or a proxy.",
+      "zh-CN" : "其他 Worker 访问 worker.data.port 时使用的端口，在两者不同时设置，例如经过 NAT、容器端口映射或代理时。"
+    }
+  }, {
     "key" : "worker.slots",
     "file" : "conf/worker.yaml",
     "type" : "int",

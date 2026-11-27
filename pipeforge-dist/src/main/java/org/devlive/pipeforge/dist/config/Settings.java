@@ -281,6 +281,22 @@ public final class Settings {
             false,
             "The port tasks on other workers read the rows of this worker's tasks from.",
             "其他 Worker 上的 Task 读取本 Worker 上 Task 数据的端口。");
+    public static final Setting WORKER_RPC_ADVERTISED_PORT = derive(
+            "worker.rpc.advertised-port",
+            "worker",
+            Setting.Type.INT,
+            "worker.rpc.port",
+            "worker.rpc.port",
+            "The port the master reaches worker.rpc.port at when it differs, such as behind NAT, a container port mapping or a proxy.",
+            "Master 访问 worker.rpc.port 时使用的端口，在两者不同时设置，例如经过 NAT、容器端口映射或代理时。");
+    public static final Setting WORKER_DATA_ADVERTISED_PORT = derive(
+            "worker.data.advertised-port",
+            "worker",
+            Setting.Type.INT,
+            "worker.data.port",
+            "worker.data.port",
+            "The port other workers reach worker.data.port at when it differs, such as behind NAT, a container port mapping or a proxy.",
+            "其他 Worker 访问 worker.data.port 时使用的端口，在两者不同时设置，例如经过 NAT、容器端口映射或代理时。");
     public static final Setting WORKER_SLOTS = derive(
             "worker.slots",
             "worker",

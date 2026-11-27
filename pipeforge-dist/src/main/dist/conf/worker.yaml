@@ -21,6 +21,12 @@
 # The port tasks on other workers read the rows of this worker's tasks from.
 # worker.data.port: 6124
 
+# The port the master reaches worker.rpc.port at when it differs, such as behind NAT, a container port mapping or a proxy.
+# worker.rpc.advertised-port:   # default: worker.rpc.port
+
+# The port other workers reach worker.data.port at when it differs, such as behind NAT, a container port mapping or a proxy.
+# worker.data.advertised-port:   # default: worker.data.port
+
 # How many tasks the worker runs at the same time.
 # worker.slots:   # default: the number of processors
 
