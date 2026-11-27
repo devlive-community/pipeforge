@@ -104,8 +104,18 @@ class ClusterJobTest {
             return endpoint.gateway().cancelTask(task);
         }
 
+        /** The events to readers here that are lost next, as on a link from the master that is cut. */
+        final java.util.concurrent.atomic.AtomicInteger lostEvents = new java.util.concurrent.atomic.AtomicInteger();
+
         @Override
         public CompletableFuture<Void> sendOperatorEvent(ExecutionAttemptId task, OperatorEvent event) {
+            if (lostEvents.getAndUpdate(n -> Math.max(0, n - 1)) > 0) {
+                return CompletableFuture.failedFuture(
+                        org.devlive.pipeforge.common.error.PipeForgeException.of(ErrorCode.RPC_UNAVAILABLE)
+                                .param("target", address)
+                                .param("reason", "UNAVAILABLE: the link is cut")
+                                .build());
+            }
             return endpoint.gateway().sendOperatorEvent(task, event);
         }
 
@@ -724,6 +734,28 @@ class ClusterJobTest {
                         - lost)
                 .as("its tasks were deployed again only once the worker had surely stopped them")
                 .isGreaterThanOrEqualTo(CANCEL_TIMEOUT.multipliedBy(2).toNanos());
+    }
+
+    @Test
+    void aSplitThatDoesNotReachItsReaderRestartsTheReader(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
+            throws Exception {
+        String probe = Probe.create();
+        // the first event to a reader on worker-2, a split, is lost on its way
+        workers.values().stream()
+                .filter(w -> w.address.startsWith("worker-2"))
+                .findFirst()
+                .orElseThrow()
+                .lostEvents
+                .set(1);
+        JobMaster job = startWithCheckpoints(
+                TestConnectors.job(probe, "rows: 3000, splits: 12", null, "commit: transactional, slow-ms: 1", 3), dir);
+
+        // the reader restarts and gets its splits again instead of waiting for them for good
+        JobResult result = end(job.handle());
+        assertThat(result.status()).as(String.valueOf(result.error())).isEqualTo(JobStatus.SUCCESS);
+        assertExactlyOnce(probe, 3000);
+        assertThat(job.restarts()).isOne();
+        awaitSlotsBack();
     }
 
     @Test

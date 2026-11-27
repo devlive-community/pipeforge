@@ -211,7 +211,7 @@ public final class JobMaster {
     /** Sends split events to the readers, held while a checkpoint needs it. */
     private final org.devlive.pipeforge.engine.master.checkpoint.SplitAssignmentValve splitEvents =
             new org.devlive.pipeforge.engine.master.checkpoint.SplitAssignmentValve(
-                    (reader, event) -> gateway(readerTask(reader)).sendOperatorEvent(reader(reader), event));
+                    (reader, event) -> deliver(reader, event));
 
     /** Takes the checkpoints once the tasks are deployed; {@code null} without checkpoints. */
     private org.devlive.pipeforge.engine.master.checkpoint.@Nullable CheckpointCoordinator checkpoints;
@@ -841,16 +841,50 @@ public final class JobMaster {
             double[] before = quotas.get(reader);
             if (always || before == null || changed(before[0], quota[0]) || changed(before[1], quota[1])) {
                 quotas.put(reader, quota);
-                gateway(readerTask(reader))
-                        .sendOperatorEvent(
-                                reader(reader),
-                                new OperatorEvent.RateLimit(sourceVertex.head().id(), quota[0], quota[1]));
+                deliver(reader, new OperatorEvent.RateLimit(sourceVertex.head().id(), quota[0], quota[1]));
             }
         }
         if (!limit.limited()) {
             // the limit was lifted and every reader heard it
             quotas.clear();
         }
+    }
+
+    /**
+     * Sends an event to a reader. An event that does not reach it, as when the link to its worker is
+     * cut for longer than the calls retry, fails the reader's task: a split it never got would
+     * otherwise be counted as given and the run would wait for it for good. The region restarts, and
+     * the splits the reader got since the last checkpoint go back to the enumerator.
+     */
+    @SuppressWarnings("FutureReturnValueIgnored") // the callback posts to the job master thread
+    private CompletableFuture<Void> deliver(int reader, OperatorEvent event) {
+        ExecutionGraph.Task task = readerTask(reader);
+        ExecutionAttemptId target = attempt(task);
+        CompletableFuture<Void> delivered = gateway(task).sendOperatorEvent(reader(reader), event);
+        delivered.whenComplete((ignored, error) -> {
+            if (error != null) {
+                post(() -> eventLost(task, target, error));
+            }
+        });
+        return delivered;
+    }
+
+    private void eventLost(ExecutionGraph.Task task, ExecutionAttemptId target, Throwable error) {
+        TaskState state = states.get(task);
+        if (!target.equals(attempt(task)) || state == null || state.isTerminal() || restartOf(task) != null) {
+            // an attempt that ended or restarts already: the next one gets its own events
+            return;
+        }
+        Throwable cause = error instanceof java.util.concurrent.CompletionException && error.getCause() != null
+                ? error.getCause()
+                : error;
+        LOG.warn(
+                "Job {} ({}): an event did not reach reader {} ({}); it restarts",
+                plan.name(),
+                id,
+                task.subtask(),
+                cause.getMessage());
+        tasksFailed(List.of(task), PipeForgeException.wrap(cause));
     }
 
     private static boolean changed(double before, double after) {
