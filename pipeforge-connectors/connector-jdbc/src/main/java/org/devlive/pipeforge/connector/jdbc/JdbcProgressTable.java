@@ -62,14 +62,7 @@ final class JdbcProgressTable {
             Connection connection, JdbcDialect dialect, TableId target, String name, String runId, String nodeId)
             throws SQLException {
         TableId id = new TableId(target.catalog(), target.database(), target.schema(), name);
-        boolean exists;
-        try {
-            JdbcSchemas.describe(connection, dialect, id, name);
-            exists = true;
-        } catch (PipeForgeException e) {
-            exists = false;
-        }
-        if (!exists) {
+        if (!exists(connection, dialect, id, name)) {
             String create = "CREATE TABLE " + dialect.quote(id) + " ("
                     + dialect.quote("job_id") + " VARCHAR(128) NOT NULL, "
                     + dialect.quote("node_id") + " VARCHAR(128) NOT NULL, "
@@ -80,12 +73,30 @@ final class JdbcProgressTable {
                     + dialect.quote("split_id") + "))";
             try (var statement = connection.createStatement()) {
                 statement.execute(create);
-            }
-            if (!connection.getAutoCommit()) {
-                connection.commit();
+                if (!connection.getAutoCommit()) {
+                    connection.commit();
+                }
+            } catch (SQLException e) {
+                // the writers of a run start together: another one may have created it meanwhile
+                if (!connection.getAutoCommit()) {
+                    connection.rollback();
+                }
+                if (!exists(connection, dialect, id, name)) {
+                    throw e;
+                }
             }
         }
         return new JdbcProgressTable(dialect, id, runId, nodeId);
+    }
+
+    private static boolean exists(Connection connection, JdbcDialect dialect, TableId id, String name)
+            throws SQLException {
+        try {
+            JdbcSchemas.describe(connection, dialect, id, name);
+            return true;
+        } catch (PipeForgeException e) {
+            return false;
+        }
     }
 
     /** Records the positions, in the connection's transaction; the caller commits. */

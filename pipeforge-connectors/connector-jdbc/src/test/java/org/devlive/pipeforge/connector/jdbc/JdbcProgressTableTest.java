@@ -236,6 +236,42 @@ class JdbcProgressTableTest {
     }
 
     @Test
+    void writersThatCreateTheProgressTableAtOnceAllKeepProgress() throws Exception {
+        tables();
+        for (int round = 0; round < 10; round++) {
+            // the writers of a job's sinks start together and find the table missing together
+            Map<String, Object> settings =
+                    Map.of("resume.progress-table", "on", "resume.progress-table-name", "pf_progress_" + round);
+            int writers = 8;
+            java.util.concurrent.CyclicBarrier together = new java.util.concurrent.CyclicBarrier(writers);
+            java.util.concurrent.ExecutorService threads = java.util.concurrent.Executors.newFixedThreadPool(writers);
+            try {
+                List<java.util.concurrent.Future<Boolean>> started = new java.util.ArrayList<>();
+                for (int i = 0; i < writers; i++) {
+                    int subtask = i;
+                    started.add(threads.submit(() -> {
+                        JdbcBatchWriter writer =
+                                (JdbcBatchWriter) sink(settings).createWriter(WRITER, List.of());
+                        try {
+                            together.await();
+                            return writer.startProgress("run-" + subtask, "dst");
+                        } finally {
+                            writer.close();
+                        }
+                    }));
+                }
+                for (var each : started) {
+                    assertThat(each.get(30, java.util.concurrent.TimeUnit.SECONDS))
+                            .as("round %d", round)
+                            .isTrue();
+                }
+            } finally {
+                threads.shutdownNow();
+            }
+        }
+    }
+
+    @Test
     void aProgressTableThatCannotBeCreatedLetsAutoWriteWithoutProgressAndOnFail() throws Exception {
         tables();
         // a name the database refuses, as a missing permission would refuse the table
