@@ -33,12 +33,27 @@ order: 65
   一个慢的运行以 `--detach` 提交后用 `--yes` 取消，确认它没有 checkpoint（`run checkpoints`），从头重试（`run retry`、`run attempts`）后再次取消；`cluster status`、`cluster workers` 和 `job explain`
   显示集群和服务端生成的计划；不存在的运行以 6 退出。
 
+**恢复测试**（`RecoveryIT`）使用自己的集群：两个 Master 在 PostgreSQL 元数据库中选主，三个 Worker 到 Master 的链路都经过代理，另有 Server。
+每个测试把 300,000 条 MySQL 订单复制到各自的表中，限速约 40 秒，每 5 秒做一次 checkpoint，并设置 `resume.progress-table: on`；
+运行写入数据并完成一次 checkpoint 后注入一个故障：
+
+| 测试 | 故障 |
+|---|---|
+| 杀掉 Worker | 杀掉运行某个 Task 所在的 Worker，10 秒后重新启动 |
+| 杀掉主 Master | 杀掉主 Master；备 Master 接管，Server 在新主上重新提交运行，旧主重启后成为备 Master |
+| 断开 Worker | 断开运行所在的一个 Worker 到两个 Master 的链路 15 秒，长于心跳超时 |
+| 改变并行度 | 以并行度 2 启动的运行暂停后以 3 继续（`POST /api/v1/runs/{id}/resume`，请求体 `{"parallelism": 3}`） |
+
+每个运行都必须自行成功，目标表必须恰好包含源表的每一行（值相同），与混沌场景一样逐行比较。之后集群必须恢复完整：三个 Worker，一主一备。
+
 构建发行版之后运行：
 
 ```bash
 ./mvnw -B install -pl pipeforge-dist -am -DskipTests
 ./mvnw -B verify -pl pipeforge-e2e
 ```
+
+`-Dtest=RecoveryIT` 只运行恢复测试；这些进程的输出写在 `pipeforge-e2e/target/recovery-run/logs/` 中。
 
 运行需要几分钟。每个进程的输出写在 `pipeforge-e2e/target/e2e-run/logs/` 中，某一步失败时会显示每个进程输出的末尾。
 `-Dpipeforge.e2e.skip` 可以跳过它们，例如在只需要构件的完整构建中。CI 在它们依赖的模块改动时运行这些测试，也就是引擎、服务端和它们用到的连接器的所有模块。

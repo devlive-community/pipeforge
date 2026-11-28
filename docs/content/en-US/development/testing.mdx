@@ -41,12 +41,32 @@ unpacked, with each process started by its own script in its own copy of the dis
   retried from scratch (`run retry`, `run attempts`) and cancelled again; `cluster status`, `cluster workers` and
   `job explain` show the cluster and the server's plan; an unknown run exits with 6.
 
+**Recovery** (`RecoveryIT`) runs on a cluster of its own: two masters that elect their leader in a
+PostgreSQL metastore, three workers whose links to the masters go through proxies, and the server.
+Each test copies 300,000 MySQL orders into a table of its own, throttled to about 40 seconds and
+with a checkpoint every 5 seconds and `resume.progress-table: on`, and causes one fault once the run
+wrote rows and completed a checkpoint:
+
+| Test | Fault |
+|---|---|
+| A killed worker | The worker of one of the run's tasks is killed, and started again 10 seconds later |
+| A killed leader | The leading master is killed; the standby takes over, the server resubmits the run there, and the old leader comes back as a standby |
+| A worker cut off | The links from a worker of the run to both masters are cut for 15 seconds, longer than the heartbeat timeout |
+| Rescaled | The run, started at parallelism 2, is paused and resumed at 3 (`POST /api/v1/runs/{id}/resume` with `{"parallelism": 3}`) |
+
+Every run must succeed on its own, and its target must hold every row of the source once, with its
+values, compared row for row as in the chaos scenario. Afterwards the cluster must be whole again:
+three workers, a leader and a standby.
+
 Run them after a build of the distribution:
 
 ```bash
 ./mvnw -B install -pl pipeforge-dist -am -DskipTests
 ./mvnw -B verify -pl pipeforge-e2e
 ```
+
+`-Dtest=RecoveryIT` runs only the recovery tests; their processes write to
+`pipeforge-e2e/target/recovery-run/logs/`.
 
 They take a few minutes. Each process writes its output to `pipeforge-e2e/target/e2e-run/logs/`, and
 a failed step shows the end of every process's output. `-Dpipeforge.e2e.skip` skips them, for
