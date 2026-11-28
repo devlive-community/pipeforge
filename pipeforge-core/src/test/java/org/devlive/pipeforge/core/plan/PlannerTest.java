@@ -289,6 +289,62 @@ class PlannerTest {
     }
 
     @Test
+    void warnsAboutSinksThatWriteRowsAgainAfterAFailure() {
+        String again = "rows written since the last checkpoint (up to 5m) may be written again after a failure: ";
+        assertThat(plan(job("source: [{ id: a, type: resumable }]\nsink: [{ id: k, type: tracked }]"))
+                        .warnings())
+                .as("auto keeps progress where it can; the task logs it when it cannot")
+                .isEmpty();
+        assertThat(plan(job("source: [{ id: a, type: resumable }]\nsink: [{ id: k, type: tracked, progress: on }]"))
+                        .warnings())
+                .isEmpty();
+        assertThat(plan(job("source: [{ id: a, type: resumable }]\nsink: [{ id: k, type: tracked, progress: off }]"))
+                        .warnings())
+                .containsExactly(again + "node 'k' keeps no progress with its options");
+        assertThat(plan(job("env: { checkpoint: { enabled: false } }\nsource: [{ id: a, type: resumable }]\n"
+                                + "sink: [{ id: k, type: tracked, progress: off }]"))
+                        .warnings())
+                .as("without checkpoints a failure does not resume")
+                .isEmpty();
+        assertThat(plan(job("env: { checkpoint: { interval: 90s } }\nsource: [{ id: a, type: resumable }]\n"
+                                + "sink: [{ id: k, type: tracked, progress: off }]"))
+                        .warnings())
+                .singleElement(org.assertj.core.api.InstanceOfAssertFactories.STRING)
+                .startsWith("rows written since the last checkpoint (up to 1m30s)");
+
+        assertThat(plan(job("source: [{ id: a, type: fake }]\nsink: [{ id: k, type: tracked }]"))
+                        .warnings())
+                .containsExactly(again + "node 'k' keeps progress, but source 'a' cannot resume its splits from it");
+        String apart = again + "node 'k' keeps progress only in one task with its source, with the same parallelism"
+                + " and no other node between them reading from several inputs or sharing an input";
+        assertThat(plan(job("source: [{ id: a, type: resumable }]\nsink: [{ id: k, type: tracked, parallelism: 3 }]"))
+                        .warnings())
+                .containsExactly(apart);
+        assertThat(plan(job("source: [{ id: a, type: resumable }]\n"
+                                + "sink: [{ id: k, type: tracked }, { id: c, type: console, inputs: [a] }]"))
+                        .warnings())
+                .as("the source feeds two sinks, so it runs in a task of its own")
+                .containsExactly(apart);
+        assertThat(plan(job("source: [{ id: a, type: resumable }]\n"
+                                + "transform: [{ id: m, type: rename, from: name, to: customer }]\n"
+                                + "sink: [{ id: k, type: tracked }]"))
+                        .warnings())
+                .as("a chain of transforms between them")
+                .isEmpty();
+
+        assertThat(plan(job("source: [{ id: a, type: fake }]\nsink: [{ id: k, type: console }]"))
+                        .warnings())
+                .as("a sink that cannot keep progress is at least once anyway")
+                .isEmpty();
+        assertThat(plan(job("source: [{ id: a, type: fake }]\nsink: [{ id: k, type: late }]"))
+                        .warnings())
+                .as("an at-least-once sink is not asked for its committer")
+                .isEmpty();
+        assertThat(Planner.duration(java.time.Duration.ofSeconds(3725))).isEqualTo("1h2m5s");
+        assertThat(Planner.duration(java.time.Duration.ofMillis(250))).isEqualTo("250ms");
+    }
+
+    @Test
     void readsTheDirtyDataPolicy() {
         String nodes = "source: [{ id: a, type: fake }]\nsink: [{ id: k, type: console }]";
         assertThat(plan(job(nodes)).dirty()).isEqualTo(org.devlive.pipeforge.core.dirty.DirtyPolicy.FAIL);

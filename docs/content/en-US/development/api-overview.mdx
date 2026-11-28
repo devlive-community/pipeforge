@@ -133,8 +133,10 @@ sink writer that can record positions in the target, in the transaction of the r
 `SupportsProgress`: the engine passes the positions in order with the rows when the source runs in
 the same task, asks for the recorded ones when the task runs again, and moves the splits on with the
 source's `resume` when a recorded position is further than the checkpoint's. The writer commits a
-position only together with every row before it. The [JDBC plugins](../plugins/sink/jdbc#progress-table)
-implement both.
+position only together with every row before it. The sink itself implements `DeclaresProgress` to
+say whether its writers keep progress with its options — always, only where the target allows it,
+or never — so that planning can warn when a restart may write rows again. The
+[JDBC plugins](../plugins/sink/jdbc#progress-table) implement all three.
 
 ### Bad rows
 

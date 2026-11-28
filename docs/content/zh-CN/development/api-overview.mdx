@@ -106,8 +106,8 @@ Master 先用 `SinkCommitter`、再用 `GlobalCommitter` 提交这些待提交�
 分片能按位置（例如最后读到的键）续传的 Source，用 `ReaderOutput.progress(splitId, position)` 告诉引擎某个分片到这个位置为止的行都已发出，
 并实现 `SupportsResume`（`api.capability`），从某个位置之后继续读取分片。能在目标端、在写入数据的同一个事务中记录位置的 Sink Writer
 实现 `SupportsProgress`：Source 与它在同一个 Task 中时，引擎按行的顺序把位置交给它；Task 重启时向它查询已记录的位置，并在记录的位置比
-checkpoint 中的更靠后时，用 Source 的 `resume` 推进分片。Writer 只把位置和它之前的所有行一起提交。[JDBC 插件](../plugins/sink/jdbc#进度表)
-实现了这两个接口。
+checkpoint 中的更靠后时，用 Source 的 `resume` 推进分片。Writer 只把位置和它之前的所有行一起提交。Sink 本身实现 `DeclaresProgress`，说明在当前选项下它的 Writer 是否记录进度——总是、
+仅在目标端允许时、从不——规划时据此提示重启后可能再次写入的行。[JDBC 插件](../plugins/sink/jdbc#进度表)实现了这三个接口。
 
 ### 坏行
 

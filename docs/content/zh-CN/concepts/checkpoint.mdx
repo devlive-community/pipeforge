@@ -128,6 +128,9 @@ env:
 | 故障恢复后的 exactly-once | at-least-once，Source 能按位置续传，Sink 与数据一起记录位置（[进度表](../plugins/sink/jdbc#进度表)），两者在同一个 Task 中 |
 | 无保证 | 关闭 checkpoint：失败的运行从头开始 |
 
+能记录进度、但在当前作业中不会记录的 Sink（例如 `resume.progress-table: off`，或者与 Source 不在同一个 Task 中），`explain` 和作业编辑器会
+给出“失败后可能再次写入最近一个 checkpoint 之后的行”的警告，并附上 checkpoint 间隔与原因。
+
 - 同一个运行中 checkpoint 编号只增不减，重启之后也不会重复。
 - 只有运行的所有 Task 都在运行时才会开始 checkpoint。
 - savepoint 由用户手动触发，不会被自动删除；它不计入 `retained`，也不计入作业允许的失败次数。

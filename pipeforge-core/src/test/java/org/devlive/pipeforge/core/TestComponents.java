@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.devlive.pipeforge.api.capability.DeclaresProgress;
 import org.devlive.pipeforge.api.capability.SupportsUpsert;
 import org.devlive.pipeforge.api.expression.ExpressionInfo;
 import org.devlive.pipeforge.api.factory.FactoryContext;
@@ -102,6 +103,8 @@ public final class TestComponents {
     public static final Option<List<Map<String, String>>> NOTES =
             Options.key("notes").objectListType().noDefault();
 
+    static final Option<String> PROGRESS = Options.key("progress").stringType().defaultValue("auto");
+
     private TestComponents() {}
 
     public static StaticComponents components() {
@@ -116,6 +119,7 @@ public final class TestComponents {
                                         Column.of("id", INT32().notNull()),
                                         Column.of("name", STRING(40)),
                                         Column.of("channel", STRING()))))))
+                .source(resumable())
                 .source(source(
                         "clicks",
                         Boundedness.BOUNDED,
@@ -139,6 +143,23 @@ public final class TestComponents {
                 .sink(sink("console", false, false))
                 .sink(sink("keyed", true, false))
                 .sink(sink("committed", false, true))
+                .sink(tracked())
+                .sink(new SinkFactory() {
+                    @Override
+                    public String identifier() {
+                        return "late";
+                    }
+
+                    @Override
+                    public OptionRule optionRule() {
+                        return OptionRule.builder().build();
+                    }
+
+                    @Override
+                    public Sink<?, ?> createSink(FactoryContext context) {
+                        return new LateSink();
+                    }
+                })
                 .build();
     }
 
@@ -228,6 +249,52 @@ public final class TestComponents {
             @Override
             public Source<?, ?> createSource(FactoryContext context) {
                 return new TestSource(boundedness, tables.derive(context.options()));
+            }
+        };
+    }
+
+    /** A bounded source of orders that resumes its splits from a position a sink recorded. */
+    static SourceFactory resumable() {
+        SourceFactory fake = source("fake", Boundedness.BOUNDED, TestComponents::orders);
+        return new SourceFactory() {
+            @Override
+            public String identifier() {
+                return "resumable";
+            }
+
+            @Override
+            public OptionRule optionRule() {
+                return fake.optionRule();
+            }
+
+            @Override
+            public Source<?, ?> createSource(FactoryContext context) {
+                return new ResumableSource(orders(context.options()));
+            }
+        };
+    }
+
+    /** A sink that keeps progress as its {@code progress} option says: on, auto or off. */
+    static SinkFactory tracked() {
+        return new SinkFactory() {
+            @Override
+            public String identifier() {
+                return "tracked";
+            }
+
+            @Override
+            public OptionRule optionRule() {
+                return OptionRule.builder().optional(PROGRESS).build();
+            }
+
+            @Override
+            public Sink<?, ?> createSink(FactoryContext context) {
+                return new TrackedSink(
+                        switch (context.options().get(PROGRESS)) {
+                            case "on" -> DeclaresProgress.Mode.ALWAYS;
+                            case "off" -> DeclaresProgress.Mode.NEVER;
+                            default -> DeclaresProgress.Mode.IF_POSSIBLE;
+                        });
             }
         };
     }
@@ -361,6 +428,83 @@ public final class TestComponents {
         @Override
         public VersionedSerializer<Void> enumeratorStateSerializer() {
             throw new UnsupportedOperationException();
+        }
+    }
+
+    static final class ResumableSource
+            implements Source<SourceSplit, Void>, org.devlive.pipeforge.api.capability.SupportsResume<SourceSplit> {
+        private final TestSource source;
+
+        ResumableSource(List<CatalogTable> tables) {
+            source = new TestSource(Boundedness.BOUNDED, tables);
+        }
+
+        @Override
+        public SourceSplit resume(SourceSplit split, String position) {
+            return split;
+        }
+
+        @Override
+        public Boundedness boundedness() {
+            return Boundedness.BOUNDED;
+        }
+
+        @Override
+        public List<CatalogTable> producedTables(SourceContext context) {
+            return source.producedTables(context);
+        }
+
+        @Override
+        public SplitEnumerator<SourceSplit, Void> createEnumerator(EnumeratorContext<SourceSplit> context) {
+            return source.createEnumerator(context);
+        }
+
+        @Override
+        public SplitEnumerator<SourceSplit, Void> restoreEnumerator(
+                EnumeratorContext<SourceSplit> context, Void state) {
+            return source.restoreEnumerator(context, state);
+        }
+
+        @Override
+        public SourceReader<SourceSplit> createReader(ReaderContext context) {
+            return source.createReader(context);
+        }
+
+        @Override
+        public VersionedSerializer<SourceSplit> splitSerializer() {
+            return source.splitSerializer();
+        }
+
+        @Override
+        public VersionedSerializer<Void> enumeratorStateSerializer() {
+            return source.enumeratorStateSerializer();
+        }
+    }
+
+    /** Writes appending, and keeps progress as its mode says. */
+    static final class TrackedSink extends TestSink implements DeclaresProgress {
+        private final Mode mode;
+
+        TrackedSink(Mode mode) {
+            super(false);
+            this.mode = mode;
+        }
+
+        @Override
+        public Mode progressMode() {
+            return mode;
+        }
+    }
+
+    /** Can create its committer only where it runs. */
+    static final class LateSink extends TestSink {
+        LateSink() {
+            super(false);
+        }
+
+        @Override
+        public Optional<org.devlive.pipeforge.api.sink.SinkCommitter<String>> createCommitter() {
+            throw new IllegalStateException("only where it runs");
         }
     }
 

@@ -165,6 +165,10 @@ env:
 | exactly-once after a failure | at-least-once, a source that resumes at a position and a sink that records it with the rows ([progress table](../plugins/sink/jdbc#progress-table)), in one task |
 | none | checkpoints turned off: a failed run starts over |
 
+For a sink that can keep progress but does not in the job — `resume.progress-table: off`, say, or
+in another task than its source — `explain` and the job editor warn that the rows since the last
+checkpoint may be written again after a failure, with the checkpoint interval and the reason.
+
 - Checkpoint numbers grow within a run and never repeat, also across restarts.
 - Checkpoints start only while every task of the run runs.
 - Savepoints are taken by hand and are never deleted automatically; they do not count toward

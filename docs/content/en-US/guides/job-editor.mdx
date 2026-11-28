@@ -50,7 +50,7 @@ the job. The status next to the title says **Valid** or how many problems there 
 - A problem of a node, such as a plugin that is not installed, is marked at the node: in the
   editor, in red in the graph, and in the **Problems** tab with the error code and a hint.
 - **Line N** in the problem list moves the cursor there; choosing a node in the graph does the same.
-- Warnings, such as an `env` default that no node uses, are listed as well.
+- Warnings, such as an `env` default that no node uses or a sink that keeps no progress and may write the rows since the last checkpoint again after a failure, are listed as well; a warning that names a node is shown at its line.
 
 ## Field mappings
 

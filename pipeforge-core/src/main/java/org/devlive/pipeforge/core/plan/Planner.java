@@ -11,12 +11,15 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.devlive.pipeforge.api.capability.DeclaresProgress;
+import org.devlive.pipeforge.api.capability.SupportsResume;
 import org.devlive.pipeforge.api.capability.SupportsUpsert;
 import org.devlive.pipeforge.api.expression.ExpressionCompiler;
 import org.devlive.pipeforge.api.factory.EngineKind;
@@ -100,9 +103,10 @@ public final class Planner {
         List<String> warnings = new ArrayList<>();
         Set<String> declared = new HashSet<>();
         Map<String, PlannedNode> planned = new LinkedHashMap<>();
+        Recovery recovery = new Recovery(new HashSet<>(), new LinkedHashMap<>());
         for (NodeDefinition node : order) {
             try {
-                planned.put(node.id(), planNode(job, node, context, delivery, planned, declared, warnings));
+                planned.put(node.id(), planNode(job, node, context, delivery, planned, declared, warnings, recovery));
             } catch (PipeForgeException e) {
                 throw atNode(e, node.id());
             }
@@ -125,6 +129,7 @@ public final class Planner {
         JobMode mode = written != null ? written : unbounded ? JobMode.STREAMING : JobMode.BATCH;
         DirtyPolicy dirty = dirty(job, warnings);
         CheckpointSettings checkpoint = checkpoint(job, mode);
+        warnDuplicates(planned, recovery, checkpoint, warnings);
         return new JobPlan(
                 job.name(),
                 job.description(),
@@ -380,7 +385,8 @@ public final class Planner {
             Delivery delivery,
             Map<String, PlannedNode> planned,
             Set<String> declared,
-            List<String> warnings) {
+            List<String> warnings,
+            Recovery recovery) {
         Component component = components.resolve(node.kind(), node.type(), node.plugin());
         Factory factory = component.factory();
         OptionRule rule = component.call("read the options of " + node.type(), factory::optionRule);
@@ -444,6 +450,9 @@ public final class Planner {
                 outputTables = tables(component.call(
                         "derive the tables of " + node.id(), () -> source.producedTables(sourceContext)));
                 boundedness = component.call("read the boundedness of " + node.id(), source::boundedness);
+                if (source instanceof SupportsResume<?>) {
+                    recovery.resuming().add(node.id());
+                }
             }
             case TRANSFORM -> {
                 Transform transform = component.call("create transform " + node.id(), () -> ((TransformFactory) factory)
@@ -459,12 +468,21 @@ public final class Planner {
                     sink.validate(inputTables, sinkContext);
                     return null;
                 });
-                if (delivery == Delivery.EXACTLY_ONCE && !exactlyOnce(component, node.id(), sink)) {
+                // the committer is read only where it matters: some sinks create theirs only to run
+                boolean exactlyOnce = (delivery == Delivery.EXACTLY_ONCE || sink instanceof DeclaresProgress)
+                        && exactlyOnce(component, node.id(), sink);
+                if (delivery == Delivery.EXACTLY_ONCE && !exactlyOnce) {
                     throw PipeForgeException.of(ErrorCode.DELIVERY_UNSUPPORTED)
                             .param("node", node.id())
                             .param("guarantee", Delivery.AT_LEAST_ONCE.id())
                             .scope(ErrorScope.node(node.id()))
                             .build();
+                }
+                if (!exactlyOnce && sink instanceof DeclaresProgress declares) {
+                    recovery.appending()
+                            .put(
+                                    node.id(),
+                                    component.call("read the progress mode of " + node.id(), declares::progressMode));
                 }
             }
         }
@@ -518,6 +536,89 @@ public final class Planner {
                 }
             }
         }
+    }
+
+    /**
+     * The sources that resume their splits from a recorded position and the progress modes of the
+     * sinks that declare one and neither commit in two phases nor write idempotently.
+     */
+    private record Recovery(Set<String> resuming, Map<String, DeclaresProgress.Mode> appending) {}
+
+    /**
+     * Warns about the sinks that write rows again after a failure (design 05 section 5): with
+     * checkpoints, a restart reads on from the last checkpoint, so a sink that neither commits in
+     * two phases nor writes idempotently writes the rows since then again, unless it keeps the
+     * progress of its source's splits. Only sinks that can keep progress ({@link DeclaresProgress})
+     * are warned about: for the others the at-least-once delivery says it. That needs the source to resume from a recorded position and
+     * to run in one task with the sink: every node on the way has one input, that input has no other
+     * consumer and the same parallelism. A sink that keeps progress only when the target allows it is
+     * not warned about; its task logs a warning when it cannot.
+     */
+    private static void warnDuplicates(
+            Map<String, PlannedNode> planned, Recovery recovery, CheckpointSettings checkpoint, List<String> warnings) {
+        if (!checkpoint.enabled()) {
+            return;
+        }
+        Map<String, Integer> consumers = new HashMap<>();
+        planned.values().forEach(n -> n.inputs().forEach(i -> consumers.merge(i, 1, Integer::sum)));
+        String prefix = "rows written since the last checkpoint (up to " + duration(checkpoint.interval())
+                + ") may be written again after a failure: ";
+        recovery.appending().forEach((id, mode) -> {
+            String reason;
+            if (mode == DeclaresProgress.Mode.NEVER) {
+                reason = "node '" + id + "' keeps no progress with its options";
+            } else {
+                PlannedNode source = sourceInTask(planned, consumers, planned.get(id));
+                if (source == null) {
+                    reason = "node '" + id + "' keeps progress only in one task with its source, with the same"
+                            + " parallelism and no other node between them reading from several inputs or"
+                            + " sharing an input";
+                } else if (source.boundedness() != Boundedness.BOUNDED
+                        || !recovery.resuming().contains(source.id())) {
+                    reason = "node '" + id + "' keeps progress, but source '" + source.id()
+                            + "' cannot resume its splits from it";
+                } else {
+                    return;
+                }
+            }
+            warnings.add(prefix + reason);
+        });
+    }
+
+    /** The source that runs in one task with {@code node}, or null. */
+    private static @Nullable PlannedNode sourceInTask(
+            Map<String, PlannedNode> planned, Map<String, Integer> consumers, PlannedNode node) {
+        PlannedNode current = node;
+        while (current.kind() != NodeKind.SOURCE) {
+            if (current.inputs().size() != 1) {
+                return null;
+            }
+            PlannedNode input = planned.get(current.inputs().get(0));
+            if (consumers.getOrDefault(input.id(), 0) != 1 || input.parallelism() != current.parallelism()) {
+                return null;
+            }
+            current = input;
+        }
+        return current;
+    }
+
+    /** A duration as {@code 90s}, {@code 5m} or {@code 1h30m}. */
+    static String duration(java.time.Duration duration) {
+        long seconds = duration.toSeconds();
+        if (seconds == 0) {
+            return duration.toMillis() + "ms";
+        }
+        StringBuilder out = new StringBuilder();
+        if (seconds >= 3600) {
+            out.append(seconds / 3600).append('h');
+        }
+        if (seconds % 3600 >= 60) {
+            out.append(seconds % 3600 / 60).append('m');
+        }
+        if (seconds % 60 > 0) {
+            out.append(seconds % 60).append('s');
+        }
+        return out.toString();
     }
 
     private static boolean exactlyOnce(Component component, String node, Sink<?, ?> sink) {

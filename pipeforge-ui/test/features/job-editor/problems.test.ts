@@ -43,6 +43,15 @@ describe("problems", () => {
     expect(problemsOf(undefined, NODES)).toEqual([]);
   });
 
+  it("places the warning about rows written again at the sink", () => {
+    const message =
+      "rows written since the last checkpoint (up to 5m) may be written again after a failure:" +
+      " node 'out' keeps progress, but source 'src' cannot resume its splits from it";
+    expect(problemsOf({ valid: true, errors: [], warnings: [message] }, NODES)).toEqual([
+      { severity: "warning", message, line: 15 },
+    ]);
+  });
+
   it("turns lines and columns into editor ranges", () => {
     const text = "ab\ncdef\ng";
     expect(toRanges(text, [{ line: 2, column: 2, severity: "error", message: "m" }])).toEqual([
