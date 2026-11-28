@@ -58,6 +58,10 @@ public final class JobMasterClient implements JobMasterGateway, AutoCloseable {
 
     @Override
     public CompletableFuture<Void> updateTaskState(TaskStateUpdate update) {
+        if (update.state().isTerminal()) {
+            // the master forgets the events of an ended task: those of the next one with its ID count from the start
+            sequences.keySet().removeIf(s -> s.task().equals(update.id()));
+        }
         var request = ProtoMapping.toProto(update).setHeader(header()).build();
         return call(() -> stub.withDeadlineAfter(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)
                 .updateTaskState(request));

@@ -494,6 +494,40 @@ class GrpcTransportTest {
     }
 
     @Test
+    void theEventsOfATaskDeployedAgainUnderItsIdArrive() {
+        TaskExecutorClient client = executor(Headers.Epochs.FIRST);
+        client.deployTask(deployment()).join();
+        client.sendOperatorEvent(TASK, new OperatorEvent.NoMoreSplits("src")).join();
+        client.sendOperatorEvent(TASK, new OperatorEvent.NoMoreSplits("src")).join();
+        // a resumed run deploys the task again; the task ended on its own, and nothing was cancelled
+        client.deployTask(deployment()).join();
+        client.sendOperatorEvent(TASK, new OperatorEvent.NoMoreSplits("src")).join();
+        assertThat(worker.events).hasSize(3);
+
+        // a new leader numbers from the start as well
+        TaskExecutorClient leader = executor(new Headers.Epochs(2, 1));
+        leader.deployTask(deployment()).join();
+        leader.sendOperatorEvent(TASK, new OperatorEvent.NoMoreSplits("src")).join();
+        assertThat(worker.events).hasSize(4);
+    }
+
+    @Test
+    void theMessagesOfATaskThatRunsAgainUnderItsIdArrive() throws Exception {
+        try (JobMasterClient client = new JobMasterClient(channel, "master", retry)) {
+            client.sendReaderMessage(new ReaderMessage.SplitRequest(TASK, "src"))
+                    .join();
+            client.sendReaderMessage(new ReaderMessage.SplitRequest(TASK, "src"))
+                    .join();
+            client.updateTaskState(TaskStateUpdate.of(TASK, TaskState.CANCELED)).join();
+            // the run resumes, and the task runs again under the same ID
+            client.updateTaskState(TaskStateUpdate.of(TASK, TaskState.RUNNING)).join();
+            client.sendReaderMessage(new ReaderMessage.SplitRequest(TASK, "src"))
+                    .join();
+            assertThat(master.messages).hasSize(3);
+        }
+    }
+
+    @Test
     void tasksReportToTheJobMaster() throws Exception {
         try (JobMasterClient client = new JobMasterClient(channel, "master", retry)) {
             PipeForgeException failed = PipeForgeException.of(ErrorCode.INTERNAL)

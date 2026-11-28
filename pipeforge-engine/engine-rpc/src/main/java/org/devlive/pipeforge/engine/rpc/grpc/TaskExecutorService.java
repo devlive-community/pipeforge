@@ -81,7 +81,12 @@ public final class TaskExecutorService extends TaskExecutorServiceGrpc.TaskExecu
     @Override
     public void deployTask(
             org.devlive.pipeforge.engine.rpc.proto.TaskDeployment request, StreamObserver<Ack> observer) {
-        handle(observer, request.getHeader(), request.getId().getRunId(), () -> target.deployTask(deployment(request)));
+        handle(observer, request.getHeader(), request.getId().getRunId(), () -> {
+            // a task ID may be deployed again, by a resumed run or a new leader: its events count from the start
+            ExecutionAttemptId id = ProtoMapping.fromProto(request.getId());
+            events.forget(stream -> stream.task().equals(id));
+            return target.deployTask(deployment(request));
+        });
     }
 
     private TaskDeployment deployment(org.devlive.pipeforge.engine.rpc.proto.TaskDeployment request) {

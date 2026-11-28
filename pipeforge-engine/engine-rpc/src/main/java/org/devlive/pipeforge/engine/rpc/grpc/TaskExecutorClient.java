@@ -84,6 +84,8 @@ public final class TaskExecutorClient implements TaskExecutorGateway {
 
     @Override
     public CompletableFuture<Void> deployTask(TaskDeployment deployment) {
+        // the worker numbers the events of a deployed task from the start, as an ID may be deployed again
+        forget(deployment.id());
         var request = org.devlive.pipeforge.engine.rpc.proto.TaskDeployment.newBuilder();
         try {
             ChainCodec.Encoded encoded = ChainCodec.encode(deployment.chain(), deployment.run());
@@ -127,6 +129,8 @@ public final class TaskExecutorClient implements TaskExecutorGateway {
 
     @Override
     public CompletableFuture<Void> cancelTask(ExecutionAttemptId task) {
+        // as the worker forgets them
+        forget(task);
         var request = CancelTaskRequest.newBuilder()
                 .setHeader(Headers.create(epochs.get(), TIMEOUT, System::currentTimeMillis))
                 .setId(ProtoMapping.toProto(task))
