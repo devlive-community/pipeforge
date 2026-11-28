@@ -111,6 +111,18 @@ deletes the rows of its splits once its input ended and was written. A JDBC sour
 a position use it, such as the range splits of the [JDBC sources](../source/jdbc#resume); without
 it, or across an exchange, a restart writes the rows since the last checkpoint again.
 
+When `resume.progress-table` is `off`, or the source cannot resume at a position or runs in another
+task, `explain` and the job editor warn that the rows since the last checkpoint may be written
+again after a failure, for example:
+
+```text
+Warnings
+  - rows written since the last checkpoint (up to 5m) may be written again after a failure: node 'out' keeps no progress with its options
+```
+
+With `auto` there is no warning in advance, as only the task can tell whether the table can be
+created; when it cannot, the task log says so.
+
 ## Examples
 
 ### Skip the rows PostgreSQL refuses

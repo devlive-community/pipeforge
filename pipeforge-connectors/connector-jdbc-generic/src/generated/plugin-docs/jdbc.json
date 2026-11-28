@@ -195,7 +195,7 @@
     "type" : "sink",
     "identifier" : "jdbc",
     "factory" : "org.devlive.pipeforge.connector.jdbc.generic.JdbcGenericSinkFactory",
-    "capabilities" : [ ],
+    "capabilities" : [ "DeclaresProgress" ],
     "options" : [ {
       "key" : "url",
       "type" : "string",

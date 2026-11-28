@@ -163,6 +163,33 @@ class JdbcJobsTest {
         }
     }
 
+    @Test
+    void explainWarnsWhenTheSinkKeepsNoProgressTable() throws Exception {
+        h2.insert(ACCOUNTS_TABLE, accounts(3).rows());
+        TableId copy = TableId.parse("shop.accounts_copy");
+        h2.drop(copy);
+        h2.execute("CREATE TABLE \"shop\".\"accounts_copy\" (\"id\" BIGINT, \"amount\" NUMERIC(12, 2))");
+        try {
+            Map<String, Object> off = new LinkedHashMap<>(h2.options(copy));
+            off.put("resume.progress-table", "off");
+            assertThat(TestJob.named("off")
+                            .source(new TestFactories.Source(), h2.options(ACCOUNTS))
+                            .sink(new TestFactories.Sink(), off)
+                            .plan()
+                            .warnings())
+                    .containsExactly("rows written since the last checkpoint (up to 5m) may be written again after a"
+                            + " failure: node 'out' keeps no progress with its options");
+            assertThat(TestJob.named("auto")
+                            .source(new TestFactories.Source(), h2.options(ACCOUNTS))
+                            .sink(new TestFactories.Sink(), h2.options(copy))
+                            .plan()
+                            .warnings())
+                    .isEmpty();
+        } finally {
+            h2.drop(copy);
+        }
+    }
+
     private List<Row> read(TestkitEngine engine, Map<String, Object> source, int parallelism) {
         String out = Datasets.output();
         try {

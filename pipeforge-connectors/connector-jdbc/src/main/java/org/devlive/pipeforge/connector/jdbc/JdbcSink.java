@@ -30,7 +30,7 @@ import org.jspecify.annotations.Nullable;
  * create it with their dialect from the options of {@link JdbcOptions#sinkRule} and the input
  * tables of the node.
  */
-public class JdbcSink implements Sink<Void, Void> {
+public class JdbcSink implements Sink<Void, Void>, org.devlive.pipeforge.api.capability.DeclaresProgress {
 
     private static final long serialVersionUID = 1L;
 
@@ -131,6 +131,16 @@ public class JdbcSink implements Sink<Void, Void> {
     public SinkWriter<Void, Void> createWriter(WriterContext context, List<Void> restored) {
         return new JdbcBatchWriter(
                 this, context, input(inputs.stream().map(Input::catalogTable).toList()));
+    }
+
+    /** The writers keep a progress table as {@code resume.progress-table} says. */
+    @Override
+    public Mode progressMode() {
+        return switch (config.progressTable()) {
+            case ON -> Mode.ALWAYS;
+            case AUTO -> Mode.IF_POSSIBLE;
+            case OFF -> Mode.NEVER;
+        };
     }
 
     JdbcSinkConfig config() {

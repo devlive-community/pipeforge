@@ -94,6 +94,16 @@ Sink 的语义是**至少一次**。失败的批次会回滚，不会留下任�
 只有能按位置续传的 Source 会用到它，例如 [JDBC Source](../source/jdbc#续传) 的范围分片；没有进度表，或者中间有数据交换时，
 重启后会再次写入最近一个 checkpoint 之后的行。
 
+`resume.progress-table` 为 `off`，或者 Source 不能按位置续传、与 Sink 不在同一个 Task 中时，`explain` 和作业编辑器会提示失败后可能
+再次写入最近一个 checkpoint 之后的行，例如：
+
+```text
+Warnings
+  - rows written since the last checkpoint (up to 5m) may be written again after a failure: node 'out' keeps no progress with its options
+```
+
+`auto` 不会提前提示，因为只有 Task 运行时才知道能否创建进度表；不能创建时 Task 日志中会记录警告。
+
 ## 示例
 
 ### 跳过数据库拒绝的行
