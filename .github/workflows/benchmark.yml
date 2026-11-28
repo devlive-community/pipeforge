@@ -5,10 +5,11 @@
 # project root for full license text.
 #
 # The M1 acceptance benchmark (development/benchmarks): MySQL to PostgreSQL on a cluster of three
-# workers, with a report as an artifact. Not part of CI. Nightly it copies the medium dataset (10
-# million rows) on a hosted runner, which has no room for more; started by hand it can copy the
-# hundred million rows of the acceptance on a runner of the benchmark environment, and hold the
-# run to the throughput target there.
+# workers, without checkpoints, with one a minute and without again, with a report as an artifact.
+# Not part of CI. Nightly it copies the medium dataset (10 million rows) on a hosted runner, which
+# has no room for more; started by hand it can copy the hundred million rows of the acceptance on a
+# runner of the benchmark environment, and hold the run to the targets for throughput and the cost
+# of checkpoints there.
 
 name: Benchmark
 
@@ -23,8 +24,11 @@ on:
       runner:
         description: Runner label; the throughput target holds for the benchmark environment only
         default: ubuntu-latest
+      checkpoint-interval:
+        description: Seconds between checkpoints of the second run; 0 runs the job once, without
+        default: '60'
       enforce-target:
-        description: Fail when the throughput target is not met
+        description: Fail when the throughput or checkpoint cost target is not met
         type: boolean
         default: false
 
@@ -49,6 +53,7 @@ jobs:
       - name: Run the benchmark
         env:
           ROWS: ${{ inputs.rows || '10000000' }}
+          INTERVAL: ${{ inputs.checkpoint-interval || '60' }}
           ENFORCE: ${{ inputs.enforce-target && '--enforce-target' || '' }}
           PIPEFORGE_BENCH_MYSQL_URL: ${{ secrets.BENCH_MYSQL_URL }}
           PIPEFORGE_BENCH_MYSQL_USER: ${{ secrets.BENCH_MYSQL_USER }}
@@ -56,7 +61,7 @@ jobs:
           PIPEFORGE_BENCH_POSTGRES_URL: ${{ secrets.BENCH_POSTGRES_URL }}
           PIPEFORGE_BENCH_POSTGRES_USER: ${{ secrets.BENCH_POSTGRES_USER }}
           PIPEFORGE_BENCH_POSTGRES_PASSWORD: ${{ secrets.BENCH_POSTGRES_PASSWORD }}
-        run: tools/benchmark/m1.sh --rows "$ROWS" $ENFORCE
+        run: tools/benchmark/m1.sh --rows "$ROWS" --checkpoint-interval "$INTERVAL" $ENFORCE
       - name: Add the report to the summary
         if: always()
         run: |

@@ -79,6 +79,78 @@ class BenchmarkReportTest {
                 .contains("10 s: 15 read after 16");
     }
 
+    static JsonNode checkpoint(long id, String reason, String status, String completedAt, long size) throws Exception {
+        return Cluster.JSON.readTree(
+                """
+                {"id": %d, "reason": "%s", "status": "%s", "triggeredAt": "2026-11-27T10:00:00Z",
+                 "completedAt": %s, "sizeBytes": %d,
+                 "tasks": [{"syncMs": 3, "asyncMs": 40, "alignmentMs": 0}]}
+                """
+                        .formatted(id, reason, status, completedAt == null ? "null" : "\"" + completedAt + "\"", size));
+    }
+
+    @Test
+    void checkpointsMustComeAtTheIntervalAndNoneFail() throws Exception {
+        ArrayNode four = Cluster.JSON.createArrayNode();
+        for (int i = 1; i <= 4; i++) {
+            four.add(checkpoint(i, "PERIODIC", "COMPLETED", "2026-11-27T10:00:00.250Z", 2048));
+        }
+        // the last one of a bounded run is not periodic and does not count
+        four.add(checkpoint(5, "FINISHED", "COMPLETED", "2026-11-27T10:00:00.010Z", 0));
+        // five intervals fit into 330 s: at least four
+        assertThat(AcceptanceBenchmark.checkpointsTaken(four, 330, 60)).satisfies(check -> {
+            assertThat(check.passed()).as(check.detail()).isTrue();
+            assertThat(check.detail()).isEqualTo("4 completed, 0 failed in 330 s at 60 s");
+        });
+        assertThat(AcceptanceBenchmark.checkpointsTaken(four, 400, 60).passed()).isFalse();
+        ArrayNode failed = four.deepCopy();
+        failed.add(checkpoint(6, "PERIODIC", "FAILED", null, 0));
+        assertThat(AcceptanceBenchmark.checkpointsTaken(failed, 330, 60).passed())
+                .isFalse();
+        // a run shorter than the interval has none to show
+        assertThat(AcceptanceBenchmark.checkpointsTaken(Cluster.JSON.createArrayNode(), 40, 60))
+                .satisfies(check -> {
+                    assertThat(check.passed()).isTrue();
+                    assertThat(check.informational()).isTrue();
+                });
+        assertThat(AcceptanceBenchmark.durationMs(four.get(0))).isEqualTo(250);
+        assertThat(AcceptanceBenchmark.cost(1000, 970)).isCloseTo(3.0, org.assertj.core.data.Offset.offset(1e-9));
+    }
+
+    @Test
+    void theMetastoreIsAnotherDatabaseOnThePostgreSqlServer() {
+        assertThat(AcceptanceBenchmark.withDatabase("jdbc:postgresql://db:5432/bench?ssl=false", "meta"))
+                .isEqualTo("jdbc:postgresql://db:5432/meta?ssl=false");
+        assertThat(AcceptanceBenchmark.withDatabase("jdbc:postgresql://localhost:32768/test", "meta"))
+                .isEqualTo("jdbc:postgresql://localhost:32768/meta");
+    }
+
+    @Test
+    void theCheckpointReportSumsUpThePeriodicCheckpoints() throws Exception {
+        ArrayNode list = Cluster.JSON.createArrayNode();
+        // newest first, as the server lists them
+        list.add(checkpoint(3, "PERIODIC", "FAILED", null, 0));
+        list.add(checkpoint(2, "PERIODIC", "COMPLETED", "2026-11-27T10:00:00.300Z", 3072));
+        list.add(checkpoint(1, "PERIODIC", "COMPLETED", "2026-11-27T10:00:00.100Z", 1024));
+        AcceptanceBenchmark.Measured plain = new AcceptanceBenchmark.Measured(
+                null, null, null, Cluster.JSON.createArrayNode(), 100, 1000, Cluster.JSON.createArrayNode());
+        AcceptanceBenchmark.Measured with = new AcceptanceBenchmark.Measured(
+                null, Cluster.JSON.createObjectNode(), null, Cluster.JSON.createArrayNode(), 102, 931, list);
+        AcceptanceBenchmark.Measured again = new AcceptanceBenchmark.Measured(
+                null, null, null, Cluster.JSON.createArrayNode(), 95, 900, Cluster.JSON.createArrayNode());
+        JsonNode node = AcceptanceBenchmark.checkpointReport(plain, with, again);
+        // against the mean of 1000 before and 900 after
+        assertThat(node.path("rowsPerSecondWithout").asDouble()).isEqualTo(950);
+        assertThat(node.path("costPercent").asDouble()).isCloseTo(2.0, org.assertj.core.data.Offset.offset(1e-9));
+        assertThat(node.path("completed").asInt()).isEqualTo(2);
+        assertThat(node.path("failed").asInt()).isEqualTo(1);
+        assertThat(node.path("meanDurationMs").asLong()).isEqualTo(200);
+        assertThat(node.path("maxDurationMs").asLong()).isEqualTo(300);
+        assertThat(node.path("meanSizeBytes").asLong()).isEqualTo(2048);
+        assertThat(node.path("maxTaskAsyncMs").asLong()).isEqualTo(40);
+        assertThat(node.path("list").findValuesAsText("id")).containsExactly("1", "2", "3");
+    }
+
     @Test
     void theMarkdownReportShowsResultChecksTimelineAndEnvironment() throws Exception {
         JsonNode report = Cluster.JSON.readTree(
@@ -87,13 +159,20 @@ class BenchmarkReportTest {
                  "environment": {"commit": "abc1234", "os": "Linux 6.8", "cpus": 16, "memoryBytes": 68719476736,
                    "java": "OpenJDK 21", "mysql": "8.4.3", "postgresql": "16.6", "databases": "external"},
                  "settings": {"rows": 100000000, "columns": 20, "workers": 3, "slotsPerWorker": 16,
-                   "parallelism": 8, "splits": 32},
+                   "parallelism": 8, "splits": 32, "checkpointIntervalSeconds": 60},
                  "result": {"runSeconds": 301.5, "rowsPerSecond": 331674.9, "rowsPerSecondPerSlot": 41459.4,
                    "datasetReused": true, "datasetLoadSeconds": 1.2,
                    "metrics": {"rowsRead": 100000000, "rowsWritten": 100000000, "splitsFinished": 32,
                      "splitsTotal": 32},
                    "bottleneck": {"kind": "TARGET", "node": "warehouse",
                      "advice": [{"code": "sink-parallelism", "text": "Raise the parallelism of warehouse"}]}},
+                 "checkpoints": {"runSeconds": 310.2, "rowsPerSecond": 322372.1, "costPercent": 2.8,
+                   "rowsPerSecondWithout": 331674.9, "rowsPerSecondBefore": 331674.9, "rowsPerSecondAfter": 331674.9,
+                   "completed": 4, "failed": 0, "meanDurationMs": 1250, "maxDurationMs": 2100,
+                   "meanSizeBytes": 4300, "maxSizeBytes": 5120, "maxTaskSyncMs": 4, "maxTaskAsyncMs": 900,
+                   "maxTaskAlignmentMs": 35,
+                   "list": [{"id": 1, "status": "COMPLETED", "durationMs": 1250, "sizeBytes": 4300},
+                     {"id": 2, "status": "FAILED"}]},
                  "timeline": [{"seconds": 5, "rowsRead": 1500000, "rowsWritten": 1490000,
                    "readRowsPerSecond": 300000.4, "splitsFinished": 1, "splitsTotal": 32}],
                  "checks": [
@@ -110,6 +189,17 @@ class BenchmarkReportTest {
                 .contains("| Per slot | 41,459 rows/s at parallelism 8 |")
                 .contains("| Bottleneck | TARGET at `warehouse` |")
                 .contains("| Dataset | reused |")
+                .contains(
+                        "## Checkpoints\n\nThe job again with a checkpoint every 60 s, between two more runs without.")
+                .contains("| Without | 331,675 rows/s, the mean of 331,675 before and 331,675 after |")
+                .contains("| Throughput | 322,372 rows/s |")
+                .contains("| Cost | 2.8% of the throughput without checkpoints |")
+                .contains("| Checkpoints | 4 completed, 0 failed |")
+                .contains("| Time | 1,250 ms on average, 2,100 ms at most |")
+                .contains("| Size | 4.2 KiB on average, 5.0 KiB at most |")
+                .contains("| Slowest task | snapshot 4 ms, upload 900 ms, alignment 35 ms |")
+                .contains("| 1 | COMPLETED | 1,250 ms | 4.2 KiB |")
+                .contains("| 2 | FAILED |  |  |")
                 .contains("| every split was read | passed | 32 of 32 |")
                 .contains("| throughput | not met (informational) | a \\| b |")
                 .contains("- Raise the parallelism of warehouse")

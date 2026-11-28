@@ -29,6 +29,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledOnOs;
 import org.junit.jupiter.api.condition.OS;
@@ -55,6 +56,12 @@ class AcceptanceBenchmark {
     /** The throughput the performance design asks of MySQL → PostgreSQL on 8 slots, rows per second. */
     static final long TARGET_ROWS_PER_SECOND = 300_000;
 
+    /** The most throughput checkpoints every minute may cost, as the performance design asks; percent. */
+    static final double CHECKPOINT_COST_TARGET = 3.0;
+
+    /** The database of the metastore the master records checkpoints in, on the PostgreSQL server. */
+    static final String METASTORE = "pipeforge_bench_metastore";
+
     /** Rows per insert when the dataset is made; one statement per chunk keeps transactions small. */
     static final long CHUNK = 1_000_000;
 
@@ -67,6 +74,9 @@ class AcceptanceBenchmark {
     final int parallelism = Integer.parseInt(setting("parallelism", "8"));
     final int slots = Integer.parseInt(setting("slots-per-worker", "4"));
     final int splits = Integer.parseInt(setting("split-count", String.valueOf(parallelism * 4)));
+    /** Seconds between checkpoints of the second run; 0 runs the job once, without checkpoints. */
+    final int checkpointInterval = Integer.parseInt(setting("checkpoint-interval", "60"));
+
     final boolean enforceTarget = Boolean.parseBoolean(setting("enforce-target", "false"));
     final Path reports = Path.of(setting("report-dir", "target/benchmark"));
 
@@ -117,17 +127,20 @@ class AcceptanceBenchmark {
             Instant loadStart = Instant.now();
             boolean reused = prepareSource();
             Duration load = Duration.between(loadStart, Instant.now());
-            prepareTarget();
 
             Support.deleteTree(dir);
             Files.createDirectories(dir);
             try (Cluster cluster = new Cluster(dist, dir)) {
-                Path master = cluster.startMaster(Duration.ofSeconds(30));
-                Support.installDriverPlugin(master.resolve("plugins"));
-                for (int i = 1; i <= 3; i++) {
-                    cluster.startWorker("worker-" + i, slots, "zone=" + (char) ('a' + i - 1));
+                cluster.onEveryHome(home -> Support.installDriverPlugin(home.resolve("plugins")));
+                if (checkpointInterval > 0) {
+                    startWithCheckpoints(cluster, dir);
+                } else {
+                    Path master = cluster.startMaster(Duration.ofSeconds(30));
+                    for (int i = 1; i <= 3; i++) {
+                        cluster.startWorker("worker-" + i, slots, "zone=" + (char) ('a' + i - 1));
+                    }
+                    cluster.startServer(master);
                 }
-                cluster.startServer(master);
                 cluster.await("/api/v1/cluster", c -> c.path("workers").size() == 3, Duration.ofMinutes(2));
                 runAndReport(cluster, load, reused);
             }
@@ -141,13 +154,151 @@ class AcceptanceBenchmark {
         }
     }
 
+    /**
+     * The cluster for checkpoints: the server first, as it creates the metastore's tables in
+     * PostgreSQL, then a master that records checkpoints there, and three workers; all keep their
+     * checkpoints in one directory of this host.
+     */
+    void startWithCheckpoints(Cluster cluster, Path dir) throws Exception {
+        try (Connection connection = postgres();
+                Statement statement = connection.createStatement()) {
+            statement.execute("DROP DATABASE IF EXISTS " + METASTORE);
+            statement.execute("CREATE DATABASE " + METASTORE);
+        }
+        String metastore = withDatabase(postgresUrl, METASTORE);
+        String storage = Files.createDirectories(dir.resolve("checkpoints")).toString();
+        int[] port = Cluster.freePorts(1);
+        cluster.startServer(
+                cluster.home("server"),
+                "localhost:" + port[0],
+                List.of(
+                        "--pipeforge.metastore.url=" + metastore,
+                        "--pipeforge.metastore.username=" + postgresUser,
+                        "--pipeforge.metastore.password=" + postgresPassword));
+        cluster.await("/api/v1/version", v -> v.has("version"), Duration.ofMinutes(2));
+        cluster.startMasters(
+                port,
+                Duration.ofSeconds(30),
+                Map.of(
+                        "PIPEFORGE_MASTER_METASTORE_URL",
+                        metastore,
+                        "PIPEFORGE_MASTER_METASTORE_USERNAME",
+                        postgresUser,
+                        "PIPEFORGE_MASTER_METASTORE_PASSWORD",
+                        postgresPassword,
+                        "PIPEFORGE_CHECKPOINT_DIR",
+                        storage));
+        for (int i = 1; i <= 3; i++) {
+            cluster.startWorker(
+                    "worker-" + i,
+                    slots,
+                    "zone=" + (char) ('a' + i - 1),
+                    "localhost:" + port[0],
+                    Map.of("PIPEFORGE_CHECKPOINT_DIR", storage));
+        }
+    }
+
+    /** {@code url} of PostgreSQL with another database, its parameters kept. */
+    static String withDatabase(String url, String database) {
+        int query = url.indexOf('?');
+        String base = query < 0 ? url : url.substring(0, query);
+        return base.substring(0, base.lastIndexOf('/') + 1) + database + (query < 0 ? "" : url.substring(query));
+    }
+
+    /**
+     * What one run of the job measured.
+     *
+     * @param checkpoints the run's checkpoints as the server listed them while it ran, newest first;
+     *     empty without
+     */
+    record Measured(
+            JsonNode run,
+            JsonNode metrics,
+            JsonNode analysis,
+            ArrayNode timeline,
+            double seconds,
+            double throughput,
+            JsonNode checkpoints) {}
+
     void runAndReport(Cluster cluster, Duration load, boolean reused) throws Exception {
+        Measured plain = measure(cluster, 0);
+        List<Check> checks = new ArrayList<>(correctness(plain, ""));
+        checks.add(splitProgress(plain.timeline(), rows, parallelism));
+        checks.add(rateAgreement(plain.timeline(), plain.throughput()));
+        String kind = plain.analysis().path("bottleneck").path("kind").asText();
+        checks.add(new Check(
+                "the run analysis concludes a bottleneck",
+                !kind.isEmpty() && !"UNKNOWN".equals(kind),
+                kind
+                        + (plain.analysis().path("bottleneck").path("node").isTextual()
+                                ? " at "
+                                        + plain.analysis()
+                                                .path("bottleneck")
+                                                .path("node")
+                                                .asText()
+                                : ""),
+                false));
+        checks.add(new Check(
+                "throughput of at least " + TARGET_ROWS_PER_SECOND + " rows/s (benchmark environment)",
+                plain.throughput() >= TARGET_ROWS_PER_SECOND,
+                String.format(Locale.ROOT, "%.0f rows/s", plain.throughput()),
+                !enforceTarget));
+
+        Measured checkpointed = null;
+        Measured again = null;
+        if (checkpointInterval > 0) {
+            // without checkpoints once more: the mean of both runs without cancels what the first run's
+            // warm-up of the workers and the caches gives the later ones
+            checkpointed = measure(cluster, checkpointInterval);
+            again = measure(cluster, 0);
+            checks.addAll(correctness(checkpointed, "with checkpoints: "));
+            checks.add(checkpointsTaken(checkpointed.checkpoints(), checkpointed.seconds(), checkpointInterval));
+            checks.addAll(correctness(again, "again without checkpoints: "));
+            double without = (plain.throughput() + again.throughput()) / 2;
+            double cost = cost(without, checkpointed.throughput());
+            checks.add(new Check(
+                    "checkpoints every " + checkpointInterval + " s cost at most " + (int) CHECKPOINT_COST_TARGET
+                            + "% of the throughput (benchmark environment)",
+                    cost <= CHECKPOINT_COST_TARGET,
+                    String.format(
+                            Locale.ROOT,
+                            "%.0f rows/s with, %.0f rows/s without (%.0f before, %.0f after): %.1f%%",
+                            checkpointed.throughput(),
+                            without,
+                            plain.throughput(),
+                            again.throughput(),
+                            cost),
+                    !enforceTarget || checkpointInterval != 60));
+        }
+
+        ObjectNode report = report(load, reused, plain, checkpointed, again, checks);
+        Path written = write(report);
+        System.out.println("Benchmark report: " + written);
+        assertThat(checks).as("checks of the benchmark; report %s", written).allSatisfy(check -> assertThat(
+                        check.passed() || check.informational())
+                .as("%s: %s", check.name(), check.detail())
+                .isTrue());
+    }
+
+    /**
+     * Copies the dataset into a new target table and follows the run as the Web UI does: its
+     * metrics and split progress every few seconds.
+     *
+     * @param interval seconds between checkpoints; 0 turns them off
+     */
+    Measured measure(Cluster cluster, int interval) throws Exception {
+        prepareTarget();
+        String checkpointing = interval > 0
+                ? "checkpoint.interval: " + interval + "s"
+                // the cluster may keep checkpoints; this run takes none
+                : "checkpoint.enabled: false";
         String job =
                 """
                 version: 1
-                name: m1-benchmark
+                name: %s
                 env:
                   parallelism: %d
+                  %s
                 source:
                   - id: orders
                     type: jdbc-mysql
@@ -166,7 +317,9 @@ class AcceptanceBenchmark {
                     table: public.orders
                 """
                         .formatted(
+                                interval > 0 ? "m1-benchmark-checkpoints" : "m1-benchmark",
                                 parallelism,
+                                checkpointing,
                                 mysqlUrl,
                                 mysqlUser,
                                 mysqlPassword,
@@ -178,8 +331,10 @@ class AcceptanceBenchmark {
                 .path("id")
                 .asText();
 
-        // follow the run as the Web UI does: its metrics and split progress every few seconds
         ArrayNode timeline = Cluster.JSON.createArrayNode();
+        // a run that succeeds deletes its checkpoints, and one keeps only the latest while it runs:
+        // each is kept as last seen
+        java.util.TreeMap<Long, JsonNode> seen = new java.util.TreeMap<>(java.util.Comparator.reverseOrder());
         long started = System.nanoTime();
         JsonNode detail;
         for (; ; ) {
@@ -199,27 +354,41 @@ class AcceptanceBenchmark {
                         "writeRowsPerSecond", metrics.path("writeRowsPerSecond").asDouble());
                 sample.put("splitsFinished", metrics.path("splitsFinished").asInt());
                 sample.put("splitsTotal", metrics.path("splitsTotal").asInt());
+                if (interval > 0) {
+                    for (JsonNode checkpoint : cluster.get("/api/v1/runs/" + id + "/checkpoints")) {
+                        seen.put(checkpoint.path("id").asLong(), checkpoint);
+                    }
+                }
             }
             Thread.sleep(5_000);
         }
         JsonNode run = detail.path("run");
-        JsonNode metrics = cluster.get("/api/v1/runs/" + id + "/metrics");
-        JsonNode analysis = cluster.get("/api/v1/runs/" + id + "/analysis");
         double seconds = Duration.between(
                                 Instant.parse(run.path("startedAt").asText()),
                                 Instant.parse(run.path("endedAt").asText()))
                         .toMillis()
                 / 1000.0;
-        double throughput = rows / Math.max(seconds, 0.001);
+        return new Measured(
+                run,
+                cluster.get("/api/v1/runs/" + id + "/metrics"),
+                cluster.get("/api/v1/runs/" + id + "/analysis"),
+                timeline,
+                seconds,
+                rows / Math.max(seconds, 0.001),
+                Cluster.JSON.createArrayNode().addAll(seen.values()));
+    }
 
+    /** The run succeeded, PostgreSQL has what MySQL has, and every row and split was counted. */
+    List<Check> correctness(Measured measured, String prefix) throws Exception {
         String summary =
                 "SELECT COUNT(*), SUM(id), SUM(amount), SUM(quantity), COUNT(note), MAX(updated_at)" + " FROM ";
         List<List<String>> source = Support.rows(mysql(), summary + "bench.orders");
         List<List<String>> target = Support.rows(postgres(), summary + "public.orders");
-
+        JsonNode run = measured.run();
+        JsonNode metrics = measured.metrics();
         List<Check> checks = new ArrayList<>();
         checks.add(new Check(
-                "the run succeeded",
+                prefix + "the run succeeded",
                 "SUCCESS".equals(run.path("status").asText()),
                 run.path("status").asText()
                         + (run.path("error").isMissingNode()
@@ -228,52 +397,80 @@ class AcceptanceBenchmark {
                                 : " " + run.path("error")),
                 false));
         checks.add(new Check(
-                "PostgreSQL has every row of MySQL, the same sums and NULL counts",
+                prefix + "PostgreSQL has every row of MySQL, the same sums and NULL counts",
                 source.equals(target),
                 "MySQL " + source + ", PostgreSQL " + target,
                 false));
         checks.add(new Check(
-                "the server counts every row read and written",
+                prefix + "the server counts every row read and written",
                 metrics.path("rowsRead").asLong() == rows
                         && metrics.path("rowsWritten").asLong() == rows,
                 metrics.path("rowsRead").asLong() + " read, "
                         + metrics.path("rowsWritten").asLong() + " written",
                 false));
         checks.add(new Check(
-                "every split was read",
+                prefix + "every split was read",
                 metrics.path("splitsTotal").asInt() >= splits
                         && metrics.path("splitsFinished").asInt()
                                 == metrics.path("splitsTotal").asInt(),
                 metrics.path("splitsFinished").asInt() + " of "
                         + metrics.path("splitsTotal").asInt(),
                 false));
-        checks.add(splitProgress(timeline, rows, parallelism));
-        checks.add(rateAgreement(timeline, throughput));
-        String kind = analysis.path("bottleneck").path("kind").asText();
-        checks.add(new Check(
-                "the run analysis concludes a bottleneck",
-                !kind.isEmpty() && !"UNKNOWN".equals(kind),
-                kind
-                        + (analysis.path("bottleneck").path("node").isTextual()
-                                ? " at "
-                                        + analysis.path("bottleneck")
-                                                .path("node")
-                                                .asText()
-                                : ""),
-                false));
-        checks.add(new Check(
-                "throughput of at least " + TARGET_ROWS_PER_SECOND + " rows/s (benchmark environment)",
-                throughput >= TARGET_ROWS_PER_SECOND,
-                String.format(Locale.ROOT, "%.0f rows/s", throughput),
-                !enforceTarget));
+        return checks;
+    }
 
-        ObjectNode report = report(load, reused, seconds, throughput, metrics, analysis, timeline, checks);
-        Path written = write(report);
-        System.out.println("Benchmark report: " + written);
-        assertThat(checks).as("checks of the benchmark; report %s", written).allSatisfy(check -> assertThat(
-                        check.passed() || check.informational())
-                .as("%s: %s", check.name(), check.detail())
-                .isTrue());
+    /** How much of the throughput without checkpoints the run with them lost, percent; negative when it gained. */
+    static double cost(double without, double with) {
+        return (without - with) / without * 100;
+    }
+
+    /** The periodic checkpoints of a run, as the server lists them. */
+    static List<JsonNode> periodic(JsonNode checkpoints) {
+        List<JsonNode> periodic = new ArrayList<>();
+        for (JsonNode checkpoint : checkpoints) {
+            if ("PERIODIC".equals(checkpoint.path("reason").asText())) {
+                periodic.add(checkpoint);
+            }
+        }
+        return periodic;
+    }
+
+    /** How long a checkpoint took, from its trigger to its completion; -1 while it did not complete. */
+    static long durationMs(JsonNode checkpoint) {
+        if (!checkpoint.path("completedAt").isTextual()) {
+            return -1;
+        }
+        return Duration.between(
+                        Instant.parse(checkpoint.path("triggeredAt").asText()),
+                        Instant.parse(checkpoint.path("completedAt").asText()))
+                .toMillis();
+    }
+
+    /**
+     * Checkpoints came at the interval and none failed: a run of {@code seconds} completes at least
+     * one fewer than fit into it, as the first comes an interval after the start and the last may
+     * meet the end of the run.
+     */
+    static Check checkpointsTaken(JsonNode checkpoints, double seconds, int interval) {
+        List<JsonNode> periodic = periodic(checkpoints);
+        long completed = periodic.stream()
+                .filter(c -> "COMPLETED".equals(c.path("status").asText()))
+                .count();
+        long failed = periodic.stream()
+                .filter(c -> "FAILED".equals(c.path("status").asText()))
+                .count();
+        long expected = Math.max(0, (long) (seconds / interval) - 1);
+        String detail = String.format(
+                Locale.ROOT, "%d completed, %d failed in %.0f s at %d s", completed, failed, seconds, interval);
+        if (seconds < interval) {
+            return new Check(
+                    "checkpoints come at the interval and none fails",
+                    failed == 0,
+                    detail + ": the run is shorter than the interval",
+                    true);
+        }
+        return new Check(
+                "checkpoints come at the interval and none fails", failed == 0 && completed >= expected, detail, false);
     }
 
     /**
@@ -449,15 +646,13 @@ class AcceptanceBenchmark {
     ObjectNode report(
             Duration load,
             boolean reused,
-            double seconds,
-            double throughput,
-            JsonNode metrics,
-            JsonNode analysis,
-            ArrayNode timeline,
+            Measured plain,
+            @Nullable Measured checkpointed,
+            @Nullable Measured again,
             List<Check> checks) {
         ObjectNode report = Cluster.JSON.createObjectNode();
         report.put("benchmark", "m1-mysql-to-postgresql");
-        report.put("schemaVersion", "1");
+        report.put("schemaVersion", "2");
         report.put("at", Instant.now().toString());
         report.put("passed", checks.stream().allMatch(c -> c.passed() || c.informational()));
         ObjectNode environment = report.putObject("environment");
@@ -479,15 +674,19 @@ class AcceptanceBenchmark {
         settings.put("slotsPerWorker", slots);
         settings.put("parallelism", parallelism);
         settings.put("splits", splits);
+        settings.put("checkpointIntervalSeconds", checkpointInterval);
         ObjectNode result = report.putObject("result");
         result.put("datasetLoadSeconds", load.toMillis() / 1000.0);
         result.put("datasetReused", reused);
-        result.put("runSeconds", seconds);
-        result.put("rowsPerSecond", throughput);
-        result.put("rowsPerSecondPerSlot", throughput / parallelism);
-        result.set("metrics", metrics);
-        result.set("bottleneck", analysis.path("bottleneck"));
-        report.set("timeline", timeline);
+        result.put("runSeconds", plain.seconds());
+        result.put("rowsPerSecond", plain.throughput());
+        result.put("rowsPerSecondPerSlot", plain.throughput() / parallelism);
+        result.set("metrics", plain.metrics());
+        result.set("bottleneck", plain.analysis().path("bottleneck"));
+        if (checkpointed != null && again != null) {
+            report.set("checkpoints", checkpointReport(plain, checkpointed, again));
+        }
+        report.set("timeline", plain.timeline());
         ArrayNode list = report.putArray("checks");
         for (Check check : checks) {
             ObjectNode node = list.addObject();
@@ -497,6 +696,70 @@ class AcceptanceBenchmark {
             node.put("detail", check.detail());
         }
         return report;
+    }
+
+    /**
+     * The run with checkpoints: its throughput and what it cost against the mean of the runs without
+     * before and after it, and the time, size and task parts of its periodic checkpoints.
+     */
+    static ObjectNode checkpointReport(Measured plain, Measured checkpointed, Measured again) {
+        ObjectNode node = Cluster.JSON.createObjectNode();
+        double without = (plain.throughput() + again.throughput()) / 2;
+        node.put("runSeconds", checkpointed.seconds());
+        node.put("rowsPerSecond", checkpointed.throughput());
+        node.put("rowsPerSecondWithout", without);
+        node.put("rowsPerSecondBefore", plain.throughput());
+        node.put("rowsPerSecondAfter", again.throughput());
+        node.put("costPercent", cost(without, checkpointed.throughput()));
+        List<JsonNode> periodic = periodic(checkpointed.checkpoints());
+        List<Long> durations = new ArrayList<>();
+        List<Long> sizes = new ArrayList<>();
+        long sync = 0;
+        long async = 0;
+        long alignment = 0;
+        long failed = 0;
+        ArrayNode list = Cluster.JSON.createArrayNode();
+        // the server lists the newest first
+        for (int i = periodic.size() - 1; i >= 0; i--) {
+            JsonNode checkpoint = periodic.get(i);
+            ObjectNode item = list.addObject();
+            item.put("id", checkpoint.path("id").asLong());
+            item.put("status", checkpoint.path("status").asText());
+            long took = durationMs(checkpoint);
+            if ("COMPLETED".equals(checkpoint.path("status").asText())) {
+                durations.add(took);
+                sizes.add(checkpoint.path("sizeBytes").asLong());
+                item.put("durationMs", took);
+                item.put("sizeBytes", checkpoint.path("sizeBytes").asLong());
+                for (JsonNode task : checkpoint.path("tasks")) {
+                    sync = Math.max(sync, task.path("syncMs").asLong());
+                    async = Math.max(async, task.path("asyncMs").asLong());
+                    alignment = Math.max(alignment, task.path("alignmentMs").asLong());
+                }
+            } else if ("FAILED".equals(checkpoint.path("status").asText())) {
+                failed++;
+            }
+        }
+        node.put("completed", durations.size());
+        node.put("failed", failed);
+        node.put(
+                "meanDurationMs",
+                Math.round(
+                        durations.stream().mapToLong(Long::longValue).average().orElse(0)));
+        node.put(
+                "maxDurationMs",
+                durations.stream().mapToLong(Long::longValue).max().orElse(0));
+        node.put(
+                "meanSizeBytes",
+                Math.round(sizes.stream().mapToLong(Long::longValue).average().orElse(0)));
+        node.put("maxSizeBytes", sizes.stream().mapToLong(Long::longValue).max().orElse(0));
+        node.put("maxTaskSyncMs", sync);
+        node.put("maxTaskAsyncMs", async);
+        node.put("maxTaskAlignmentMs", alignment);
+        node.set("list", list);
+        node.set("metrics", checkpointed.metrics());
+        node.set("timeline", checkpointed.timeline());
+        return node;
     }
 
     /** Writes the report as JSON and Markdown, named after the time, and as latest.json and latest.md. */

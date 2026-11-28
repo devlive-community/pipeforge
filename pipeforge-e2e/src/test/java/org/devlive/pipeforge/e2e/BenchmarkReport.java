@@ -60,6 +60,80 @@ final class BenchmarkReport {
                         + (result.path("datasetReused").asBoolean()
                                 ? ""
                                 : seconds(result.path("datasetLoadSeconds").asDouble())));
+        JsonNode checkpoints = report.path("checkpoints");
+        if (checkpoints.isObject()) {
+            text.append("\n## Checkpoints\n\nThe job again with a checkpoint every ")
+                    .append(settings.path("checkpointIntervalSeconds").asInt())
+                    .append(" s, between two more runs without.\n\n| | |\n|---|---|\n");
+            row(text, "Run", seconds(checkpoints.path("runSeconds").asDouble()));
+            row(
+                    text,
+                    "Throughput",
+                    number(Math.round(checkpoints.path("rowsPerSecond").asDouble())) + " rows/s");
+            row(
+                    text,
+                    "Without",
+                    String.format(
+                            Locale.ROOT,
+                            "%s rows/s, the mean of %s before and %s after",
+                            number(Math.round(
+                                    checkpoints.path("rowsPerSecondWithout").asDouble())),
+                            number(Math.round(
+                                    checkpoints.path("rowsPerSecondBefore").asDouble())),
+                            number(Math.round(
+                                    checkpoints.path("rowsPerSecondAfter").asDouble()))));
+            row(
+                    text,
+                    "Cost",
+                    String.format(
+                            Locale.ROOT,
+                            "%.1f%% of the throughput without checkpoints",
+                            checkpoints.path("costPercent").asDouble()));
+            row(
+                    text,
+                    "Checkpoints",
+                    checkpoints.path("completed").asInt() + " completed, "
+                            + checkpoints.path("failed").asInt() + " failed");
+            row(
+                    text,
+                    "Time",
+                    number(checkpoints.path("meanDurationMs").asLong()) + " ms on average, "
+                            + number(checkpoints.path("maxDurationMs").asLong()) + " ms at most");
+            row(
+                    text,
+                    "Size",
+                    bytes(checkpoints.path("meanSizeBytes").asLong()) + " on average, "
+                            + bytes(checkpoints.path("maxSizeBytes").asLong()) + " at most");
+            row(
+                    text,
+                    "Slowest task",
+                    "snapshot " + number(checkpoints.path("maxTaskSyncMs").asLong()) + " ms, upload "
+                            + number(checkpoints.path("maxTaskAsyncMs").asLong()) + " ms, alignment "
+                            + number(checkpoints.path("maxTaskAlignmentMs").asLong()) + " ms");
+            if (checkpoints.path("list").size() > 0) {
+                text.append("\n| Checkpoint | Status | Time | Size |\n|---|---|---|---|\n");
+                for (JsonNode checkpoint : checkpoints.path("list")) {
+                    boolean completed = checkpoint.has("durationMs");
+                    text.append("| ")
+                            .append(checkpoint.path("id").asLong())
+                            .append(" | ")
+                            .append(checkpoint.path("status").asText())
+                            .append(" | ")
+                            .append(
+                                    completed
+                                            ? number(checkpoint
+                                                            .path("durationMs")
+                                                            .asLong()) + " ms"
+                                            : "")
+                            .append(" | ")
+                            .append(
+                                    completed
+                                            ? bytes(checkpoint.path("sizeBytes").asLong())
+                                            : "")
+                            .append(" |\n");
+                }
+            }
+        }
         text.append("\n## Checks\n\n| Check | Result | Detail |\n|---|---|---|\n");
         for (JsonNode check : report.path("checks")) {
             String outcome = check.path("passed").asBoolean()
@@ -123,6 +197,17 @@ final class BenchmarkReport {
 
     static String number(long value) {
         return String.format(Locale.ROOT, "%,d", value);
+    }
+
+    /** A size in bytes, KiB or MiB. */
+    static String bytes(long bytes) {
+        if (bytes < 1024) {
+            return bytes + " B";
+        }
+        if (bytes < 1024 * 1024) {
+            return String.format(Locale.ROOT, "%.1f KiB", bytes / 1024.0);
+        }
+        return String.format(Locale.ROOT, "%.1f MiB", bytes / (1024.0 * 1024));
     }
 
     static String seconds(double seconds) {
