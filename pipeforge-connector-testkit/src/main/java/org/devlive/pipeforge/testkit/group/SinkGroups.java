@@ -38,7 +38,10 @@ public final class SinkGroups {
                 types(sink),
                 batch(sink),
                 CheckpointGroups.sinkCheckpoint(sink),
-                CheckpointGroups.sinkStateCompat(sink));
+                CheckpointGroups.sinkStateCompat(sink),
+                MultiTableGroups.sink(sink),
+                DirtyGroup.sink(sink),
+                NativeConfigGroup.sink(sink));
     }
 
     public static ContractGroup options(SinkUnderTest sink) {

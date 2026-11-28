@@ -7,7 +7,9 @@
 package org.devlive.pipeforge.testkit;
 
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.devlive.pipeforge.api.factory.SourceFactory;
 import org.devlive.pipeforge.api.type.DataType;
@@ -31,6 +33,32 @@ public interface SourceUnderTest {
 
     /** Removes what {@link #options(TestTable)} created; called after every test job. */
     default void cleanup(TestTable table) throws Exception {}
+
+    /**
+     * Prepares the source system so that one source node reads exactly the rows of all {@code
+     * tables}, each with its own schema, and returns the options of that node; empty when the source
+     * reads one table only. A source that implements {@code SupportsMultiTable} must answer, or the
+     * {@code multi-table} group fails.
+     */
+    default Optional<Map<String, Object>> options(List<TestTable> tables) throws Exception {
+        return Optional.empty();
+    }
+
+    /** Removes what {@link #options(List)} created; by default {@link #cleanup(TestTable)} for each table. */
+    default void cleanup(List<TestTable> tables) throws Exception {
+        for (TestTable table : tables) {
+            cleanup(table);
+        }
+    }
+
+    /**
+     * Native configuration to try on top of the options of {@code table}, for the {@code
+     * native-config} group; empty for a source without native configuration. A source whose option
+     * rule has native namespaces must answer, or the group fails.
+     */
+    default Optional<NativeConfig> nativeConfig(TestTable table) throws Exception {
+        return Optional.empty();
+    }
 
     /** The logical types the source supports; the {@code types} group skips the others with a reason. */
     default Set<TypeRoot> supportedTypes() {

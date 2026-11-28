@@ -6,7 +6,10 @@
  */
 package org.devlive.pipeforge.testkit;
 
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.stream.Collectors;
 import org.devlive.pipeforge.api.factory.SourceFactory;
 import org.devlive.pipeforge.testkit.connector.Datasets;
 import org.devlive.pipeforge.testkit.connector.TestkitConnectors;
@@ -25,6 +28,12 @@ class RowsSourceContractTest extends SourceContract {
         @Override
         public Map<String, Object> options(TestTable table) {
             return Map.of("dataset", Datasets.input(table), "splits", 7);
+        }
+
+        @Override
+        public Optional<Map<String, Object>> options(List<TestTable> tables) {
+            String datasets = tables.stream().map(Datasets::input).collect(Collectors.joining(","));
+            return Optional.of(Map.of("dataset", datasets, "splits", 7));
         }
 
         @Override

@@ -32,7 +32,14 @@ class CollectSinkContractTest extends SinkContract {
 
         @Override
         public Optional<List<Row>> readBack(TestTable table, Map<String, Object> options) {
-            return Optional.of(Datasets.written((String) options.get("dataset")));
+            return Optional.of(Datasets.written((String) options.get("dataset")).stream()
+                    .filter(row -> row.table().equals(table.table().id()))
+                    .toList());
+        }
+
+        @Override
+        public Optional<Map<String, Object>> options(List<TestTable> tables) {
+            return Optional.of(Map.of("dataset", Datasets.output()));
         }
 
         @Override

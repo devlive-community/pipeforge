@@ -102,6 +102,55 @@ public final class TestData {
                 .withPrimaryKey("id");
     }
 
+    /**
+     * The tables of the {@code multi-table} group: three tables in the same database with columns of
+     * their own and different row counts, one of them empty.
+     */
+    public static List<TestTable> multiTables() {
+        CatalogTable wide = wideTable();
+        CatalogTable orders = wide.withId(TableId.of("testkit", "items_orders"));
+        CatalogTable people = CatalogTable.of(
+                        TableId.of("testkit", "items_people"),
+                        List.of(
+                                Column.of("id", INT64().notNull()),
+                                Column.of("name", STRING()),
+                                Column.of("age", INT32())))
+                .withPrimaryKey("id");
+        CatalogTable empty = wide.withId(TableId.of("testkit", "items_empty"));
+        return List.of(rows("orders", orders, 200, 11), rows("people", people, 37, 12), rows("empty", empty, 0, 13));
+    }
+
+    /** The column of {@link #refusable(int, long...)} whose NULLs the target refuses. */
+    public static final String REFUSED_COLUMN = "note";
+
+    /**
+     * Rows for the {@code dirty} group: {@code (id INT64 NOT NULL primary key, note STRING)} with ids
+     * {@code 0 .. count-1}; {@code note} is NULL in the rows with the ids {@code refused} and set in
+     * all others. A target prepared to refuse NULLs in {@code note} refuses exactly those rows.
+     */
+    public static TestTable refusable(int count, long... refused) {
+        TableId id = TableId.of("testkit", "items_refusable");
+        CatalogTable table = CatalogTable.of(
+                        id, List.of(Column.of("id", INT64().notNull()), Column.of(REFUSED_COLUMN, STRING())))
+                .withPrimaryKey("id");
+        java.util.Set<Long> bad = new java.util.HashSet<>();
+        for (long r : refused) {
+            bad.add(r);
+        }
+        List<Row> rows = new ArrayList<>(count);
+        for (long i = 0; i < count; i++) {
+            rows.add(GenericRow.of(id, i, bad.contains(i) ? null : "note-" + i));
+        }
+        return new TestTable("refusable-" + count, table, rows);
+    }
+
+    /** {@code table} with {@code column} not nullable: what a target refusing its NULLs looks like. */
+    public static CatalogTable requiring(CatalogTable table, String column) {
+        return table.withColumns(table.columns().stream()
+                .map(c -> c.name().equals(column) ? Column.of(c.name(), c.type().notNull()) : c)
+                .toList());
+    }
+
     /** The name of a type in test names, e.g. {@code DECIMAL(10, 2)}. */
     public static String name(DataType type) {
         return type.withNullability(true).toString();

@@ -35,6 +35,36 @@ public interface SinkUnderTest {
     /** Removes what the test wrote; called after every test job. */
     default void cleanup(TestTable table, Map<String, Object> options) throws Exception {}
 
+    /**
+     * Prepares the target system for all {@code tables} and returns the options of one sink node that
+     * writes each of them to its own target, which {@link #readBack(TestTable, Map)} and {@link
+     * #cleanup(TestTable, Map)} then read and remove table by table; empty when the sink writes one
+     * table only. A sink that implements {@code SupportsMultiTable} must answer, or the {@code
+     * multi-table} group fails.
+     */
+    default Optional<Map<String, Object>> options(List<TestTable> tables) throws Exception {
+        return Optional.empty();
+    }
+
+    /**
+     * Prepares a target for {@code table} that refuses the rows with NULL in {@code column}, for
+     * example a table whose column is {@code NOT NULL} (see {@code TestData.requiring}), and returns
+     * the options that write it; empty when the target cannot be made to refuse rows. The {@code
+     * dirty} group then checks how the sink finds, skips and counts them.
+     */
+    default Optional<Map<String, Object>> optionsRefusingNull(TestTable table, String column) throws Exception {
+        return Optional.empty();
+    }
+
+    /**
+     * Native configuration to try on top of the options of {@code table}, for the {@code
+     * native-config} group; empty for a sink without native configuration. A sink whose option rule
+     * has native namespaces must answer, or the group fails.
+     */
+    default Optional<NativeConfig> nativeConfig(TestTable table) throws Exception {
+        return Optional.empty();
+    }
+
     /** The logical types the sink supports; the {@code types} group skips the others with a reason. */
     default Set<TypeRoot> supportedTypes() {
         return EnumSet.allOf(TypeRoot.class);

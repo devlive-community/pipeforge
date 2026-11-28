@@ -7,10 +7,15 @@
 package org.devlive.pipeforge.connector.postgres;
 
 import java.util.EnumSet;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 import org.devlive.pipeforge.api.factory.SourceFactory;
 import org.devlive.pipeforge.api.type.TypeRoot;
+import org.devlive.pipeforge.testkit.NativeConfig;
 import org.devlive.pipeforge.testkit.SourceContract;
 import org.devlive.pipeforge.testkit.SourceUnderTest;
 import org.devlive.pipeforge.testkit.data.TestTable;
@@ -24,6 +29,12 @@ abstract class PostgresSourceContract extends SourceContract {
     /** PostgreSQL has no one-byte integer (a smallint reads as INT16), no maps and no rows. */
     static final Set<TypeRoot> TYPES =
             EnumSet.complementOf(EnumSet.of(TypeRoot.INT8, TypeRoot.MAP, TypeRoot.ROW, TypeRoot.NULL));
+
+    /** The PostgreSQL driver refuses an unknown SSL mode: proof that native properties reach the driver. */
+    static final NativeConfig NATIVE = new NativeConfig(
+            Map.of("jdbc.properties.sslmode", "no-such-mode"),
+            "no-such-mode",
+            Map.of("jdbc.properties.socketFactory", "javax.net.SocketFactory"));
 
     private final String version;
 
@@ -54,6 +65,27 @@ abstract class PostgresSourceContract extends SourceContract {
             @Override
             public void cleanup(TestTable table) throws Exception {
                 postgres.drop(table.table().id());
+            }
+
+            @Override
+            public Optional<Map<String, Object>> options(List<TestTable> tables) throws Exception {
+                for (TestTable table : tables) {
+                    postgres.create(table.table(), table.rows());
+                }
+                Map<String, Object> options = new LinkedHashMap<>(
+                        postgres.options(tables.get(0).table().id()));
+                options.remove("table");
+                options.put(
+                        "tables.include",
+                        tables.stream()
+                                .map(t -> Pattern.quote(t.table().id().toQualifiedName()))
+                                .toList());
+                return Optional.of(options);
+            }
+
+            @Override
+            public Optional<NativeConfig> nativeConfig(TestTable table) {
+                return Optional.of(NATIVE);
             }
 
             @Override

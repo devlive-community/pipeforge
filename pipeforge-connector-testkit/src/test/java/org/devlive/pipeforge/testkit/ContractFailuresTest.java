@@ -81,7 +81,7 @@ class ContractFailuresTest {
                 .anySatisfy(f ->
                         assertThat(f).startsWith("plans with valid options: ").contains("PF-CONF-0001"));
         assertThat(events.aborted().stream().map(e -> e.getTestDescriptor().getDisplayName()))
-                .containsExactlyInAnyOrder("types", "batch");
+                .containsExactlyInAnyOrder("types", "batch", "native options");
     }
 
     @Test
@@ -130,7 +130,42 @@ class ContractFailuresTest {
                                         .map(Throwable::getMessage)
                                         .orElse("")))
                 .containsExactly(
-                        "batch skipped: the fixture reads in memory; batch is covered by RowsSourceContractTest");
+                        "batch skipped: the fixture reads in memory; batch is covered by RowsSourceContractTest",
+                        "several tables the source does not implement SupportsMultiTable",
+                        "native options the source has no native configuration");
+    }
+
+    @Test
+    void reportsASinkThatWritesTheRowsItsTargetRefuses() {
+        List<String> failures = failures(run(BrokenConnectors.SilentRefusingSink.class));
+
+        assertThat(failures)
+                .anySatisfy(f -> assertThat(f).startsWith("skips and counts the rows the target refuses: rowsWritten"))
+                .anySatisfy(f -> assertThat(f).startsWith("the first refused row fails the job under the fail policy"))
+                .anySatisfy(f -> assertThat(f).startsWith("more refused rows than max-rows fail the job"));
+    }
+
+    @Test
+    void reportsNativeOptionsThatAreNotTriedOrNotUsed() {
+        assertThat(failures(run(BrokenConnectors.UntestedNativeSource.class)))
+                .singleElement()
+                .satisfies(f -> assertThat(f)
+                        .startsWith("native options: The source passes native options through [fixture.native]")
+                        .contains("SourceUnderTest.nativeConfig"));
+        assertThat(failures(run(BrokenConnectors.IgnoringNativeSource.class)))
+                .anySatisfy(f -> assertThat(f)
+                        .startsWith(
+                                "native options reach the client: The source worked with {fixture.native.mode=broken}"))
+                .allSatisfy(f -> assertThat(f).doesNotContain("s3cret-value"));
+    }
+
+    @Test
+    void reportsAMultiTableSourceWhoseTestPreparesOneTable() {
+        assertThat(failures(run(BrokenConnectors.SingleTableMultiSource.class)))
+                .singleElement()
+                .satisfies(f -> assertThat(f)
+                        .startsWith("several tables: The source implements SupportsMultiTable")
+                        .contains("SourceUnderTest.options(List)"));
     }
 
     @Test

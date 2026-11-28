@@ -43,7 +43,9 @@ public final class SourceGroups {
                 types(source),
                 batch(source),
                 CheckpointGroups.sourceCheckpoint(source),
-                CheckpointGroups.sourceStateCompat(source));
+                CheckpointGroups.sourceStateCompat(source),
+                MultiTableGroups.source(source),
+                NativeConfigGroup.source(source));
     }
 
     public static ContractGroup options(SourceUnderTest source) {

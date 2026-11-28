@@ -7,7 +7,9 @@
 package org.devlive.pipeforge.testkit;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.devlive.pipeforge.api.factory.SourceFactory;
 import org.devlive.pipeforge.testkit.data.TestTable;
 
@@ -31,6 +33,11 @@ class FixtureContractTest extends SourceContract {
                 options.put("table", "items");
                 options.put("password", "s3cret-value");
                 return options;
+            }
+
+            @Override
+            public Optional<Map<String, Object>> options(List<TestTable> tables) {
+                return Optional.empty();
             }
         };
     }

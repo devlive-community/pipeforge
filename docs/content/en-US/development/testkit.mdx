@@ -16,11 +16,15 @@ from the connector itself, so a plugin only says how to prepare data and how to 
 | `batch` | Sources, sinks | An empty table, a single row, and a large table at parallelism 1, 4 and 16; for sources, once per split strategy |
 | `checkpoint` | Sources, sinks | A [checkpoint](../concepts/checkpoint) in the middle of the work and a restore. A source reads 2,000 rows at parallelism 1 and 3, is snapshotted after 10, 50 and 90 % of them, and every instance is dropped; new ones restored from the states must read every row exactly once in all. A sink writes half, prepares its commit, is snapshotted and committed, writes on and fails before the next checkpoint; a restored writer commits the restored checkpoint again (committing must be idempotent) and writes the rest: with a committer every row exactly once, without one at least once. States go through the plugin's serializers |
 | `state-compat` | Sources, sinks | The states written by earlier versions of the plugin stay readable: each version kept in `src/test/resources/testkit-state/<plugin>/` is read with the current serializers and restored from |
+| `multi-table` | Sources and sinks that implement `SupportsMultiTable` | One node reads or writes three tables with columns of their own and different row counts, one of them empty, at parallelism 1 and 4: every table with its schema and exactly its rows, no row in a table it does not belong to, and the row counters. A connector that implements `SupportsMultiTable` must prepare several tables, or the group fails |
+| `dirty` | Sinks | The target refuses some rows (NULL in a column it requires): under `dirty.policy: skip` the sink writes all other rows and reports exactly the refused ones as bad rows, with their count at the node and samples carrying a `PF-DATA-*` code, also for 25 refused rows among 10,000 at parallelism 4; under `fail` the first one fails the job with `PF-DATA-0009`; more than `max-rows` fail it with `PF-DATA-0010` |
+| `native-config` | Sources and sinks | Native options reach the client (a setting the client rejects makes the job fail with the client's message); every key the plugin controls is refused while planning with `PF-CONF-0003`; sensitive option values do not show in `explain` or in the error. A connector whose option rule has native namespaces must give the settings to try, or the group fails |
 | `transform` | Transforms | The tables derived while planning; the rows of an empty input, 1,000 rows, 1,000 rows at parallelism 4 and two input tables, compared with the transform's model and checked against the derived schema; a schema change from the source; a failing row reported at the node with a registered code |
 
 Every job that runs also checks the [row counters](../reference/metrics): `rowsRead` or
 `rowsWritten` must match the data, and the counters must reconcile. More groups (`resume`,
-`metrics`, `stream`, …) are added to the testkit together with the engine features they test.
+`metrics`, `stream`, `schema`, …) are added to the testkit together with the engine features they
+test; `schema` (automatic table creation) comes with the save modes.
 
 ## Set up a test
 
@@ -71,6 +75,11 @@ order. `splitStrategies()` adds options per split strategy, e.g. `Map.of("by key
 "id"), "by size", Map.of("split-size", 1000))`; `largeRowCount()` sets the size of the large batch
 cases (100,000 by default).
 
+A source that reads several tables in one node (it implements `SupportsMultiTable`) also implements
+`options(List<TestTable> tables)`: it prepares all of them and returns the options of one node
+reading them, for example with `tables.include`. Its `cleanup(List)` removes them; by default it
+calls `cleanup(table)` for each.
+
 When the system supports a type but not its whole range, `holds(type, value)` says which values it
 can store, for sources and sinks alike. The cases leave out the rows with other values, so the
 connector never sees them. MySQL, for example, cannot store `Float.MAX_VALUE` in a `FLOAT`:
@@ -110,6 +119,39 @@ class ConsoleSinkContractTest extends SinkContract {
 
 A sink whose output cannot be read back returns `Optional.empty()`; then the testkit still checks
 that the job succeeds, `rowsWritten` and the reconciliation identity.
+
+Two more hooks turn on groups for sinks that can use them:
+
+- `options(List<TestTable> tables)`: the options of one node that writes each table to its own
+  target, for a sink that implements `SupportsMultiTable`; `readBack` and `cleanup` are then called
+  table by table.
+- `optionsRefusingNull(table, column)`: a target that refuses the rows with NULL in `column`, for
+  the `dirty` group. `TestData.requiring(table, column)` gives the table with that column `NOT NULL`:
+
+```java
+@Override
+public Optional<Map<String, Object>> optionsRefusingNull(TestTable table, String column) throws Exception {
+    database.create(TestData.requiring(table.table(), column));
+    return Optional.of(Map.of("url", database.url(), "table", "testkit.items_refusable"));
+}
+```
+
+### Native configuration
+
+Sources and sinks whose option rule has native namespaces (such as `jdbc.properties`) implement
+`nativeConfig(table)` and return a `NativeConfig`: native options the client rejects, text of the
+client's error that proves they reached it, and the native keys the plugin controls (empty when it
+controls none):
+
+```java
+@Override
+public Optional<NativeConfig> nativeConfig(TestTable table) {
+    return Optional.of(new NativeConfig(
+            Map.of("jdbc.properties.connectTimeout", "not-a-number"), // Connector/J refuses it
+            "connectTimeout",
+            Map.of("jdbc.properties.allowLoadLocalInfile", "true")));  // controlled by the plugin
+}
+```
 
 ### A transform
 

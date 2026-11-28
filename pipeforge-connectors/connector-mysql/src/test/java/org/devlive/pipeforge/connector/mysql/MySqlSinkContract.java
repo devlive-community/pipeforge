@@ -14,8 +14,10 @@ import org.devlive.pipeforge.api.factory.SinkFactory;
 import org.devlive.pipeforge.api.row.Row;
 import org.devlive.pipeforge.api.type.DataType;
 import org.devlive.pipeforge.api.type.TypeRoot;
+import org.devlive.pipeforge.testkit.NativeConfig;
 import org.devlive.pipeforge.testkit.SinkContract;
 import org.devlive.pipeforge.testkit.SinkUnderTest;
+import org.devlive.pipeforge.testkit.data.TestData;
 import org.devlive.pipeforge.testkit.data.TestTable;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
@@ -58,6 +60,17 @@ abstract class MySqlSinkContract extends SinkContract {
             @Override
             public void cleanup(TestTable table, Map<String, Object> options) throws Exception {
                 mysql.drop(table.table().id());
+            }
+
+            @Override
+            public Optional<Map<String, Object>> optionsRefusingNull(TestTable table, String column) throws Exception {
+                mysql.create(TestData.requiring(table.table(), column), List.of());
+                return Optional.of(mysql.options(table.table().id()));
+            }
+
+            @Override
+            public Optional<NativeConfig> nativeConfig(TestTable table) {
+                return Optional.of(MySqlSourceContract.NATIVE);
             }
 
             @Override

@@ -81,6 +81,14 @@ class FakeSourceContractTest extends SourceContract {
         return NODES.textNode(value.toString());
     }
 
+    /** Literal rows take one table; the generated rows of several tables are tested by FakeSourceTest. */
+    @Override
+    protected Map<String, String> skippedGroups(SourceUnderTest source) {
+        Map<String, String> skipped = new LinkedHashMap<>(super.skippedGroups(source));
+        skipped.put("multi-table", "literal rows (data) take a single table; generated tables are in FakeSourceTest");
+        return skipped;
+    }
+
     @Override
     protected SourceUnderTest source() {
         return new SourceUnderTest() {
