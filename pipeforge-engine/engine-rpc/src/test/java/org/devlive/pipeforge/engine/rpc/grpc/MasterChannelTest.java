@@ -94,6 +94,56 @@ class MasterChannelTest {
         }
     }
 
+    /** A master that answers GetCluster with its name while {@code leading}, and refuses otherwise. */
+    String dispatcher(String name, boolean leading, java.util.function.Supplier<String> leader) throws Exception {
+        int port = freePort();
+        String address = "localhost:" + port;
+        servers.add(GrpcTransport.serve(
+                port,
+                SECURITY,
+                List.of(new org.devlive.pipeforge.engine.rpc.proto.DispatcherServiceGrpc.DispatcherServiceImplBase() {
+                    @Override
+                    public void getCluster(
+                            org.devlive.pipeforge.engine.rpc.proto.ClusterRequest request,
+                            StreamObserver<org.devlive.pipeforge.engine.rpc.proto.ClusterStatus> answer) {
+                        answer.onNext(org.devlive.pipeforge.engine.rpc.proto.ClusterStatus.newBuilder()
+                                .setEngineVersion(name)
+                                .build());
+                        answer.onCompleted();
+                    }
+                }),
+                List.of(new LeaderGate(() -> leading, leader, () -> address, Set.of()))));
+        return address;
+    }
+
+    @Test
+    void aCallAStandbyRefusedIsSentAgainToTheLeader() throws Exception {
+        String[] leaderAddress = {""};
+        String standby = dispatcher("standby", false, () -> leaderAddress[0]);
+        String leader = dispatcher("leader", true, () -> "");
+        leaderAddress[0] = leader;
+        var threads = java.util.concurrent.Executors.newSingleThreadScheduledExecutor();
+        try (MasterChannel channel = channel(List.of(standby, leader))) {
+            Retry retry = new Retry(threads, java.time.Duration.ofMillis(10));
+            var answer = retry.call(() -> GrpcTransport.completable(
+                            org.devlive.pipeforge.engine.rpc.proto.DispatcherServiceGrpc.newFutureStub(channel)
+                                    .getCluster(
+                                            org.devlive.pipeforge.engine.rpc.proto.ClusterRequest
+                                                    .getDefaultInstance())))
+                    .get(10, java.util.concurrent.TimeUnit.SECONDS);
+            // the standby did nothing with it: the leader answered the same call
+            assertThat(answer.getEngineVersion()).isEqualTo("leader");
+            assertThat(channel.address()).isEqualTo(leader);
+        } finally {
+            threads.shutdownNow();
+        }
+        // other refusals are answers, not sent again
+        assertThat(RpcErrors.retryable(RpcErrors.toStatus(PipeForgeException.of(ErrorCode.RUN_NOT_FOUND)
+                        .param("run", "r")
+                        .build())))
+                .isFalse();
+    }
+
     @Test
     void aStandbyNamesTheLeaderAndTheNextCallGoesThere() throws Exception {
         AtomicBoolean first = new AtomicBoolean(false);

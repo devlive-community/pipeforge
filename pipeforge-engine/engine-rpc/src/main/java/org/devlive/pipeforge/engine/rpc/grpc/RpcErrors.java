@@ -103,12 +103,22 @@ public final class RpcErrors {
         return current;
     }
 
-    /** Whether a failed call may be sent again: the other side did not answer. */
+    /**
+     * Whether a failed call may be sent again: the other side did not answer, or it is a standby
+     * master that refused it ({@code PF-CLUS-0018 NOT_LEADER}) and did nothing with it; a {@link
+     * MasterChannel} sends the next attempt to the leader.
+     */
     static boolean retryable(@Nullable Throwable error) {
-        return error != null
-                && unwrap(error) instanceof StatusRuntimeException status
-                && (status.getStatus().getCode() == Status.Code.UNAVAILABLE
+        if (error == null || !(unwrap(error) instanceof StatusRuntimeException status)) {
+            return false;
+        }
+        ErrorInfo info =
+                status.getTrailers() == null ? null : status.getTrailers().get(ERROR);
+        if (status.getStatus().getCode() == Status.Code.FAILED_PRECONDITION) {
+            return info != null && info.getCode().equals(org.devlive.pipeforge.common.error.ErrorCode.NOT_LEADER.id());
+        }
+        return (status.getStatus().getCode() == Status.Code.UNAVAILABLE
                         || status.getStatus().getCode() == Status.Code.DEADLINE_EXCEEDED)
-                && (status.getTrailers() == null || status.getTrailers().get(ERROR) == null);
+                && info == null;
     }
 }
