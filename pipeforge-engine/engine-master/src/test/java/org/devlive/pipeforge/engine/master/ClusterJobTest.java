@@ -572,6 +572,26 @@ class ClusterJobTest {
     }
 
     /** {@code plan} restarting {@code attempts} times, {@code delay} apart. */
+    /** {@code plan} with the rate limit {@code limit}. */
+    static JobPlan withLimit(JobPlan plan, org.devlive.pipeforge.core.plan.RateLimit limit) {
+        return new JobPlan(
+                plan.name(),
+                plan.description(),
+                plan.engine(),
+                plan.mode(),
+                plan.modeDerived(),
+                plan.delivery(),
+                plan.parallelism(),
+                plan.timeZone(),
+                plan.variables(),
+                plan.nodes(),
+                plan.warnings(),
+                plan.dirty(),
+                limit,
+                plan.checkpoint(),
+                plan.restart());
+    }
+
     static JobPlan withRestarts(JobPlan plan, int attempts, Duration delay) {
         return new JobPlan(
                 plan.name(),
@@ -989,6 +1009,66 @@ class ClusterJobTest {
                         savepoint.directory(), false, false));
         JobResult result = end(second.handle());
         assertThat(result.status()).as(String.valueOf(result.error())).isEqualTo(JobStatus.SUCCESS);
+        assertExactlyOnce(probe, 3000);
+        awaitSlotsBack();
+    }
+
+    /** A rate limit that makes a run of 3000 rows take about two seconds. */
+    static final org.devlive.pipeforge.core.plan.RateLimit LIMIT =
+            new org.devlive.pipeforge.core.plan.RateLimit(1500, 0);
+
+    @ParameterizedTest
+    @ValueSource(ints = {2, 4})
+    void aPausedRunGoesOnAtAnotherParallelism(int parallelism, @org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
+            throws Exception {
+        String probe = Probe.create();
+        var storage = new org.devlive.pipeforge.engine.api.checkpoint.FileSystemCheckpointStorage(dir);
+        var store = new org.devlive.pipeforge.engine.master.checkpoint.MemoryCheckpointStore();
+        SubmitOptions options = SubmitOptions.defaults().withWriteBatchSize(10).withWriteQueueCapacity(20);
+        JobMaster first = start(
+                withCheckpoints(
+                        TestConnectors.job(
+                                probe, "rows: 3000, splits: 12", null, "commit: transactional, slow-ms: 1", 3),
+                        Duration.ofHours(1),
+                        3,
+                        2),
+                Duration.ofSeconds(5),
+                options,
+                new org.devlive.pipeforge.engine.master.checkpoint.Checkpoints(storage, store, Runnable::run));
+        while (first.handle().status() != JobStatus.RUNNING
+                || first.tasks().stream().anyMatch(t -> t.state() != TaskState.RUNNING)) {
+            Thread.sleep(5);
+        }
+        Thread.sleep(200);
+        var savepoint = first.pause("rescale").get(20, TimeUnit.SECONDS);
+        assertThat(end(first.handle()).status()).isEqualTo(JobStatus.PAUSED);
+        awaitSlotsBack();
+
+        // the same job at another parallelism, from the savepoint
+        JobMaster second = start(
+                withCheckpoints(
+                        TestConnectors.job(
+                                probe,
+                                "rows: 3000, splits: 12",
+                                null,
+                                "commit: transactional, slow-ms: 1",
+                                parallelism),
+                        Duration.ofHours(1),
+                        3,
+                        2),
+                Duration.ofSeconds(5),
+                options,
+                new org.devlive.pipeforge.engine.master.checkpoint.Checkpoints(storage, store, Runnable::run),
+                new org.devlive.pipeforge.engine.master.checkpoint.RestorePoint.Settings(
+                        savepoint.directory(), false, false));
+        JobResult result;
+        try {
+            result = second.handle().result().get(30, TimeUnit.SECONDS);
+        } catch (java.util.concurrent.TimeoutException e) {
+            throw new AssertionError("the rescaled run did not end: " + second.tasks(), e);
+        }
+        assertThat(result.status()).as(String.valueOf(result.error())).isEqualTo(JobStatus.SUCCESS);
+        assertThat(second.tasks()).hasSize(parallelism);
         assertExactlyOnce(probe, 3000);
         awaitSlotsBack();
     }
