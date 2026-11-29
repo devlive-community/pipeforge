@@ -101,7 +101,7 @@ named after; `component` selects one component of a plugin that provides several
 | Verified versions | `<PluginVersions />` | the system and versions from `plugin.yaml`, or that the plugin needs no external system |
 | Node options | `<PluginOptions />` | every option with type, default, requirement, range, choices, old names and the exclusive and conditional rules |
 | Native options | `<PluginNativeOptions />` | the native configuration namespaces |
-| Type mapping | `<PluginTypeMapping />` | the read and write mappings of `src/main/plugin/type-mapping.yaml` |
+| Type mapping | `<PluginTypeMapping />` | the read and write mappings of `src/main/resources/META-INF/pipeforge/type-mapping.yaml`, with the types read as their text marked |
 | Changelog | `<PluginChangelog />` | the commits that changed the plugin module, from git |
 
 The data comes from `src/generated/plugin-docs/<id>.json` of the plugin module, which the plugin's

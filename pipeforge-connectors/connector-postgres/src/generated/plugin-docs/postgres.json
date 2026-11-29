@@ -186,6 +186,19 @@
       "sensitive" : false,
       "deprecatedKeys" : [ ],
       "since" : null
+    }, {
+      "key" : "type.zero-date",
+      "type" : "enum",
+      "requirement" : "optional",
+      "default" : "NULL",
+      "description" : "What to read the zero date 0000-00-00 as: null, fail (a bad row) or epoch (1970-01-01)",
+      "group" : null,
+      "min" : null,
+      "max" : null,
+      "values" : [ "NULL", "FAIL", "EPOCH" ],
+      "sensitive" : false,
+      "deprecatedKeys" : [ ],
+      "since" : null
     } ],
     "exclusive" : [ [ "table", "query", "tables.include" ] ],
     "conditions" : [ ],
@@ -325,9 +338,249 @@
       "sensitive" : false,
       "deprecatedKeys" : [ ],
       "since" : null
+    }, {
+      "key" : "type.lossy",
+      "type" : "enum",
+      "requirement" : "optional",
+      "default" : "FAIL",
+      "description" : "What to do with a column that does not fit the type it is written to: fail, warn (round or truncate the values) or allow (write it as a string)",
+      "group" : null,
+      "min" : null,
+      "max" : null,
+      "values" : [ "FAIL", "WARN", "ALLOW" ],
+      "sensitive" : false,
+      "deprecatedKeys" : [ ],
+      "since" : null
+    }, {
+      "key" : "type.string-length-unit",
+      "type" : "enum",
+      "requirement" : "optional",
+      "default" : "CHAR",
+      "description" : "How the target counts string lengths: char, or byte to make room for the widest character of its character set",
+      "group" : null,
+      "min" : null,
+      "max" : null,
+      "values" : [ "CHAR", "BYTE" ],
+      "sensitive" : false,
+      "deprecatedKeys" : [ ],
+      "since" : null
+    }, {
+      "key" : "type-hints.columns",
+      "type" : "map",
+      "requirement" : "optional",
+      "default" : null,
+      "description" : "Native types of single columns, by database.table.column; * matches a part",
+      "group" : null,
+      "min" : null,
+      "max" : null,
+      "values" : [ ],
+      "sensitive" : false,
+      "deprecatedKeys" : [ ],
+      "since" : null
+    }, {
+      "key" : "type-hints.rules",
+      "type" : "object_list",
+      "requirement" : "optional",
+      "default" : null,
+      "description" : "Native types of logical types, the first matching rule wins: {logical: STRING(<=255), native: VARCHAR(255)}",
+      "group" : null,
+      "min" : null,
+      "max" : null,
+      "values" : [ ],
+      "sensitive" : false,
+      "deprecatedKeys" : [ ],
+      "since" : null
     } ],
     "exclusive" : [ ],
     "conditions" : [ ],
     "nativeNamespaces" : [ "jdbc.properties" ]
-  } ]
+  } ],
+  "typeMapping" : {
+    "dialect" : "postgres",
+    "read" : [ {
+      "native" : "boolean",
+      "logical" : "BOOLEAN",
+      "unsupported" : false,
+      "note" : null
+    }, {
+      "native" : "smallint",
+      "logical" : "INT16",
+      "unsupported" : false,
+      "note" : null
+    }, {
+      "native" : "integer",
+      "logical" : "INT32",
+      "unsupported" : false,
+      "note" : null
+    }, {
+      "native" : "bigint",
+      "logical" : "INT64",
+      "unsupported" : false,
+      "note" : null
+    }, {
+      "native" : "real",
+      "logical" : "FLOAT32",
+      "unsupported" : false,
+      "note" : null
+    }, {
+      "native" : "double precision",
+      "logical" : "FLOAT64",
+      "unsupported" : false,
+      "note" : null
+    }, {
+      "native" : "numeric(p, s)",
+      "logical" : "DECIMAL(p, s)",
+      "unsupported" : false,
+      "note" : null
+    }, {
+      "native" : "numeric",
+      "logical" : "STRING",
+      "unsupported" : false,
+      "note" : "without a precision, or wider than 38 digits: every digit and NaN kept as text"
+    }, {
+      "native" : "varchar(n)",
+      "logical" : "STRING(n)",
+      "unsupported" : false,
+      "note" : null
+    }, {
+      "native" : "bpchar(n)",
+      "logical" : "STRING(n)",
+      "unsupported" : false,
+      "note" : null
+    }, {
+      "native" : "text",
+      "logical" : "STRING",
+      "unsupported" : false,
+      "note" : null
+    }, {
+      "native" : "bytea",
+      "logical" : "BYTES",
+      "unsupported" : false,
+      "note" : null
+    }, {
+      "native" : "date",
+      "logical" : "DATE",
+      "unsupported" : false,
+      "note" : null
+    }, {
+      "native" : "time(p)",
+      "logical" : "TIME(p)",
+      "unsupported" : false,
+      "note" : null
+    }, {
+      "native" : "timestamp(p)",
+      "logical" : "TIMESTAMP(p)",
+      "unsupported" : false,
+      "note" : null
+    }, {
+      "native" : "timestamptz(p)",
+      "logical" : "TIMESTAMP_LTZ(p)",
+      "unsupported" : false,
+      "note" : "an instant"
+    }, {
+      "native" : "json",
+      "logical" : "JSON",
+      "unsupported" : false,
+      "note" : null
+    }, {
+      "native" : "jsonb",
+      "logical" : "JSON",
+      "unsupported" : false,
+      "note" : null
+    }, {
+      "native" : "uuid",
+      "logical" : "STRING(36)",
+      "unsupported" : false,
+      "note" : null
+    }, {
+      "native" : "interval",
+      "logical" : "STRING",
+      "unsupported" : false,
+      "note" : "money, inet, cidr, macaddr, bit, varbit, xml, timetz, tsvector and tsquery too: their text"
+    }, {
+      "native" : "_int4",
+      "logical" : "ARRAY<INT32>",
+      "unsupported" : false,
+      "note" : "arrays of bool, int2, int4, int8, float4, float8, text and varchar"
+    }, {
+      "native" : "_text",
+      "logical" : "ARRAY<STRING>",
+      "unsupported" : false,
+      "note" : null
+    }, {
+      "native" : "point",
+      "logical" : "STRING",
+      "unsupported" : true,
+      "note" : "any type the dialect does not know, arrays of other elements too: its text"
+    } ],
+    "write" : [ {
+      "logical" : "BOOLEAN",
+      "native" : "boolean",
+      "note" : null
+    }, {
+      "logical" : "INT8",
+      "native" : "smallint",
+      "note" : "PostgreSQL has no one-byte integer"
+    }, {
+      "logical" : "INT16",
+      "native" : "smallint",
+      "note" : null
+    }, {
+      "logical" : "INT32",
+      "native" : "integer",
+      "note" : null
+    }, {
+      "logical" : "INT64",
+      "native" : "bigint",
+      "note" : null
+    }, {
+      "logical" : "FLOAT32",
+      "native" : "real",
+      "note" : null
+    }, {
+      "logical" : "FLOAT64",
+      "native" : "double precision",
+      "note" : null
+    }, {
+      "logical" : "DECIMAL",
+      "native" : "numeric(p, s)",
+      "note" : null
+    }, {
+      "logical" : "STRING(<2147483647)",
+      "native" : "varchar(n)",
+      "note" : null
+    }, {
+      "logical" : "STRING",
+      "native" : "text",
+      "note" : null
+    }, {
+      "logical" : "JSON",
+      "native" : "jsonb",
+      "note" : null
+    }, {
+      "logical" : "BYTES",
+      "native" : "bytea",
+      "note" : null
+    }, {
+      "logical" : "DATE",
+      "native" : "date",
+      "note" : null
+    }, {
+      "logical" : "TIME",
+      "native" : "time(p)",
+      "note" : "at most 6 fractional digits"
+    }, {
+      "logical" : "TIMESTAMP",
+      "native" : "timestamp(p)",
+      "note" : "at most 6 fractional digits"
+    }, {
+      "logical" : "TIMESTAMP_LTZ",
+      "native" : "timestamptz(p)",
+      "note" : null
+    }, {
+      "logical" : "ARRAY",
+      "native" : "int4[]",
+      "note" : "an array of its element's type: bool, int2, int4, int8, float4, float8, numeric or text"
+    } ]
+  }
 }

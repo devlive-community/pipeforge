@@ -23,6 +23,7 @@ import org.devlive.pipeforge.common.error.PipeForgeException;
 import org.devlive.pipeforge.connector.jdbc.JdbcColumn;
 import org.devlive.pipeforge.connector.jdbc.JdbcConnectionConfig;
 import org.devlive.pipeforge.connector.jdbc.JdbcErrorKind;
+import org.devlive.pipeforge.connector.jdbc.JdbcTypeSettings;
 import org.junit.jupiter.api.Test;
 
 class MySqlDialectTest {
@@ -30,7 +31,7 @@ class MySqlDialectTest {
     private static final MySqlDialect DIALECT = new MySqlDialect();
 
     private static DataType type(String name, int sqlType, int size, int scale) {
-        return DIALECT.toDataType(new JdbcColumn("c", sqlType, name, size, scale, true));
+        return logicalOf(DIALECT, new JdbcColumn("c", sqlType, name, size, scale, true));
     }
 
     @Test
@@ -66,10 +67,15 @@ class MySqlDialectTest {
         assertThat(type("DATETIME", Types.TIMESTAMP, 26, 0)).isEqualTo(DataTypes.TIMESTAMP(6));
         assertThat(type("TIMESTAMP", Types.TIMESTAMP, 19, 0)).isEqualTo(DataTypes.TIMESTAMP_LTZ(0));
         assertThat(type("INT", Types.INTEGER, 10, 0)).as("the rest is ANSI").isEqualTo(DataTypes.INT32());
-        assertThat(DIALECT.toDataType(new JdbcColumn("c", Types.INTEGER, "INT UNSIGNED", 10, 0, false)))
+        assertThat(logicalOf(DIALECT, new JdbcColumn("c", Types.INTEGER, "INT UNSIGNED", 10, 0, false)))
                 .isEqualTo(DataTypes.INT64().notNull());
-        assertThatThrownBy(() -> type("GEOMETRY", Types.BINARY + 1000, 0, 0))
-                .hasMessageContaining("GEOMETRY, which the mysql dialect cannot read");
+        org.devlive.pipeforge.api.table.Column unknown = DIALECT.types(JdbcTypeSettings.DEFAULT)
+                .toLogical(new JdbcColumn("c", Types.BINARY + 1000, "GEOMETRY", 0, 0, true));
+        assertThat(unknown.type())
+                .as("a type the dialect does not know is read as its text")
+                .isEqualTo(DataTypes.STRING());
+        assertThat(org.devlive.pipeforge.api.type.NativeTypes.isUnsupported(unknown))
+                .isTrue();
     }
 
     @Test
@@ -142,5 +148,20 @@ class MySqlDialectTest {
         assertThat(DIALECT.tableId(null, null, "orders")).isEqualTo(TableId.of("orders"));
         assertThat(DIALECT.systemSchemas())
                 .containsExactlyInAnyOrder("INFORMATION_SCHEMA", "MYSQL", "PERFORMANCE_SCHEMA", "SYS");
+    }
+
+    static DataType logicalOf(org.devlive.pipeforge.connector.jdbc.JdbcDialect dialect, JdbcColumn column) {
+        return dialect.types(JdbcTypeSettings.DEFAULT).toLogical(column).type();
+    }
+
+    @org.junit.jupiter.api.Test
+    void doesWhatItsTypeMappingTableSays() {
+        org.devlive.pipeforge.api.type.TypeMappingTable table =
+                org.devlive.pipeforge.connector.jdbc.JdbcTypeMappings.load(MySqlDialectTest.class.getClassLoader());
+        assertThat(table.dialect()).isEqualTo(DIALECT.name());
+        assertThat(table.read()).hasSizeGreaterThan(10);
+        assertThat(table.write()).hasSizeGreaterThan(10);
+        assertThat(org.devlive.pipeforge.connector.jdbc.JdbcTypeMappings.mismatches(DIALECT, table))
+                .isEmpty();
     }
 }

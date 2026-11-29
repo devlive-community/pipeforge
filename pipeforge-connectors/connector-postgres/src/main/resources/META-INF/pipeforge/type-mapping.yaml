@@ -1,0 +1,52 @@
+#
+# Copyright (c) 2026 devlive-community/pipeforge
+#
+# Licensed under the MIT License. See the LICENSE file in the
+# project root for full license text.
+#
+# The type mapping of the plugin (see TypeMappingTable): the plugin page shows it, and the tests
+# check that the dialect does what it says. n stands for a length, p for a precision, s for a scale.
+
+dialect: postgres
+read:
+  - { native: boolean, jdbc: BIT, logical: BOOLEAN }
+  - { native: smallint, jdbc: SMALLINT, logical: INT16 }
+  - { native: integer, jdbc: INTEGER, logical: INT32 }
+  - { native: bigint, jdbc: BIGINT, logical: INT64 }
+  - { native: real, jdbc: REAL, logical: FLOAT32 }
+  - { native: double precision, jdbc: DOUBLE, logical: FLOAT64 }
+  - { native: "numeric(p, s)", jdbc: NUMERIC, logical: "DECIMAL(p, s)" }
+  - { native: numeric, jdbc: NUMERIC, logical: STRING, note: "without a precision, or wider than 38 digits: every digit and NaN kept as text" }
+  - { native: "varchar(n)", jdbc: VARCHAR, logical: "STRING(n)" }
+  - { native: "bpchar(n)", jdbc: CHAR, logical: "STRING(n)" }
+  - { native: text, jdbc: VARCHAR, logical: STRING }
+  - { native: bytea, jdbc: BINARY, logical: BYTES }
+  - { native: date, jdbc: DATE, logical: DATE }
+  - { native: "time(p)", jdbc: TIME, logical: "TIME(p)" }
+  - { native: "timestamp(p)", jdbc: TIMESTAMP, logical: "TIMESTAMP(p)" }
+  - { native: "timestamptz(p)", jdbc: TIMESTAMP, logical: "TIMESTAMP_LTZ(p)", note: "an instant" }
+  - { native: json, jdbc: OTHER, logical: JSON }
+  - { native: jsonb, jdbc: OTHER, logical: JSON }
+  - { native: uuid, jdbc: OTHER, logical: "STRING(36)" }
+  - { native: interval, jdbc: OTHER, logical: STRING, note: "money, inet, cidr, macaddr, bit, varbit, xml, timetz, tsvector and tsquery too: their text" }
+  - { native: _int4, jdbc: ARRAY, logical: "ARRAY<INT32>", note: "arrays of bool, int2, int4, int8, float4, float8, text and varchar" }
+  - { native: _text, jdbc: ARRAY, logical: "ARRAY<STRING>" }
+  - { native: point, jdbc: OTHER, logical: STRING, unsupported: true, note: "any type the dialect does not know, arrays of other elements too: its text" }
+write:
+  - { logical: BOOLEAN, native: boolean }
+  - { logical: INT8, native: smallint, note: "PostgreSQL has no one-byte integer" }
+  - { logical: INT16, native: smallint }
+  - { logical: INT32, native: integer }
+  - { logical: INT64, native: bigint }
+  - { logical: FLOAT32, native: real }
+  - { logical: FLOAT64, native: double precision }
+  - { logical: DECIMAL, native: "numeric(p, s)", example: "DECIMAL(10, 2)" }
+  - { logical: "STRING(<2147483647)", native: "varchar(n)", example: "STRING(255)" }
+  - { logical: STRING, native: text }
+  - { logical: JSON, native: jsonb }
+  - { logical: BYTES, native: bytea }
+  - { logical: DATE, native: date }
+  - { logical: TIME, native: "time(p)", example: "TIME(3)", note: "at most 6 fractional digits" }
+  - { logical: TIMESTAMP, native: "timestamp(p)", example: "TIMESTAMP(6)", note: "at most 6 fractional digits" }
+  - { logical: TIMESTAMP_LTZ, native: "timestamptz(p)", example: "TIMESTAMP_LTZ(6)" }
+  - { logical: ARRAY, native: "int4[]", example: "ARRAY<INT32>", note: "an array of its element's type: bool, int2, int4, int8, float4, float8, numeric or text" }

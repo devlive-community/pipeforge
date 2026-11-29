@@ -7,12 +7,11 @@
 
 // Collects the documentation data of every plugin for the generated sections of plugin pages:
 // the JSON each plugin module exports and commits (src/generated/plugin-docs/<id>.json, checked
-// against the code by the plugin build), its type-mapping.yaml, and its changelog from git.
+// against the code by the plugin build) with its type mapping, and its changelog from git.
 
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
-import { parse } from "yaml";
 
 /** Where a plugin module keeps its exported documentation data. */
 export const PLUGIN_DOCS_DIR = join("src", "generated", "plugin-docs");
@@ -70,12 +69,12 @@ export function collectPlugins(repoRoot, { history = true } = {}) {
       if (data.format !== PLUGIN_DOCS_FORMAT) {
         throw new Error(`${source}: format ${data.format} is not ${PLUGIN_DOCS_FORMAT}; update the site`);
       }
-      const mappingFile = join(module, "src", "main", "plugin", "type-mapping.yaml");
       plugins.push({
         ...data,
         module: relative(repoRoot, module).split(sep).join("/"),
         source,
-        typeMapping: existsSync(mappingFile) ? (parse(readFileSync(mappingFile, "utf8")) ?? null) : null,
+        // the plugin's META-INF/pipeforge/type-mapping.yaml, checked and exported by the plugin build
+        typeMapping: data.typeMapping ?? null,
         changelog: history ? changelog(repoRoot, module) : [],
       });
     }

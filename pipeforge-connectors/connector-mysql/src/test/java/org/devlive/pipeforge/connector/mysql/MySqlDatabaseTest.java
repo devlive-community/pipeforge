@@ -36,6 +36,7 @@ import org.devlive.pipeforge.connector.jdbc.JdbcConnectionConfig;
 import org.devlive.pipeforge.connector.jdbc.JdbcConnections;
 import org.devlive.pipeforge.connector.jdbc.JdbcErrorKind;
 import org.devlive.pipeforge.connector.jdbc.JdbcSchemas;
+import org.devlive.pipeforge.connector.jdbc.JdbcTypeSettings;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
@@ -168,13 +169,14 @@ class MySqlDatabaseTest {
                     names.stream().map(n -> (DataType) COLUMNS.get(n)[1]).toList();
             try (PreparedStatement insert = connection.prepareStatement(DIALECT.insertStatement(TYPES, names))) {
                 for (int i = 0; i < names.size(); i++) {
-                    DIALECT.write(insert, i + 1, COLUMNS.get(names.get(i))[2], types.get(i));
+                    DIALECT.types(JdbcTypeSettings.DEFAULT)
+                            .writeValue(insert, i + 1, COLUMNS.get(names.get(i))[2], types.get(i));
                 }
                 insert.executeUpdate();
                 // and a row of NULLs
-                DIALECT.write(insert, 1, 2L, types.get(0));
+                DIALECT.types(JdbcTypeSettings.DEFAULT).writeValue(insert, 1, 2L, types.get(0));
                 for (int i = 1; i < names.size(); i++) {
-                    DIALECT.write(insert, i + 1, null, types.get(i));
+                    DIALECT.types(JdbcTypeSettings.DEFAULT).writeValue(insert, i + 1, null, types.get(i));
                 }
                 insert.executeUpdate();
             }
@@ -183,13 +185,13 @@ class MySqlDatabaseTest {
                 assertThat(rs.next()).isTrue();
                 for (int i = 0; i < names.size(); i++) {
                     Object expected = COLUMNS.get(names.get(i))[2];
-                    assertThat(DIALECT.read(rs, i + 1, types.get(i)))
+                    assertThat(DIALECT.types(JdbcTypeSettings.DEFAULT).readValue(rs, i + 1, types.get(i)))
                             .as(names.get(i))
                             .isEqualTo(expected);
                 }
                 assertThat(rs.next()).isTrue();
                 for (int i = 1; i < names.size(); i++) {
-                    assertThat(DIALECT.read(rs, i + 1, types.get(i)))
+                    assertThat(DIALECT.types(JdbcTypeSettings.DEFAULT).readValue(rs, i + 1, types.get(i)))
                             .as(names.get(i))
                             .isNull();
                 }
@@ -203,6 +205,85 @@ class MySqlDatabaseTest {
                             statement.executeQuery("SELECT CAST(`ts` AS CHAR) FROM `shop`.`types` WHERE `id` = 1")) {
                 assertThat(rs.next()).isTrue();
                 assertThat(rs.getString(1)).isEqualTo("2038-01-19 12:14:07.999");
+            }
+        }
+    }
+
+    static JdbcTypeSettings settings(java.time.ZoneId zone, org.devlive.pipeforge.api.type.ZeroDatePolicy zeroDate) {
+        return new JdbcTypeSettings(
+                zone,
+                zeroDate,
+                org.devlive.pipeforge.api.type.LossyPolicy.FAIL,
+                org.devlive.pipeforge.api.type.StringLengthUnit.CHAR,
+                Map.of(),
+                List.of());
+    }
+
+    @ParameterizedTest(name = "MySQL {0}")
+    @ValueSource(strings = {"8.0", "8.4"})
+    void readsZeroDatesAsTypeZeroDateSays(String version) throws Exception {
+        try (Connection connection = connect(server(version))) {
+            execute(
+                    connection,
+                    "SET SESSION sql_mode = ''",
+                    "DROP TABLE IF EXISTS `shop`.`zero`",
+                    "CREATE TABLE `shop`.`zero` (`d` DATE, `dt` DATETIME, `ts` TIMESTAMP NULL)",
+                    "INSERT INTO `shop`.`zero` VALUES ('0000-00-00', '0000-00-00 00:00:00', '0000-00-00 00:00:00')");
+            CatalogTable table = JdbcSchemas.describe(connection, DIALECT, TableId.parse("shop.zero"), "mysql")
+                    .table();
+            java.util.function.Function<org.devlive.pipeforge.api.type.ZeroDatePolicy, List<Object>> read = policy -> {
+                var types = DIALECT.types(settings(java.time.ZoneId.of("UTC"), policy));
+                List<Object> values = new ArrayList<>();
+                try (Statement statement = connection.createStatement();
+                        ResultSet rs = statement.executeQuery("SELECT `d`, `dt`, `ts` FROM `shop`.`zero`")) {
+                    rs.next();
+                    for (int i = 0; i < 3; i++) {
+                        values.add(types.valueReader(table.columns().get(i)).read(rs, i + 1));
+                    }
+                } catch (SQLException e) {
+                    throw new IllegalStateException(e);
+                }
+                return values;
+            };
+            assertThat(read.apply(org.devlive.pipeforge.api.type.ZeroDatePolicy.NULL))
+                    .containsExactly(null, null, null);
+            assertThat(read.apply(org.devlive.pipeforge.api.type.ZeroDatePolicy.EPOCH))
+                    .containsExactly(LocalDate.EPOCH, LocalDateTime.of(1970, 1, 1, 0, 0), Instant.EPOCH);
+            assertThatThrownBy(() -> read.apply(org.devlive.pipeforge.api.type.ZeroDatePolicy.FAIL))
+                    .isInstanceOfSatisfying(
+                            PipeForgeException.class, e -> assertThat(e.code()).isEqualTo(ErrorCode.ZERO_DATE))
+                    .hasMessageContaining("'d'");
+        }
+    }
+
+    @ParameterizedTest(name = "MySQL {0}")
+    @ValueSource(strings = {"8.0", "8.4"})
+    void writesAnInstantIntoADatetimeAsTheLocalTimeOfTheJobsZone(String version) throws Exception {
+        try (Connection connection = connect(server(version))) {
+            execute(
+                    connection,
+                    "DROP TABLE IF EXISTS `shop`.`zoned`",
+                    "CREATE TABLE `shop`.`zoned` (`local` DATETIME, `instant` TIMESTAMP NULL)");
+            JdbcSchemas.Described target =
+                    JdbcSchemas.describe(connection, DIALECT, TableId.parse("shop.zoned"), "mysql");
+            var types = DIALECT.types(
+                    settings(java.time.ZoneId.of("Asia/Shanghai"), org.devlive.pipeforge.api.type.ZeroDatePolicy.NULL));
+            Column instant = Column.of("v", DataTypes.TIMESTAMP_LTZ(0));
+            Instant value = Instant.parse("2026-01-01T00:00:00Z");
+            try (PreparedStatement insert =
+                    connection.prepareStatement("INSERT INTO `shop`.`zoned` (`local`, `instant`) VALUES (?, ?)")) {
+                types.valueWriter(instant, target.nativeOf("local")).write(insert, 1, value);
+                types.valueWriter(instant, target.nativeOf("instant")).write(insert, 2, value);
+                insert.executeUpdate();
+            }
+            try (Statement statement = connection.createStatement();
+                    ResultSet rs = statement.executeQuery(
+                            "SELECT CAST(`local` AS CHAR), CAST(`instant` AS CHAR) FROM `shop`.`zoned`")) {
+                assertThat(rs.next()).isTrue();
+                assertThat(rs.getString(1)).as("the local time in Shanghai").isEqualTo("2026-01-01 08:00:00");
+                assertThat(rs.getString(2))
+                        .as("the instant, in the UTC session")
+                        .isEqualTo("2026-01-01 00:00:00");
             }
         }
     }

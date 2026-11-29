@@ -22,6 +22,7 @@ import org.devlive.pipeforge.api.row.TableId;
  * @param progressTable whether to keep a progress table
  * @param progressTableName its name, in the schema of the target table
  * @param node the node name, for errors
+ * @param types the job's time zone and the type options of the node
  */
 public record JdbcSinkConfig(
         JdbcConnectionConfig connection,
@@ -31,10 +32,17 @@ public record JdbcSinkConfig(
         Duration retryBackoff,
         JdbcProgressMode progressTable,
         String progressTableName,
-        String node)
+        String node,
+        JdbcTypeSettings types)
         implements Serializable {
 
+    /** The settings of a node of a job in UTC. */
     public static JdbcSinkConfig of(ReadonlyConfig config, JdbcDialect dialect, String node) {
+        return of(config, dialect, node, java.time.ZoneId.of("UTC"));
+    }
+
+    /** The settings of a node of a job in time zone {@code zone}. */
+    public static JdbcSinkConfig of(ReadonlyConfig config, JdbcDialect dialect, String node, java.time.ZoneId zone) {
         return new JdbcSinkConfig(
                 JdbcConnectionConfig.of(config, dialect, node),
                 TableId.parse(config.get(JdbcOptions.TABLE)),
@@ -43,6 +51,7 @@ public record JdbcSinkConfig(
                 config.get(JdbcOptions.RETRY_BACKOFF),
                 config.get(JdbcOptions.PROGRESS_TABLE),
                 config.get(JdbcOptions.PROGRESS_TABLE_NAME),
-                node);
+                node,
+                JdbcTypeSettings.of(config, zone));
     }
 }

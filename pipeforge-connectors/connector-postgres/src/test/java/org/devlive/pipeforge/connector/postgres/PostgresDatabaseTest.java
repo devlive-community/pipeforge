@@ -37,6 +37,7 @@ import org.devlive.pipeforge.connector.jdbc.JdbcConnectionConfig;
 import org.devlive.pipeforge.connector.jdbc.JdbcConnections;
 import org.devlive.pipeforge.connector.jdbc.JdbcErrorKind;
 import org.devlive.pipeforge.connector.jdbc.JdbcSchemas;
+import org.devlive.pipeforge.connector.jdbc.JdbcTypeSettings;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
@@ -167,12 +168,13 @@ class PostgresDatabaseTest {
                     names.stream().map(n -> (DataType) COLUMNS.get(n)[1]).toList();
             try (PreparedStatement insert = connection.prepareStatement(DIALECT.insertStatement(TYPES, names))) {
                 for (int i = 0; i < names.size(); i++) {
-                    DIALECT.write(insert, i + 1, COLUMNS.get(names.get(i))[2], types.get(i));
+                    DIALECT.types(JdbcTypeSettings.DEFAULT)
+                            .writeValue(insert, i + 1, COLUMNS.get(names.get(i))[2], types.get(i));
                 }
                 insert.executeUpdate();
-                DIALECT.write(insert, 1, 2L, types.get(0));
+                DIALECT.types(JdbcTypeSettings.DEFAULT).writeValue(insert, 1, 2L, types.get(0));
                 for (int i = 1; i < names.size(); i++) {
-                    DIALECT.write(insert, i + 1, null, types.get(i));
+                    DIALECT.types(JdbcTypeSettings.DEFAULT).writeValue(insert, i + 1, null, types.get(i));
                 }
                 insert.executeUpdate();
             }
@@ -180,13 +182,13 @@ class PostgresDatabaseTest {
                     ResultSet rs = statement.executeQuery(DIALECT.selectQuery(TYPES, names, null) + " ORDER BY id")) {
                 assertThat(rs.next()).isTrue();
                 for (int i = 0; i < names.size(); i++) {
-                    assertThat(DIALECT.read(rs, i + 1, types.get(i)))
+                    assertThat(DIALECT.types(JdbcTypeSettings.DEFAULT).readValue(rs, i + 1, types.get(i)))
                             .as(names.get(i))
                             .isEqualTo(COLUMNS.get(names.get(i))[2]);
                 }
                 assertThat(rs.next()).isTrue();
                 for (int i = 1; i < names.size(); i++) {
-                    assertThat(DIALECT.read(rs, i + 1, types.get(i)))
+                    assertThat(DIALECT.types(JdbcTypeSettings.DEFAULT).readValue(rs, i + 1, types.get(i)))
                             .as(names.get(i))
                             .isNull();
                 }
@@ -197,6 +199,50 @@ class PostgresDatabaseTest {
                     ResultSet rs = statement.executeQuery("SELECT tz::text FROM shop.types WHERE id = 1")) {
                 assertThat(rs.next()).isTrue();
                 assertThat(rs.getString(1)).isEqualTo("2100-01-01 09:00:00.123+09");
+            }
+        }
+    }
+
+    @ParameterizedTest(name = "PostgreSQL {0}")
+    @ValueSource(strings = {"14", "16"})
+    void writesInstantsInTheJobsZoneAndReadsUnknownTypesAsText(String version) throws Exception {
+        try (Connection connection = connect(server(version))) {
+            execute(
+                    connection,
+                    "CREATE SCHEMA IF NOT EXISTS shop",
+                    "DROP TABLE IF EXISTS shop.zoned",
+                    "CREATE TABLE shop.zoned (local timestamp, instant timestamptz, place point)",
+                    "INSERT INTO shop.zoned (place) VALUES (point(1.5, 2))");
+            JdbcSchemas.Described target =
+                    JdbcSchemas.describe(connection, DIALECT, TableId.parse("shop.zoned"), "postgres");
+            Column place = target.table().column("place").orElseThrow();
+            assertThat(place.type()).isEqualTo(DataTypes.STRING());
+            assertThat(place.options()).containsEntry("unsupported-native-type", "point");
+
+            var types = DIALECT.types(new JdbcTypeSettings(
+                    java.time.ZoneId.of("Asia/Shanghai"),
+                    org.devlive.pipeforge.api.type.ZeroDatePolicy.NULL,
+                    org.devlive.pipeforge.api.type.LossyPolicy.FAIL,
+                    org.devlive.pipeforge.api.type.StringLengthUnit.CHAR,
+                    Map.of(),
+                    List.of()));
+            Column instant = Column.of("v", DataTypes.TIMESTAMP_LTZ(0));
+            Instant value = Instant.parse("2026-01-01T00:00:00Z");
+            try (PreparedStatement update =
+                    connection.prepareStatement("UPDATE shop.zoned SET local = ?, instant = ?")) {
+                types.valueWriter(instant, target.nativeOf("local")).write(update, 1, value);
+                types.valueWriter(instant, target.nativeOf("instant")).write(update, 2, value);
+                update.executeUpdate();
+            }
+            try (Statement statement = connection.createStatement();
+                    ResultSet rs = statement.executeQuery(
+                            "SELECT local::text, (instant AT TIME ZONE 'UTC')::text, place FROM shop.zoned")) {
+                assertThat(rs.next()).isTrue();
+                assertThat(rs.getString(1)).as("the local time in Shanghai").isEqualTo("2026-01-01 08:00:00");
+                assertThat(rs.getString(2)).as("the instant").isEqualTo("2026-01-01 00:00:00");
+                assertThat(types.valueReader(place).read(rs, 3))
+                        .as("the text of a point")
+                        .isEqualTo("(1.5,2)");
             }
         }
     }

@@ -112,4 +112,67 @@ class PluginDocsTest {
         Map<String, Object> component = ((List<Map<String, Object>>) model.get("components")).get(0);
         assertThat(component).doesNotContainKey("options").containsEntry("type", "dialect");
     }
+
+    /** A class loader with nothing but a type mapping table of the given text. */
+    static ClassLoader withTable(Path dir, String yaml) throws IOException {
+        Path file = dir.resolve(org.devlive.pipeforge.api.type.TypeMappingTable.RESOURCE);
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, yaml);
+        return new java.net.URLClassLoader(new java.net.URL[] {dir.toUri().toURL()}, null);
+    }
+
+    @Test
+    void exportsAValidTypeMappingTableAndRejectsAnInvalidOne(@TempDir Path dir) throws IOException {
+        List<String> problems = new java.util.ArrayList<>();
+        var table = PluginDocs.typeMapping(
+                withTable(
+                        dir.resolve("good"),
+                        """
+                        dialect: demo
+                        read:
+                          - { native: "NUMBER(p, s)", jdbc: NUMERIC, logical: "DECIMAL(p, s)", note: exact }
+                        write:
+                          - { logical: "STRING(<=255)", native: "VARCHAR2(n)", example: "STRING(10)" }
+                          - { logical: STRING, native: CLOB }
+                        """),
+                problems);
+        assertThat(problems).isEmpty();
+        PluginDescriptor descriptor = PluginInspectorTest.descriptor("  - { type: source, identifier: good, class: "
+                + PluginInspectorTest.FIXTURES + "GoodSourceFactory }\n");
+        Map<String, Object> model = PluginDocs.model(
+                descriptor,
+                PluginInspector.inspect(descriptor, getClass().getClassLoader()).components(),
+                table);
+        assertThat(model.get("typeMapping").toString())
+                .contains("dialect=demo")
+                .contains("native=NUMBER(p, s), logical=DECIMAL(p, s), unsupported=false, note=exact")
+                .contains("logical=STRING(<=255), native=VARCHAR2(n)");
+
+        assertThat(PluginDocs.typeMapping(new java.net.URLClassLoader(new java.net.URL[0], null), problems))
+                .as("a plugin without a table")
+                .isNull();
+
+        List<String> bad = new java.util.ArrayList<>();
+        assertThat(PluginDocs.typeMapping(
+                        withTable(
+                                dir.resolve("bad"),
+                                """
+                                dialect: demo
+                                read:
+                                  - { native: NUMBER, jdbc: NUMBERISH, logical: DECIMALISH }
+                                  - { native: CLOB }
+                                write:
+                                  - { logical: "STRING(<=255)", native: "VARCHAR2(n)" }
+                                  - { logical: "STRING(<=255)", native: X, example: "STRING(300)" }
+                                """),
+                        bad))
+                .isNull();
+        assertThat(bad)
+                .allSatisfy(p -> assertThat(p).startsWith("META-INF/pipeforge/type-mapping.yaml: "))
+                .anySatisfy(p -> assertThat(p).contains("read[0]").contains("DECIMALISH"))
+                .anySatisfy(p -> assertThat(p).contains("read[0]: 'NUMBERISH' is not a java.sql.Types name"))
+                .anySatisfy(p -> assertThat(p).contains("read[1]: no logical"))
+                .anySatisfy(p -> assertThat(p).contains("write[0]").contains("needs an example"))
+                .anySatisfy(p -> assertThat(p).contains("write[1]").contains("does not match STRING(<=255)"));
+    }
 }

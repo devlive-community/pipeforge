@@ -70,6 +70,12 @@ The node connects with `url`, `username` and `password`. Properties of Connector
 fails with `PF-CONF-0003`, because they would let the database read the worker's files or hide lost
 connections. The password never appears in logs, metrics or exported jobs.
 
+### Values and time zones
+
+A type the plugin does not know is read as its text and marked `unsupported-native-type` in the
+schema of the plan. `type.zero-date` says what the zero date `0000-00-00` of MySQL reads as: `null`
+(the default), `fail` (a bad row, `PF-TYPE-0004`) or `epoch`. See [type mapping](../../concepts/type-mapping).
+
 ## Node options
 
 <PluginOptions plugin="mysql" component="source" />

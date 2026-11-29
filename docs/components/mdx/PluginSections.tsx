@@ -40,7 +40,8 @@ const TEXT = {
     read: "Reading",
     write: "Writing",
     logical: "Logical type",
-    external: "External type",
+    native: "Native type",
+    readAsText: "read as its text",
     note: "Note",
     noMapping: "The plugin uses the logical types as they are; there is no type mapping.",
     noHistory: "No history is available in this build.",
@@ -72,7 +73,8 @@ const TEXT = {
     read: "读取",
     write: "写入",
     logical: "逻辑类型",
-    external: "外部类型",
+    native: "原生类型",
+    readAsText: "读为文本",
     note: "说明",
     noMapping: "该插件直接使用逻辑类型，没有类型映射。",
     noHistory: "本次构建没有可用的提交历史。",
@@ -229,7 +231,10 @@ export function PluginNativeOptions(props: Props) {
   });
 }
 
-/** The type mapping of the plugin, from its type-mapping.yaml. */
+/**
+ * The type mapping of the plugin, from its type-mapping.yaml: native types to logical ones when
+ * reading, logical types to native ones when writing (the first matching row wins).
+ */
 export function PluginTypeMapping(props: Props) {
   return withPlugin(props, (plugin, text) => {
     const mapping = plugin.typeMapping;
@@ -241,8 +246,18 @@ export function PluginTypeMapping(props: Props) {
             <section key={direction} aria-label={text[direction]}>
               <p>{text[direction]}</p>
               <Table
-                head={[text.external, text.logical, text.note]}
-                rows={(mapping[direction] ?? []).map((e) => [e.external ?? "—", e.logical ?? "—", e.note ?? ""])}
+                head={
+                  direction === "read" ? [text.native, text.logical, text.note] : [text.logical, text.native, text.note]
+                }
+                rows={(mapping[direction] ?? []).map((e) =>
+                  direction === "read"
+                    ? [
+                        e.native ?? "—",
+                        e.logical ?? "—",
+                        [e.unsupported ? text.readAsText : "", e.note ?? ""].filter(Boolean).join("; "),
+                      ]
+                    : [e.logical ?? "—", e.native ?? "—", e.note ?? ""],
+                )}
               />
             </section>
           ) : null,

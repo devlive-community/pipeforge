@@ -64,6 +64,15 @@ As for the [JDBC source](../source/jdbc#data-source-configuration): `url`, `user
 passed as they are. Whether a batch is sent as one statement depends on the driver; some need a
 property for it, which you set there.
 
+### Values and time zones
+
+Values are written into the columns of the target as the mapping says, with one writer made per
+column when the first batch is written. An instant (`TIMESTAMP_LTZ`) written into a column without
+a time zone is the local time of the job's `env.timezone`; a local `TIMESTAMP` written into a column
+with one is taken in that zone. `type.lossy`, `type.string-length-unit` and `type-hints` are
+checked while planning; they choose native types once the sink creates tables, which arrives with
+save modes (see [type mapping](../../concepts/type-mapping)).
+
 ## Node options
 
 <PluginOptions plugin="jdbc" component="sink" />

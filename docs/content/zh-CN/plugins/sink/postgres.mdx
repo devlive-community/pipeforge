@@ -58,6 +58,12 @@ sink:
 中的驱动属性，默认值和受控属性也相同。`reWriteBatchedInserts=true` 把批次改写为多行插入，`stringtype=unspecified` 让文本值可以写入
 `jsonb`、`uuid`、枚举等列。
 
+### 取值与时区
+
+写入时按映射把值写进目标表的列，每一列的写入器在写第一批数据时生成一次。写入不带时区的列时，瞬时值（`TIMESTAMP_LTZ`）取作业
+`env.timezone` 下的本地时间；把本地 `TIMESTAMP` 写入带时区的列时，按该时区解释。`type.lossy`、`type.string-length-unit` 和 `type-hints`
+在计划阶段校验；Sink 能够建表（随保存模式加入）后，由它们决定所建表的原生类型（见[类型映射](../../concepts/type-mapping)）。
+
 ## 节点选项
 
 <PluginOptions plugin="postgres" component="sink" />

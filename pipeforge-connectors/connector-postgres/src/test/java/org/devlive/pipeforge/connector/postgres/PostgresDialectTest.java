@@ -22,6 +22,7 @@ import org.devlive.pipeforge.common.error.PipeForgeException;
 import org.devlive.pipeforge.connector.jdbc.JdbcColumn;
 import org.devlive.pipeforge.connector.jdbc.JdbcConnectionConfig;
 import org.devlive.pipeforge.connector.jdbc.JdbcErrorKind;
+import org.devlive.pipeforge.connector.jdbc.JdbcTypeSettings;
 import org.junit.jupiter.api.Test;
 
 class PostgresDialectTest {
@@ -29,7 +30,7 @@ class PostgresDialectTest {
     private static final PostgresDialect DIALECT = new PostgresDialect();
 
     private static DataType type(String name, int sqlType, int size, int scale) {
-        return DIALECT.toDataType(new JdbcColumn("c", sqlType, name, size, scale, true));
+        return logicalOf(DIALECT, new JdbcColumn("c", sqlType, name, size, scale, true));
     }
 
     @Test
@@ -62,12 +63,15 @@ class PostgresDialectTest {
         assertThat(type("bool", Types.BIT, 1, 0)).isEqualTo(DataTypes.BOOLEAN());
         assertThat(type("text", Types.VARCHAR, Integer.MAX_VALUE, 0)).isEqualTo(DataTypes.STRING());
         assertThat(type("bytea", Types.BINARY, Integer.MAX_VALUE, 0)).isEqualTo(DataTypes.BYTES());
-        assertThat(DIALECT.toDataType(new JdbcColumn("c", Types.OTHER, "jsonb", 0, 0, false)))
+        assertThat(logicalOf(DIALECT, new JdbcColumn("c", Types.OTHER, "jsonb", 0, 0, false)))
                 .isEqualTo(DataTypes.JSON().notNull());
-        assertThatThrownBy(() -> type("_point", Types.ARRAY, 0, 0))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("_point");
-        assertThatThrownBy(() -> type("point", Types.OTHER, 0, 0)).isInstanceOf(IllegalArgumentException.class);
+        for (String unknown : java.util.List.of("_point", "point")) {
+            org.devlive.pipeforge.api.table.Column column = DIALECT.types(JdbcTypeSettings.DEFAULT)
+                    .toLogical(new JdbcColumn(
+                            "c", unknown.startsWith("_") ? Types.ARRAY : Types.OTHER, unknown, 0, 0, true));
+            assertThat(column.type()).as(unknown + " is read as its text").isEqualTo(DataTypes.STRING());
+            assertThat(column.options()).containsEntry("unsupported-native-type", unknown);
+        }
     }
 
     @Test
@@ -105,5 +109,20 @@ class PostgresDialectTest {
                     .isInstanceOfSatisfying(PipeForgeException.class, e -> assertThat(e.code())
                             .isEqualTo(ErrorCode.NATIVE_KEY_CONTROLLED));
         }
+    }
+
+    static DataType logicalOf(org.devlive.pipeforge.connector.jdbc.JdbcDialect dialect, JdbcColumn column) {
+        return dialect.types(JdbcTypeSettings.DEFAULT).toLogical(column).type();
+    }
+
+    @org.junit.jupiter.api.Test
+    void doesWhatItsTypeMappingTableSays() {
+        org.devlive.pipeforge.api.type.TypeMappingTable table =
+                org.devlive.pipeforge.connector.jdbc.JdbcTypeMappings.load(PostgresDialectTest.class.getClassLoader());
+        assertThat(table.dialect()).isEqualTo(DIALECT.name());
+        assertThat(table.read()).hasSizeGreaterThan(10);
+        assertThat(table.write()).hasSizeGreaterThan(10);
+        assertThat(org.devlive.pipeforge.connector.jdbc.JdbcTypeMappings.mismatches(DIALECT, table))
+                .isEmpty();
     }
 }

@@ -175,9 +175,11 @@ row.
 
 ## Limitations
 
-- This version provides the converter API, the rules, the options and the type hints; the JDBC
-  connectors map their types through them in a later version, and the options take effect for the
-  connectors that list them on their plugin pages.
+- The JDBC connectors (generic JDBC, MySQL, PostgreSQL) read and write values through these
+  converters, and their plugin pages show their mapping tables. The options take effect only for
+  the connectors that list them on their plugin pages.
+- The JDBC sinks check the type options and hints while planning; the native types they choose
+  are used once the sinks create tables, which comes with save modes.
 - Type hints do not change tables that exist; use schema evolution or DDL for that.
 
 ## Version history

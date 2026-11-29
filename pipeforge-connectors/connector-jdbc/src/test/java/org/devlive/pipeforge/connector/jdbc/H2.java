@@ -103,8 +103,12 @@ final class H2 {
                         connection.prepareStatement(DIALECT.insertStatement(table.id(), table.columnNames()))) {
             for (Row row : rows) {
                 for (int i = 0; i < table.columns().size(); i++) {
-                    DIALECT.write(
-                            insert, i + 1, row.get(i), table.columns().get(i).type());
+                    DIALECT.types(JdbcTypeSettings.DEFAULT)
+                            .writeValue(
+                                    insert,
+                                    i + 1,
+                                    row.get(i),
+                                    table.columns().get(i).type());
                 }
                 insert.addBatch();
             }
@@ -122,7 +126,7 @@ final class H2 {
                 Object[] values = new Object[table.columns().size()];
                 for (int i = 0; i < values.length; i++) {
                     Column column = table.columns().get(i);
-                    values[i] = DIALECT.read(rs, i + 1, column.type());
+                    values[i] = DIALECT.types(JdbcTypeSettings.DEFAULT).readValue(rs, i + 1, column.type());
                 }
                 rows.add(GenericRow.of(table.id(), values));
             }

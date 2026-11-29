@@ -158,10 +158,13 @@ export interface PluginComponent {
   nativeNamespaces?: string[];
 }
 
+/** A row of a plugin's type mapping table: a native type read as a logical one, or written from one. */
 export interface TypeMappingEntry {
   logical?: string;
-  external?: string;
-  note?: string;
+  native?: string;
+  note?: string | null;
+  /** A native type the plugin cannot read as such: it reads its text. */
+  unsupported?: boolean;
 }
 
 export interface PluginEntry {

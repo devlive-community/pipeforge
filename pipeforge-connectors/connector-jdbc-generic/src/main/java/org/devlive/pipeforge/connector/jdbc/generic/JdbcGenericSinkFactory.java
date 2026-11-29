@@ -35,6 +35,12 @@ public final class JdbcGenericSinkFactory implements SinkFactory {
     @Override
     public JdbcSink createSink(FactoryContext context) {
         return new JdbcSink(
-                JdbcSinkConfig.of(context.options(), DIALECT, context.nodeName()), DIALECT, context.inputTables());
+                JdbcSinkConfig.of(
+                        context.options(),
+                        DIALECT,
+                        context.nodeName(),
+                        context.job().timeZone()),
+                DIALECT,
+                context.inputTables());
     }
 }

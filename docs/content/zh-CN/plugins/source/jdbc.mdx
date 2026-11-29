@@ -59,6 +59,10 @@ sink:
 节点通过 `url`、`username` 和 `password` 连接；有多个已安装的驱动接受该 URL 时，用 `driver` 指定驱动类。驱动属性写在
 `jdbc.properties.<名称>` 中，原样传给驱动：通用方言既不设置默认属性，也没有受控属性。密码不会出现在日志、指标和导出的作业中。
 
+### 取值与时区
+
+插件不认识的类型读为文本，并在计划的 Schema 中标记 `unsupported-native-type`。详见[类型映射](../../concepts/type-mapping)。
+
 ## 节点选项
 
 <PluginOptions plugin="jdbc" component="source" />

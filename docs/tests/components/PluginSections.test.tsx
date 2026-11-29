@@ -68,7 +68,13 @@ const plugins = [
     components: [{ type: "source", identifier: "jdbc", factory: "z", capabilities: [], nativeNamespaces: ["jdbc"] }],
     module: "m",
     source: "s",
-    typeMapping: { read: [{ external: "BIGINT", logical: "INT64", note: "unsigned becomes DECIMAL(20, 0)" }] },
+    typeMapping: {
+      read: [
+        { native: "BIGINT UNSIGNED", logical: "DECIMAL(20, 0)", note: "wider than BIGINT" },
+        { native: "GEOMETRY", logical: "STRING", unsupported: true },
+      ],
+      write: [{ logical: "STRING(<=16383)", native: "VARCHAR(n)", note: null }],
+    },
     changelog: [{ commit: "abc1234", date: "2026-11-11", subject: "feat(jdbc): add jdbc" }],
   },
 ];
@@ -118,7 +124,11 @@ describe("plugin sections", () => {
     );
     expect(screen.getByText("jdbc.*")).toBeInTheDocument();
     expect(screen.getByText(/passes no native configuration/)).toBeInTheDocument();
-    expect(screen.getByText("unsigned becomes DECIMAL(20, 0)")).toBeInTheDocument();
+    expect(screen.getByText("wider than BIGINT")).toBeInTheDocument();
+    expect(screen.getByText("read as its text")).toBeInTheDocument();
+    const writing = screen.getByRole("region", { name: "Writing" });
+    expect(writing.querySelector("thead")?.textContent).toBe("Logical typeNative typeNote");
+    expect(screen.getByText("VARCHAR(n)")).toBeInTheDocument();
     expect(screen.getByText(/没有类型映射/)).toBeInTheDocument();
     expect(screen.getByText("abc1234")).toBeInTheDocument();
     expect(screen.getByText(/No history is available/)).toBeInTheDocument();

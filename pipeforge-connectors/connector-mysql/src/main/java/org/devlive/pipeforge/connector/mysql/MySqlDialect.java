@@ -9,15 +9,13 @@ package org.devlive.pipeforge.connector.mysql;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import org.devlive.pipeforge.api.row.TableId;
-import org.devlive.pipeforge.api.type.DataType;
-import org.devlive.pipeforge.api.type.DataTypes;
 import org.devlive.pipeforge.connector.jdbc.AbstractJdbcDialect;
-import org.devlive.pipeforge.connector.jdbc.JdbcColumn;
 import org.devlive.pipeforge.connector.jdbc.JdbcErrorKind;
+import org.devlive.pipeforge.connector.jdbc.JdbcTypeConverter;
+import org.devlive.pipeforge.connector.jdbc.JdbcTypeSettings;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -26,10 +24,8 @@ import org.jspecify.annotations.Nullable;
  * <ul>
  *   <li>names are quoted with backticks; in {@code db.t}, {@code db} is a database, which JDBC
  *       calls a catalog;
- *   <li>unsigned integers take the next wider type ({@code BIGINT UNSIGNED} a {@code
- *       DECIMAL(20, 0)}), {@code YEAR} is {@code INT16}, {@code BIT(n)} with more than one bit
- *       {@code BYTES}, {@code JSON} is {@code JSON}, and {@code TIMESTAMP}, which MySQL stores in UTC,
- *       is an instant ({@code TIMESTAMP_LTZ}) while {@code DATETIME} is a local time;
+ *   <li>types are mapped by {@link MySqlTypes} and its mapping table {@code
+ *       META-INF/pipeforge/type-mapping.yaml};
  *   <li>results stream row by row (a fetch size of {@code Integer.MIN_VALUE}), the way Connector/J
  *       streams;
  *   <li>batches are rewritten into multi-row inserts, text is UTF-8, {@code YEAR} a number and the
@@ -125,49 +121,10 @@ public final class MySqlDialect extends AbstractJdbcDialect {
                         "a reconnect in the middle of a batch would lose its transaction; the writer reconnects itself");
     }
 
+    /** MySQL's types: see {@link MySqlTypes}. */
     @Override
-    public DataType toDataType(JdbcColumn column) {
-        String type = column.typeName().toUpperCase(Locale.ROOT);
-        boolean unsigned = type.contains("UNSIGNED");
-        DataType mapped = null;
-        if (type.startsWith("TINYINT") && unsigned) {
-            mapped = DataTypes.INT16();
-        } else if ((type.startsWith("SMALLINT") || type.startsWith("MEDIUMINT")) && unsigned) {
-            mapped = DataTypes.INT32();
-        } else if (type.startsWith("MEDIUMINT")) {
-            mapped = DataTypes.INT32();
-        } else if (type.startsWith("INT") && unsigned) {
-            mapped = DataTypes.INT64();
-        } else if (type.startsWith("BIGINT") && unsigned) {
-            mapped = DataTypes.DECIMAL(20, 0);
-        } else if (type.equals("YEAR")) {
-            mapped = DataTypes.INT16();
-        } else if (type.equals("BIT") && column.size() > 1) {
-            mapped = DataTypes.BYTES();
-        } else if (type.equals("JSON")) {
-            mapped = DataTypes.JSON();
-        } else if (type.equals("TIMESTAMP")) {
-            mapped = DataTypes.TIMESTAMP_LTZ(fraction(column, 19));
-        } else if (type.equals("DATETIME")) {
-            mapped = DataTypes.TIMESTAMP(fraction(column, 19));
-        } else if (type.equals("TIME")) {
-            mapped = DataTypes.TIME(fraction(column, 8));
-        }
-        if (mapped == null) {
-            return super.toDataType(column);
-        }
-        return column.nullable() ? mapped : mapped.notNull();
-    }
-
-    /**
-     * The fractional digits of a time type. Connector/J reports them only in the display size: {@code
-     * hh:mm:ss.fff} is 12 for a {@code TIME(3)}, whose whole part is 8 characters.
-     */
-    private static int fraction(JdbcColumn column, int whole) {
-        if (column.scale() > 0) {
-            return column.scale();
-        }
-        return column.size() > whole + 1 ? Math.min(9, column.size() - whole - 1) : 0;
+    public JdbcTypeConverter types(JdbcTypeSettings settings) {
+        return new MySqlTypes(name(), settings);
     }
 
     /** Connector/J streams a result row by row only with this fetch size; otherwise it loads it all. */

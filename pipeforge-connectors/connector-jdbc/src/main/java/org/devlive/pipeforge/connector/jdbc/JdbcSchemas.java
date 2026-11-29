@@ -34,8 +34,23 @@ public final class JdbcSchemas {
      *
      * @param table the table under the name the user gave, with its columns and primary key
      * @param physical the name as the database stores it, for SQL
+     * @param natives the columns as the database describes them, in the order of {@code table}
      */
-    public record Described(CatalogTable table, TableId physical) {}
+    public record Described(CatalogTable table, TableId physical, List<JdbcColumn> natives) {
+        public Described {
+            natives = List.copyOf(natives);
+        }
+
+        /** The native column of a column of {@code table}. */
+        public JdbcColumn nativeOf(String column) {
+            for (JdbcColumn candidate : natives) {
+                if (candidate.name().equals(column)) {
+                    return candidate;
+                }
+            }
+            throw new IllegalArgumentException("no column " + column);
+        }
+    }
 
     /**
      * Describes {@code table}. A name that is not found as written is looked up in upper and in
@@ -78,7 +93,7 @@ public final class JdbcSchemas {
             if (!keys.isEmpty()) {
                 described = described.withPrimaryKey(keys.values().toArray(String[]::new));
             }
-            return new Described(described, candidate);
+            return new Described(described, candidate, columns);
         }
         throw PipeForgeException.of(ErrorCode.TABLE_NOT_FOUND)
                 .param("table", table.toQualifiedName())
@@ -112,7 +127,7 @@ public final class JdbcSchemas {
         List<Column> result = new ArrayList<>(columns.size());
         for (JdbcColumn column : columns) {
             try {
-                result.add(Column.of(column.name(), dialect.toDataType(column)));
+                result.add(dialect.types(JdbcTypeSettings.DEFAULT).toLogical(column));
             } catch (IllegalArgumentException e) {
                 throw PipeForgeException.of(ErrorCode.TYPE_CONVERSION)
                         .param("column", table.toQualifiedName() + "." + column.name())

@@ -119,7 +119,7 @@ public final class PackageCheck {
         try (URLClassLoader loader = new URLClassLoader(urls.toArray(URL[]::new), parent)) {
             inspected = PluginInspector.inspect(descriptor, loader);
             checks.add(new Check("components", inspected.problems()));
-            checks.add(new Check("docs", docsProblems(descriptor, inspected, root)));
+            checks.add(new Check("docs", docsProblems(descriptor, inspected, root, loader)));
         }
         return new Result(descriptor.coordinate(), checks, inspected.components());
     }
@@ -136,7 +136,8 @@ public final class PackageCheck {
         return problems;
     }
 
-    private static List<String> docsProblems(PluginDescriptor descriptor, PluginInspector.Result inspected, Path root)
+    private static List<String> docsProblems(
+            PluginDescriptor descriptor, PluginInspector.Result inspected, Path root, ClassLoader loader)
             throws IOException {
         if (!inspected.problems().isEmpty()) {
             return List.of("not checked: the components do not load");
@@ -146,7 +147,12 @@ public final class PackageCheck {
             return List.of(
                     "docs/" + descriptor.id() + ".json is missing; build the package with pipeforge-maven-plugin");
         }
-        Map<String, Object> model = PluginDocs.model(descriptor, inspected.components());
+        List<String> mapping = new java.util.ArrayList<>();
+        org.devlive.pipeforge.api.type.TypeMappingTable table = PluginDocs.typeMapping(loader, mapping);
+        if (!mapping.isEmpty()) {
+            return mapping;
+        }
+        Map<String, Object> model = PluginDocs.model(descriptor, inspected.components(), table);
         String difference = PluginDocs.stale(model, docs);
         return difference == null ? List.of() : List.of("docs/" + descriptor.id() + ".json is stale: " + difference);
     }

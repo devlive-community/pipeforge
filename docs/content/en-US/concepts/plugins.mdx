@@ -108,6 +108,14 @@ because the engine never calls them: the PostgreSQL JDBC driver's command-line `
 (`org.postgresql.util.PGJDBCMain`), which exits after printing the driver's version. Every other
 class of those libraries is still checked.
 
+### Type mapping tables
+
+A plugin that maps types ships its mapping as `META-INF/pipeforge/type-mapping.yaml`: how each native
+type reads as a logical type, and which native type each logical type is written as. The plugin
+build validates it and exports it with the documentation data, the plugin page shows it, and the
+plugin's tests check that its converter does what the table says. See
+[type mapping](./type-mapping).
+
 ## Quick start
 
 Copy a plugin package into the plugin directory and refer to its component by identifier in a job:

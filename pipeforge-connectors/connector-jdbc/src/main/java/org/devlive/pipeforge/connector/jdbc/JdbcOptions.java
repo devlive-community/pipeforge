@@ -130,6 +130,7 @@ public final class JdbcOptions {
                 .exclusive(TABLE, QUERY, TABLES_INCLUDE)
                 .optional(USERNAME, PASSWORD, DRIVER, TABLES_EXCLUDE, SPLIT_COLUMN, SPLIT_MODE, SPLIT_COUNT, FETCH_SIZE)
                 .optional(RESUME_MAX_GROUP_ROWS)
+                .optional(org.devlive.pipeforge.api.type.TypeOptions.SOURCE.toArray(Option<?>[]::new))
                 .optional(extra)
                 .nativeNamespaces(PROPERTIES);
     }
@@ -140,6 +141,7 @@ public final class JdbcOptions {
                 .required(URL, TABLE)
                 .optional(USERNAME, PASSWORD, DRIVER, BATCH_SIZE, MAX_RETRIES, RETRY_BACKOFF)
                 .optional(PROGRESS_TABLE, PROGRESS_TABLE_NAME)
+                .optional(org.devlive.pipeforge.api.type.TypeOptions.SINK.toArray(Option<?>[]::new))
                 .optional(extra)
                 .nativeNamespaces(PROPERTIES);
     }

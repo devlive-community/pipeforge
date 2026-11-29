@@ -39,14 +39,38 @@ does differently:
 | `systemSchemas()` | `INFORMATION_SCHEMA` | the database has more system schemas, which `tables.include` must not reach |
 | `defaultProperties()` | none | the driver needs settings, e.g. batch rewriting |
 | `controlledProperties()` | none | a property breaks the writer's transactions or the reads; give the reason |
-| `toDataType(column)` | the `java.sql.Types` of the standard types | the database has types of its own, unsigned integers, JSON, arrays |
-| `read` / `write` | `getObject` / `setObject` with `java.time` types | the driver needs other getters or conversions |
+| `types(settings)` | a `JdbcTypeConverter`: the `java.sql.Types` of the standard types, `java.time` getters and setters | the database has types of its own, unsigned integers, JSON, arrays, other getters; return a subclass (see below) |
 | `minMaxQuery`, `selectQuery`, `insertStatement` | ANSI SQL | the syntax differs |
 | `prepareStreaming(connection, statement, fetchSize)` | sets the fetch size | the driver streams another way, e.g. needs a transaction or a special fetch size |
 | `classify(error)` | by SQLState class: `08` connection, `28` login, `22`/`23` data, `40001`/`40P01` transient, `42S02`/`42P01` not found | the driver reports vendor codes |
 
 Dialects are stateless and serializable. `GenericDialect` is the ANSI dialect itself, for databases
 without one.
+
+### Types
+
+`types(settings)` returns the dialect's `JdbcTypeConverter`, the `TypeConverter<JdbcColumn>` of the
+[type mapping](../concepts/type-mapping), made for a node with the job's time zone and its type
+options. A dialect with types of its own subclasses it and overrides:
+
+| Method | Does | Override when |
+|---|---|---|
+| `logical(column)` | a native column's logical type, or `null` for one it does not know (read as its text, marked `unsupported-native-type`) | the database has types of its own |
+| `fetch(rs, index, type, column)` | the value with the getter of the logical type | the driver needs another getter, or a value fails it (MySQL's zero date) |
+| `bind(statement, index, value, type)` | binds with the setter of the logical type | arrays and other driver types |
+| `nativeOf(type)` | the native type a logical one is written as | the database names its types differently |
+| `zoned(column)` | whether a native column holds instants | the driver reports such a column as `TIMESTAMP`, as for MySQL's `TIMESTAMP` and `timestamptz` |
+| `ddl(column)` | the native type as DDL writes it | the syntax differs, e.g. `int4[]` |
+
+Readers make a `JdbcValueReader` per column when they describe a table, writers a `JdbcValueWriter`
+per column of the target when they prepare their insert: a row costs one call per column. An
+instant written into a column that is not `zoned` is the local time of the job's time zone.
+
+Each plugin carries its mapping table, `META-INF/pipeforge/type-mapping.yaml`: native types to logical
+ones with their `java.sql.Types` name, logical patterns to native types, with an `example` where a row
+has conditions or placeholders (`n`, `p`, `s`). The plugin build checks it and exports it to the
+plugin page, and `JdbcTypeMappings.mismatches(dialect, table)` checks in the plugin's tests that the
+dialect does what each row says.
 
 ## Dialects
 
@@ -74,7 +98,9 @@ public final class AcmeSourceFactory implements SourceFactory {
 
     @Override
     public JdbcSource createSource(FactoryContext context) {
-        return new JdbcSource(JdbcSourceConfig.of(context.options(), DIALECT, context.nodeName()), DIALECT);
+        return new JdbcSource(
+                JdbcSourceConfig.of(context.options(), DIALECT, context.nodeName(), context.job().timeZone()),
+                DIALECT);
     }
 }
 ```
@@ -91,5 +117,6 @@ in the middle of their splits and checks that every row is read once, and `state
 reader states of earlier versions readable: commit the files it writes under
 `src/test/resources/testkit-state/` when it asks for them. The reader appends `ORDER BY` and `AND
 <column> > ?` to the dialect's `selectQuery`, so that query must end with its `WHERE` clause. Add
-unit tests for the type mapping, the SQL and the error classification of the dialect. The base itself is tested this way on H2 with
+a test that the dialect does what its mapping table says (`JdbcTypeMappings`), and unit tests for
+the SQL and the error classification of the dialect. The base itself is tested this way on H2 with
 the generic dialect.

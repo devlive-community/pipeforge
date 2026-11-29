@@ -64,6 +64,11 @@ Properties that make the driver load a class by name (`socketFactory`, `socketFa
 with `PF-CONF-0003`. TLS works through the usual `ssl`, `sslmode` and `sslrootcert` properties. The
 password never appears in logs, metrics or exported jobs.
 
+### Values and time zones
+
+A type the plugin does not know is read as its text and marked `unsupported-native-type` in the
+schema of the plan. See [type mapping](../../concepts/type-mapping).
+
 ## Node options
 
 <PluginOptions plugin="postgres" component="source" />

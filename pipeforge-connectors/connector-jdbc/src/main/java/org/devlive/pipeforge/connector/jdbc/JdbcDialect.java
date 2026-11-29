@@ -7,14 +7,11 @@
 package org.devlive.pipeforge.connector.jdbc;
 
 import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.List;
 import java.util.Map;
 import org.devlive.pipeforge.api.row.TableId;
-import org.devlive.pipeforge.api.type.DataType;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -62,18 +59,10 @@ public interface JdbcDialect extends java.io.Serializable {
     }
 
     /**
-     * The logical type of a column.
-     *
-     * @throws IllegalArgumentException when the dialect cannot read the type; the message names it
+     * The type converter of a node with these settings (unified schema design, section 2): native
+     * columns to logical ones and back, and the readers and writers of every column.
      */
-    DataType toDataType(JdbcColumn column);
-
-    /** The value of column {@code index} (from 1) of the current row, as the engine represents {@code type}. */
-    @Nullable
-    Object read(ResultSet rs, int index, DataType type) throws SQLException;
-
-    /** Binds {@code value} of {@code type} to parameter {@code index} (from 1). */
-    void write(PreparedStatement statement, int index, @Nullable Object value, DataType type) throws SQLException;
+    JdbcTypeConverter types(JdbcTypeSettings settings);
 
     /** {@code SELECT MIN(column), MAX(column) FROM table}. */
     String minMaxQuery(TableId table, String column);

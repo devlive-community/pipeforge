@@ -23,6 +23,7 @@ import org.devlive.pipeforge.api.table.CatalogTable;
 import org.devlive.pipeforge.api.type.DataType;
 import org.devlive.pipeforge.connector.jdbc.JdbcConnectionConfig;
 import org.devlive.pipeforge.connector.jdbc.JdbcConnections;
+import org.devlive.pipeforge.connector.jdbc.JdbcTypeSettings;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /** Tables of the tests on a PostgreSQL server: created from catalog tables, filled and read back. */
@@ -103,8 +104,12 @@ final class Postgres {
             int batch = 0;
             for (Row row : rows) {
                 for (int i = 0; i < table.columns().size(); i++) {
-                    DIALECT.write(
-                            insert, i + 1, row.get(i), table.columns().get(i).type());
+                    DIALECT.types(JdbcTypeSettings.DEFAULT)
+                            .writeValue(
+                                    insert,
+                                    i + 1,
+                                    row.get(i),
+                                    table.columns().get(i).type());
                 }
                 insert.addBatch();
                 if (++batch == 1000) {
@@ -127,7 +132,8 @@ final class Postgres {
             while (rs.next()) {
                 Object[] values = new Object[table.columns().size()];
                 for (int i = 0; i < values.length; i++) {
-                    values[i] = DIALECT.read(rs, i + 1, table.columns().get(i).type());
+                    values[i] = DIALECT.types(JdbcTypeSettings.DEFAULT)
+                            .readValue(rs, i + 1, table.columns().get(i).type());
                 }
                 rows.add(GenericRow.of(table.id(), values));
             }

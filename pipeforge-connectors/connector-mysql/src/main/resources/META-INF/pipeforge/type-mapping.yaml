@@ -1,0 +1,58 @@
+#
+# Copyright (c) 2026 devlive-community/pipeforge
+#
+# Licensed under the MIT License. See the LICENSE file in the
+# project root for full license text.
+#
+# The type mapping of the plugin (see TypeMappingTable): the plugin page shows it, and the tests
+# check that the dialect does what it says. n stands for a length, p for a precision, s for a scale.
+
+dialect: mysql
+read:
+  - { native: "TINYINT(1)", jdbc: BIT, logical: BOOLEAN, note: "Connector/J reports it as BIT" }
+  - { native: TINYINT, jdbc: TINYINT, logical: INT8 }
+  - { native: TINYINT UNSIGNED, jdbc: TINYINT, logical: INT16 }
+  - { native: SMALLINT, jdbc: SMALLINT, logical: INT16 }
+  - { native: SMALLINT UNSIGNED, jdbc: SMALLINT, logical: INT32 }
+  - { native: MEDIUMINT, jdbc: INTEGER, logical: INT32 }
+  - { native: MEDIUMINT UNSIGNED, jdbc: INTEGER, logical: INT32 }
+  - { native: INT, jdbc: INTEGER, logical: INT32 }
+  - { native: INT UNSIGNED, jdbc: INTEGER, logical: INT64 }
+  - { native: BIGINT, jdbc: BIGINT, logical: INT64 }
+  - { native: BIGINT UNSIGNED, jdbc: BIGINT, logical: "DECIMAL(20, 0)" }
+  - { native: FLOAT, jdbc: REAL, logical: FLOAT32 }
+  - { native: DOUBLE, jdbc: DOUBLE, logical: FLOAT64 }
+  - { native: "DECIMAL(p, s)", jdbc: DECIMAL, logical: "DECIMAL(p, s)" }
+  - { native: "BIT(1)", jdbc: BIT, logical: BOOLEAN }
+  - { native: "BIT(n)", jdbc: BIT, logical: BYTES, note: "more than one bit" }
+  - { native: YEAR, jdbc: SMALLINT, logical: INT16 }
+  - { native: "CHAR(n)", jdbc: CHAR, logical: "STRING(n)" }
+  - { native: "VARCHAR(n)", jdbc: VARCHAR, logical: "STRING(n)" }
+  - { native: TEXT, jdbc: LONGVARCHAR, logical: STRING, note: "TINYTEXT, MEDIUMTEXT and LONGTEXT too" }
+  - { native: ENUM / SET, jdbc: CHAR, logical: STRING, note: "STRING(n) when the driver reports the length of the longest value" }
+  - { native: JSON, jdbc: LONGVARCHAR, logical: JSON }
+  - { native: "BINARY(n)", jdbc: BINARY, logical: "BYTES(n)" }
+  - { native: "VARBINARY(n)", jdbc: VARBINARY, logical: "BYTES(n)" }
+  - { native: BLOB, jdbc: LONGVARBINARY, logical: BYTES, note: "TINYBLOB, MEDIUMBLOB and LONGBLOB too" }
+  - { native: DATE, jdbc: DATE, logical: DATE, note: "0000-00-00 reads as type.zero-date says" }
+  - { native: "TIME(p)", jdbc: TIME, logical: "TIME(p)" }
+  - { native: "DATETIME(p)", jdbc: TIMESTAMP, logical: "TIMESTAMP(p)", note: "a local time; 0000-00-00 00:00:00 reads as type.zero-date says" }
+  - { native: "TIMESTAMP(p)", jdbc: TIMESTAMP, logical: "TIMESTAMP_LTZ(p)", note: "an instant: MySQL stores it in UTC" }
+write:
+  - { logical: BOOLEAN, native: BOOLEAN }
+  - { logical: INT8, native: TINYINT }
+  - { logical: INT16, native: SMALLINT }
+  - { logical: INT32, native: INT }
+  - { logical: INT64, native: BIGINT }
+  - { logical: FLOAT32, native: FLOAT }
+  - { logical: FLOAT64, native: DOUBLE }
+  - { logical: DECIMAL, native: "DECIMAL(p, s)", example: "DECIMAL(10, 2)" }
+  - { logical: "STRING(<=16383)", native: "VARCHAR(n)", example: "STRING(255)", note: "the longest VARCHAR of a utf8mb4 table" }
+  - { logical: STRING, native: LONGTEXT, note: "unbounded, or longer than 16,383 characters" }
+  - { logical: JSON, native: JSON }
+  - { logical: "BYTES(<=65535)", native: "VARBINARY(n)", example: "BYTES(16)" }
+  - { logical: BYTES, native: LONGBLOB }
+  - { logical: DATE, native: DATE }
+  - { logical: TIME, native: "TIME(p)", example: "TIME(3)", note: "at most 6 fractional digits" }
+  - { logical: TIMESTAMP, native: "DATETIME(p)", example: "TIMESTAMP(6)", note: "at most 6 fractional digits" }
+  - { logical: TIMESTAMP_LTZ, native: "TIMESTAMP(p)", example: "TIMESTAMP_LTZ(6)", note: "an instant; into a DATETIME it is the local time of the job's time zone" }

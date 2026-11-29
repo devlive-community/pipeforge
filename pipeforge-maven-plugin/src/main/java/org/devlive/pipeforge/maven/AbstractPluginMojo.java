@@ -42,7 +42,11 @@ abstract class AbstractPluginMojo extends AbstractMojo {
     protected boolean skip;
 
     /** The result of checking the plugin. */
-    record Checked(PluginDescriptor descriptor, List<PluginInspector.Inspected> components, List<String> problems) {}
+    record Checked(
+            PluginDescriptor descriptor,
+            List<PluginInspector.Inspected> components,
+            List<String> problems,
+            org.devlive.pipeforge.api.type.@org.jspecify.annotations.Nullable TypeMappingTable typeMapping) {}
 
     protected PluginDescriptor readDescriptor() throws MojoFailureException, MojoExecutionException {
         if (!descriptor.isFile()) {
@@ -105,7 +109,9 @@ abstract class AbstractPluginMojo extends AbstractMojo {
         try (URLClassLoader loader = classLoader(dependencies)) {
             PluginInspector.Result result = PluginInspector.inspect(plugin, loader);
             problems.addAll(result.problems());
-            return new Checked(plugin, result.components(), problems);
+            // the type mapping table is checked here, so that a broken one fails the build
+            org.devlive.pipeforge.api.type.TypeMappingTable typeMapping = PluginDocs.typeMapping(loader, problems);
+            return new Checked(plugin, result.components(), problems, typeMapping);
         } catch (IOException e) {
             throw new MojoExecutionException("Cannot load the plugin classes", e);
         }
@@ -122,7 +128,7 @@ abstract class AbstractPluginMojo extends AbstractMojo {
     }
 
     protected static Map<String, Object> docsModel(Checked checked) {
-        return PluginDocs.model(checked.descriptor(), checked.components());
+        return PluginDocs.model(checked.descriptor(), checked.components(), checked.typeMapping());
     }
 
     protected static String report(String subject, List<String> problems) {

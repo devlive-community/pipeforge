@@ -7,7 +7,6 @@
 package org.devlive.pipeforge.connector.jdbc;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.sql.BatchUpdateException;
 import java.sql.SQLException;
@@ -24,7 +23,7 @@ class GenericDialectTest {
     private static final GenericDialect DIALECT = new GenericDialect();
 
     private static DataType type(int sqlType, int size, int scale, boolean nullable) {
-        return DIALECT.toDataType(new JdbcColumn("c", sqlType, "T", size, scale, nullable));
+        return logicalOf(DIALECT, new JdbcColumn("c", sqlType, "T", size, scale, nullable));
     }
 
     @Test
@@ -71,8 +70,14 @@ class GenericDialectTest {
         assertThat(type(Types.TIME, 12, 3, true)).isEqualTo(DataTypes.TIME(3));
         assertThat(type(Types.TIMESTAMP, 26, 6, true)).isEqualTo(DataTypes.TIMESTAMP(6));
         assertThat(type(Types.TIMESTAMP_WITH_TIMEZONE, 32, 6, true)).isEqualTo(DataTypes.TIMESTAMP_LTZ(6));
-        assertThatThrownBy(() -> DIALECT.toDataType(new JdbcColumn("geo", Types.OTHER, "GEOMETRY", 0, 0, true)))
-                .hasMessage("column 'geo' has the type GEOMETRY, which the jdbc dialect cannot read");
+        org.devlive.pipeforge.api.table.Column geo = DIALECT.types(JdbcTypeSettings.DEFAULT)
+                .toLogical(new JdbcColumn("geo", Types.OTHER, "GEOMETRY", 0, 0, true));
+        assertThat(geo.type())
+                .as("a type the dialect does not know is read as its text")
+                .isEqualTo(DataTypes.STRING());
+        assertThat(org.devlive.pipeforge.api.type.NativeTypes.isUnsupported(geo))
+                .isTrue();
+        assertThat(geo.options()).containsEntry("unsupported-native-type", "GEOMETRY");
     }
 
     @Test
@@ -91,5 +96,9 @@ class GenericDialectTest {
         BatchUpdateException batch = new BatchUpdateException("batch failed", "HY000", new int[0]);
         batch.setNextException(new SQLException("duplicate key", "23505"));
         assertThat(DIALECT.classify(batch)).isEqualTo(JdbcErrorKind.DATA);
+    }
+
+    static DataType logicalOf(org.devlive.pipeforge.connector.jdbc.JdbcDialect dialect, JdbcColumn column) {
+        return dialect.types(JdbcTypeSettings.DEFAULT).toLogical(column).type();
     }
 }

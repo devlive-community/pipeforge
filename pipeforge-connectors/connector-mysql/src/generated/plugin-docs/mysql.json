@@ -186,6 +186,19 @@
       "sensitive" : false,
       "deprecatedKeys" : [ ],
       "since" : null
+    }, {
+      "key" : "type.zero-date",
+      "type" : "enum",
+      "requirement" : "optional",
+      "default" : "NULL",
+      "description" : "What to read the zero date 0000-00-00 as: null, fail (a bad row) or epoch (1970-01-01)",
+      "group" : null,
+      "min" : null,
+      "max" : null,
+      "values" : [ "NULL", "FAIL", "EPOCH" ],
+      "sensitive" : false,
+      "deprecatedKeys" : [ ],
+      "since" : null
     } ],
     "exclusive" : [ [ "table", "query", "tables.include" ] ],
     "conditions" : [ ],
@@ -325,9 +338,279 @@
       "sensitive" : false,
       "deprecatedKeys" : [ ],
       "since" : null
+    }, {
+      "key" : "type.lossy",
+      "type" : "enum",
+      "requirement" : "optional",
+      "default" : "FAIL",
+      "description" : "What to do with a column that does not fit the type it is written to: fail, warn (round or truncate the values) or allow (write it as a string)",
+      "group" : null,
+      "min" : null,
+      "max" : null,
+      "values" : [ "FAIL", "WARN", "ALLOW" ],
+      "sensitive" : false,
+      "deprecatedKeys" : [ ],
+      "since" : null
+    }, {
+      "key" : "type.string-length-unit",
+      "type" : "enum",
+      "requirement" : "optional",
+      "default" : "CHAR",
+      "description" : "How the target counts string lengths: char, or byte to make room for the widest character of its character set",
+      "group" : null,
+      "min" : null,
+      "max" : null,
+      "values" : [ "CHAR", "BYTE" ],
+      "sensitive" : false,
+      "deprecatedKeys" : [ ],
+      "since" : null
+    }, {
+      "key" : "type-hints.columns",
+      "type" : "map",
+      "requirement" : "optional",
+      "default" : null,
+      "description" : "Native types of single columns, by database.table.column; * matches a part",
+      "group" : null,
+      "min" : null,
+      "max" : null,
+      "values" : [ ],
+      "sensitive" : false,
+      "deprecatedKeys" : [ ],
+      "since" : null
+    }, {
+      "key" : "type-hints.rules",
+      "type" : "object_list",
+      "requirement" : "optional",
+      "default" : null,
+      "description" : "Native types of logical types, the first matching rule wins: {logical: STRING(<=255), native: VARCHAR(255)}",
+      "group" : null,
+      "min" : null,
+      "max" : null,
+      "values" : [ ],
+      "sensitive" : false,
+      "deprecatedKeys" : [ ],
+      "since" : null
     } ],
     "exclusive" : [ ],
     "conditions" : [ ],
     "nativeNamespaces" : [ "jdbc.properties" ]
-  } ]
+  } ],
+  "typeMapping" : {
+    "dialect" : "mysql",
+    "read" : [ {
+      "native" : "TINYINT(1)",
+      "logical" : "BOOLEAN",
+      "unsupported" : false,
+      "note" : "Connector/J reports it as BIT"
+    }, {
+      "native" : "TINYINT",
+      "logical" : "INT8",
+      "unsupported" : false,
+      "note" : null
+    }, {
+      "native" : "TINYINT UNSIGNED",
+      "logical" : "INT16",
+      "unsupported" : false,
+      "note" : null
+    }, {
+      "native" : "SMALLINT",
+      "logical" : "INT16",
+      "unsupported" : false,
+      "note" : null
+    }, {
+      "native" : "SMALLINT UNSIGNED",
+      "logical" : "INT32",
+      "unsupported" : false,
+      "note" : null
+    }, {
+      "native" : "MEDIUMINT",
+      "logical" : "INT32",
+      "unsupported" : false,
+      "note" : null
+    }, {
+      "native" : "MEDIUMINT UNSIGNED",
+      "logical" : "INT32",
+      "unsupported" : false,
+      "note" : null
+    }, {
+      "native" : "INT",
+      "logical" : "INT32",
+      "unsupported" : false,
+      "note" : null
+    }, {
+      "native" : "INT UNSIGNED",
+      "logical" : "INT64",
+      "unsupported" : false,
+      "note" : null
+    }, {
+      "native" : "BIGINT",
+      "logical" : "INT64",
+      "unsupported" : false,
+      "note" : null
+    }, {
+      "native" : "BIGINT UNSIGNED",
+      "logical" : "DECIMAL(20, 0)",
+      "unsupported" : false,
+      "note" : null
+    }, {
+      "native" : "FLOAT",
+      "logical" : "FLOAT32",
+      "unsupported" : false,
+      "note" : null
+    }, {
+      "native" : "DOUBLE",
+      "logical" : "FLOAT64",
+      "unsupported" : false,
+      "note" : null
+    }, {
+      "native" : "DECIMAL(p, s)",
+      "logical" : "DECIMAL(p, s)",
+      "unsupported" : false,
+      "note" : null
+    }, {
+      "native" : "BIT(1)",
+      "logical" : "BOOLEAN",
+      "unsupported" : false,
+      "note" : null
+    }, {
+      "native" : "BIT(n)",
+      "logical" : "BYTES",
+      "unsupported" : false,
+      "note" : "more than one bit"
+    }, {
+      "native" : "YEAR",
+      "logical" : "INT16",
+      "unsupported" : false,
+      "note" : null
+    }, {
+      "native" : "CHAR(n)",
+      "logical" : "STRING(n)",
+      "unsupported" : false,
+      "note" : null
+    }, {
+      "native" : "VARCHAR(n)",
+      "logical" : "STRING(n)",
+      "unsupported" : false,
+      "note" : null
+    }, {
+      "native" : "TEXT",
+      "logical" : "STRING",
+      "unsupported" : false,
+      "note" : "TINYTEXT, MEDIUMTEXT and LONGTEXT too"
+    }, {
+      "native" : "ENUM / SET",
+      "logical" : "STRING",
+      "unsupported" : false,
+      "note" : "STRING(n) when the driver reports the length of the longest value"
+    }, {
+      "native" : "JSON",
+      "logical" : "JSON",
+      "unsupported" : false,
+      "note" : null
+    }, {
+      "native" : "BINARY(n)",
+      "logical" : "BYTES(n)",
+      "unsupported" : false,
+      "note" : null
+    }, {
+      "native" : "VARBINARY(n)",
+      "logical" : "BYTES(n)",
+      "unsupported" : false,
+      "note" : null
+    }, {
+      "native" : "BLOB",
+      "logical" : "BYTES",
+      "unsupported" : false,
+      "note" : "TINYBLOB, MEDIUMBLOB and LONGBLOB too"
+    }, {
+      "native" : "DATE",
+      "logical" : "DATE",
+      "unsupported" : false,
+      "note" : "0000-00-00 reads as type.zero-date says"
+    }, {
+      "native" : "TIME(p)",
+      "logical" : "TIME(p)",
+      "unsupported" : false,
+      "note" : null
+    }, {
+      "native" : "DATETIME(p)",
+      "logical" : "TIMESTAMP(p)",
+      "unsupported" : false,
+      "note" : "a local time; 0000-00-00 00:00:00 reads as type.zero-date says"
+    }, {
+      "native" : "TIMESTAMP(p)",
+      "logical" : "TIMESTAMP_LTZ(p)",
+      "unsupported" : false,
+      "note" : "an instant: MySQL stores it in UTC"
+    } ],
+    "write" : [ {
+      "logical" : "BOOLEAN",
+      "native" : "BOOLEAN",
+      "note" : null
+    }, {
+      "logical" : "INT8",
+      "native" : "TINYINT",
+      "note" : null
+    }, {
+      "logical" : "INT16",
+      "native" : "SMALLINT",
+      "note" : null
+    }, {
+      "logical" : "INT32",
+      "native" : "INT",
+      "note" : null
+    }, {
+      "logical" : "INT64",
+      "native" : "BIGINT",
+      "note" : null
+    }, {
+      "logical" : "FLOAT32",
+      "native" : "FLOAT",
+      "note" : null
+    }, {
+      "logical" : "FLOAT64",
+      "native" : "DOUBLE",
+      "note" : null
+    }, {
+      "logical" : "DECIMAL",
+      "native" : "DECIMAL(p, s)",
+      "note" : null
+    }, {
+      "logical" : "STRING(<=16383)",
+      "native" : "VARCHAR(n)",
+      "note" : "the longest VARCHAR of a utf8mb4 table"
+    }, {
+      "logical" : "STRING",
+      "native" : "LONGTEXT",
+      "note" : "unbounded, or longer than 16,383 characters"
+    }, {
+      "logical" : "JSON",
+      "native" : "JSON",
+      "note" : null
+    }, {
+      "logical" : "BYTES(<=65535)",
+      "native" : "VARBINARY(n)",
+      "note" : null
+    }, {
+      "logical" : "BYTES",
+      "native" : "LONGBLOB",
+      "note" : null
+    }, {
+      "logical" : "DATE",
+      "native" : "DATE",
+      "note" : null
+    }, {
+      "logical" : "TIME",
+      "native" : "TIME(p)",
+      "note" : "at most 6 fractional digits"
+    }, {
+      "logical" : "TIMESTAMP",
+      "native" : "DATETIME(p)",
+      "note" : "at most 6 fractional digits"
+    }, {
+      "logical" : "TIMESTAMP_LTZ",
+      "native" : "TIMESTAMP(p)",
+      "note" : "an instant; into a DATETIME it is the local time of the job's time zone"
+    } ]
+  }
 }

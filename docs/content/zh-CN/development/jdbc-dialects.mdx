@@ -36,13 +36,33 @@ Sink，其他功能都可以直接使用。
 | `systemSchemas()` | `INFORMATION_SCHEMA` | 数据库还有其他系统 Schema，`tables.include` 不应选中它们 |
 | `defaultProperties()` | 无 | 驱动需要特定设置，例如批量改写 |
 | `controlledProperties()` | 无 | 某个属性会破坏写入事务或读取；需要给出原因 |
-| `toDataType(column)` | 标准类型的 `java.sql.Types` | 数据库有自己的类型、无符号整数、JSON、数组 |
-| `read` / `write` | 用 `java.time` 类型的 `getObject` / `setObject` | 驱动需要其他取值方法或转换 |
+| `types(settings)` | `JdbcTypeConverter`：标准类型的 `java.sql.Types`，`java.time` 类型的取值与绑定 | 数据库有自己的类型、无符号整数、JSON、数组，或需要其他取值方法；返回一个子类（见下文） |
 | `minMaxQuery`、`selectQuery`、`insertStatement` | ANSI SQL | 语法不同 |
 | `prepareStreaming(connection, statement, fetchSize)` | 设置 fetch size | 驱动以其他方式流式读取，例如需要事务或特殊的 fetch size |
 | `classify(error)` | 按 SQLState 类别：`08` 连接、`28` 登录、`22`/`23` 数据、`40001`/`40P01` 暂时性、`42S02`/`42P01` 不存在 | 驱动报告厂商错误码 |
 
 方言是无状态、可序列化的。`GenericDialect` 就是 ANSI 方言本身，供没有专属方言的数据库使用。
+
+### 类型
+
+`types(settings)` 返回方言的 `JdbcTypeConverter`，即[类型映射](../concepts/type-mapping)中的 `TypeConverter<JdbcColumn>`，按节点的作业时区与类型选项生成。
+有自己类型的方言继承它并覆盖：
+
+| 方法 | 作用 | 何时覆盖 |
+|---|---|---|
+| `logical(column)` | 原生列的逻辑类型；不认识的类型返回 `null`（读为文本并标记 `unsupported-native-type`） | 数据库有自己的类型 |
+| `fetch(rs, index, type, column)` | 用逻辑类型对应的取值方法读取 | 驱动需要其他取值方法，或某些值会让取值失败（MySQL 的零日期） |
+| `bind(statement, index, value, type)` | 用逻辑类型对应的方法绑定 | 数组等驱动类型 |
+| `nativeOf(type)` | 逻辑类型写入时对应的原生类型 | 数据库的类型名不同 |
+| `zoned(column)` | 原生列是否保存瞬时值 | 驱动把这类列报告为 `TIMESTAMP`，例如 MySQL 的 `TIMESTAMP` 与 `timestamptz` |
+| `ddl(column)` | 原生类型的 DDL 写法 | 语法不同，例如 `int4[]` |
+
+Reader 在描述表时为每一列生成 `JdbcValueReader`，Writer 在准备插入语句时为目标表的每一列生成 `JdbcValueWriter`：每行每列只调用一次。
+瞬时值写入非 `zoned` 的列时，取作业时区下的本地时间。
+
+每个插件都附带映射表 `META-INF/pipeforge/type-mapping.yaml`：原生类型（带 `java.sql.Types` 名称）到逻辑类型，逻辑类型的匹配写法到原生类型；
+带条件或占位符（`n`、`p`、`s`）的行需要给出 `example`。插件构建会校验它并导出到插件页，插件的测试用 `JdbcTypeMappings.mismatches(dialect, table)`
+检查方言的行为与每一行一致。
 
 ## 方言
 
@@ -70,7 +90,8 @@ public final class AcmeSourceFactory implements SourceFactory {
 
     @Override
     public JdbcSource createSource(FactoryContext context) {
-        return new JdbcSource(JdbcSourceConfig.of(context.options(), DIALECT, context.nodeName()), DIALECT);
+        return new JdbcSource(JdbcSourceConfig.of(context.options(), DIALECT, context.nodeName(), context.job().timeZone()),
+                DIALECT);
     }
 }
 ```
@@ -83,5 +104,5 @@ Sink 的写法相同，使用 `JdbcOptions.sinkRule()`、`JdbcSinkConfig` 和 `n
 针对数据库运行 testkit 的 Source 和 Sink 契约测试（见 [testkit](./testkit)）：连接器在 `options(table)` 中创建测试表，声明自己
 支持的类型，并把 `split.mode: none` 和范围分片作为分片策略提供。`checkpoint` 用例组在分片读到中途时恢复 Reader，检查每一行恰好读一次；
 `state-compat` 保证早期版本的 Reader 状态仍可读取：它要求时，请提交它写到 `src/test/resources/testkit-state/` 下的文件。Reader 会在方言的
-`selectQuery` 之后追加 `ORDER BY` 和 `AND <分片列> > ?`，因此这条查询必须以 `WHERE` 子句结尾。再为方言的类型映射、SQL 和错误分类补充单元测试。基础库本身就是
+`selectQuery` 之后追加 `ORDER BY` 和 `AND <分片列> > ?`，因此这条查询必须以 `WHERE` 子句结尾。再补充测试：方言的行为与映射表一致（`JdbcTypeMappings`），以及方言的 SQL 和错误分类的单元测试。基础库本身就是
 这样用通用方言在 H2 上测试的。

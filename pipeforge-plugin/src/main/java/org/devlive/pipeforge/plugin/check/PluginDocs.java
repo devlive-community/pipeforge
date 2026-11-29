@@ -20,6 +20,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import org.devlive.pipeforge.api.option.Option;
 import org.devlive.pipeforge.api.option.OptionRule;
+import org.devlive.pipeforge.api.type.TypeMappingTable;
 import org.devlive.pipeforge.common.plugin.PluginDescriptor;
 import org.jspecify.annotations.Nullable;
 
@@ -37,8 +38,20 @@ public final class PluginDocs {
 
     private PluginDocs() {}
 
-    /** Builds the documentation model. */
+    /** Builds the documentation model of a plugin without a type mapping table. */
     public static Map<String, Object> model(PluginDescriptor descriptor, List<PluginInspector.Inspected> components) {
+        return model(descriptor, components, null);
+    }
+
+    /**
+     * Builds the documentation model.
+     *
+     * @param typeMapping the plugin's {@link TypeMappingTable}, shown as the type mapping of its page
+     */
+    public static Map<String, Object> model(
+            PluginDescriptor descriptor,
+            List<PluginInspector.Inspected> components,
+            @Nullable TypeMappingTable typeMapping) {
         Map<String, Object> model = new LinkedHashMap<>();
         model.put("format", FORMAT_VERSION);
         model.put("id", descriptor.id());
@@ -64,7 +77,30 @@ public final class PluginDocs {
             list.add(component(component));
         }
         model.put("components", list);
+        if (typeMapping != null) {
+            model.put("typeMapping", typeMapping.model());
+        }
         return model;
+    }
+
+    /**
+     * The type mapping table a plugin's classes carry ({@link TypeMappingTable#RESOURCE}), or
+     * {@code null} without one; what is wrong with it goes into {@code problems}.
+     */
+    public static @Nullable TypeMappingTable typeMapping(ClassLoader loader, List<String> problems)
+            throws java.io.IOException {
+        java.net.URL resource = loader.getResource(TypeMappingTable.RESOURCE);
+        if (resource == null) {
+            return null;
+        }
+        String text;
+        try (java.io.InputStream in = resource.openStream()) {
+            text = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        }
+        List<String> found = new ArrayList<>();
+        TypeMappingTable table = TypeMappingTable.parse(text, found);
+        found.forEach(problem -> problems.add(TypeMappingTable.RESOURCE + ": " + problem));
+        return found.isEmpty() ? table : null;
     }
 
     private static Map<String, Object> component(PluginInspector.Inspected inspected) {

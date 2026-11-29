@@ -104,15 +104,15 @@ describe("plugin data", () => {
     const root = mkdtempSync(join(tmpdir(), "plugins-"));
     const module = join(root, "pipeforge-connectors", "connector-fake");
     mkdirSync(join(module, "src", "generated", "plugin-docs"), { recursive: true });
-    mkdirSync(join(module, "src", "main", "plugin"), { recursive: true });
     mkdirSync(join(root, "pipeforge-connectors", "node_modules", "x"), { recursive: true });
     writeFileSync(
       join(module, "src", "generated", "plugin-docs", "fake.json"),
-      JSON.stringify({ format: 1, id: "fake", components: [] }),
-    );
-    writeFileSync(
-      join(module, "src", "main", "plugin", "type-mapping.yaml"),
-      "read:\n  - { external: INT, logical: INT32 }\n",
+      JSON.stringify({
+        format: 1,
+        id: "fake",
+        components: [],
+        typeMapping: { dialect: "fake", read: [{ native: "INT", logical: "INT32" }], write: [] },
+      }),
     );
     writeFileSync(join(module, "src", "generated", "plugin-docs", "README.txt"), "ignored");
 
@@ -122,7 +122,7 @@ describe("plugin data", () => {
       id: "fake",
       module: "pipeforge-connectors/connector-fake",
       source: "pipeforge-connectors/connector-fake/src/generated/plugin-docs/fake.json",
-      typeMapping: { read: [{ external: "INT", logical: "INT32" }] },
+      typeMapping: { dialect: "fake", read: [{ native: "INT", logical: "INT32" }], write: [] },
       changelog: [],
     });
 

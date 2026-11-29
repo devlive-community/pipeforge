@@ -107,6 +107,7 @@ public class JdbcSink implements Sink<Void, Void>, org.devlive.pipeforge.api.cap
         JdbcSchemas.Described target = JdbcSchemas.describe(
                 connection, dialect, config.table(), config.connection().target());
         List<String> columns = new ArrayList<>();
+        List<JdbcColumn> natives = new ArrayList<>();
         for (Column column : input.columns()) {
             Column match = target.table().columns().stream()
                     .filter(c -> c.name().equals(column.name()))
@@ -120,12 +121,16 @@ public class JdbcSink implements Sink<Void, Void>, org.devlive.pipeforge.api.cap
                             .scope(ErrorScope.node(config.node()))
                             .build());
             columns.add(match.name());
+            natives.add(target.nativeOf(match.name()));
         }
-        return new Target(dialect.insertStatement(target.physical(), columns), input);
+        return new Target(dialect.insertStatement(target.physical(), columns), input, natives);
     }
 
-    /** The insert statement and the table whose rows it binds. */
-    record Target(String insert, CatalogTable input) {}
+    /**
+     * The insert statement, the table whose rows it binds and the target's native column of each
+     * of its columns.
+     */
+    record Target(String insert, CatalogTable input, List<JdbcColumn> natives) {}
 
     @Override
     public SinkWriter<Void, Void> createWriter(WriterContext context, List<Void> restored) {

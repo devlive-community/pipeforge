@@ -16,7 +16,6 @@ import org.devlive.pipeforge.api.row.TableId;
 import org.devlive.pipeforge.api.sink.SinkWriter;
 import org.devlive.pipeforge.api.sink.WriterContext;
 import org.devlive.pipeforge.api.table.CatalogTable;
-import org.devlive.pipeforge.api.type.DataType;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -56,7 +55,9 @@ public final class JdbcBatchWriter
     private final JdbcDialect dialect;
     private final WriterContext context;
     private final CatalogTable input;
-    private final List<DataType> types = new ArrayList<>();
+    /** The writer of every input column into its target column, made with the insert statement. */
+    private List<JdbcValueWriter> writers = List.of();
+
     private final List<Row> batch = new ArrayList<>();
     private @Nullable Connection connection;
     private @Nullable PreparedStatement insert;
@@ -77,7 +78,6 @@ public final class JdbcBatchWriter
         this.dialect = sink.dialect();
         this.context = context;
         this.input = input;
-        input.columns().forEach(c -> types.add(c.type()));
     }
 
     @Override
@@ -236,12 +236,20 @@ public final class JdbcBatchWriter
         if (!rows.isEmpty()) {
             PreparedStatement statement = insert;
             if (statement == null) {
-                statement = open.prepareStatement(sink.target(open, input).insert());
+                JdbcSink.Target target = sink.target(open, input);
+                JdbcTypeConverter types = dialect.types(config.types());
+                List<JdbcValueWriter> made = new ArrayList<>();
+                for (int i = 0; i < input.columns().size(); i++) {
+                    made.add(types.valueWriter(
+                            input.columns().get(i), target.natives().get(i)));
+                }
+                writers = made;
+                statement = open.prepareStatement(target.insert());
                 insert = statement;
             }
             for (Row row : rows) {
-                for (int i = 0; i < types.size(); i++) {
-                    dialect.write(statement, i + 1, row.get(i), types.get(i));
+                for (int i = 0; i < writers.size(); i++) {
+                    writers.get(i).write(statement, i + 1, row.get(i));
                 }
                 statement.addBatch();
             }

@@ -122,6 +122,7 @@ PipeForge 模块，其他 PipeForge 模块仍然一律拒绝，`pipeforge-api` �
 | 依赖隔离 | `pipeforge-api` 或 `pipeforge-common` 不是 `provided` 范围，依赖了其他 PipeForge 模块（引擎、core），或者某个 jar 中包含 PipeForge 的类 |
 | 重复类 | 同一个类在插件自身的类和 `lib/` 中的 jar 里出现了两次 |
 | 组件 | 类不存在、没有实现对应类型的工厂接口、没有公开的无参构造方法，或者 `identifier()` 与描述文件不一致 |
+| 类型映射 | `META-INF/pipeforge/type-mapping.yaml` 不合法：某一行缺少字段、逻辑类型或模式无法解析、`jdbc` 不是 `java.sql.Types` 中的名称，或者带条件的写入行没有与之匹配的 `example` |
 
 所有问题会一次性列出：
 
@@ -147,7 +148,7 @@ PipeForge 模块，其他 PipeForge 模块仍然一律拒绝，`pipeforge-api` �
 ## 文档数据
 
 `pipeforge:docs` 导出插件文档页中由代码生成、不允许手写的部分：每个选项的类型、默认值、要求（`required`、`optional`、
-`one-of`、`conditional`）、取值范围、可选值和说明；互斥组；条件规则；原生配置命名空间；以及每个组件的能力（从工厂方法返回的类型中读取）。
+`one-of`、`conditional`）、取值范围、可选值和说明；互斥组；条件规则；原生配置命名空间；每个组件的能力（从工厂方法返回的类型中读取）；以及插件带有 `META-INF/pipeforge/type-mapping.yaml` 时的类型映射表。
 敏感选项的默认值永远不会被导出。
 
 本仓库中的插件把这些数据提交为 `src/generated/plugin-docs/<id>.json`，文档站从这里读取；插件的构建中以 `pipeforge.docs.check`

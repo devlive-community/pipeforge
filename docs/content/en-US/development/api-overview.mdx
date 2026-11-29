@@ -24,7 +24,7 @@ same plugin can therefore run on the PipeForge engine and, later, on Flink or Sp
 | Package | Contents |
 |---|---|
 | `api.row` | `Row`, `GenericRow`, `RowKind`, `TableId` |
-| `api.type` | `DataType`, `DataTypes` (factory and parser), `TypeRoot` |
+| `api.type` | `DataType`, `DataTypes` (factory and parser), `TypeRoot`, `TypeConverter`, `TypeMappingTable` |
 | `api.table` | `Column`, `CatalogTable`, `SchemaChangeEvent` and its nine event types |
 | `api.source` | `Source`, `SplitEnumerator`, `SourceReader`, `ReaderOutput`, `SourceSplit`, contexts |
 | `api.transform` | `Transform`, `Collector`, `TransformContext` |
@@ -325,6 +325,20 @@ public interface TypeConverter<NativeT> {
 - **Native types.** `NativeTypes.withNativeType` records the native type of a column in its options
   (`native-type`); `NativeTypes.unsupported` reads a type the connector does not know as `STRING`
   or `BYTES` and marks it `unsupported-native-type`.
+- **Mapping table.** Ship the mapping as `META-INF/pipeforge/type-mapping.yaml`;
+  `TypeMappingTable.parse` reads and checks it, the build exports it to the plugin page, and the
+  plugin's tests compare it with the converter. In patterns, `n`, `p` and `s` stand for a length, a
+  precision and a scale, and a write row with conditions or placeholders gives an `example`:
+
+  ```yaml
+  dialect: mysql
+  read:
+    - { native: "DECIMAL(p,s)", jdbc: DECIMAL, logical: "DECIMAL(p,s)" }
+    - { native: GEOMETRY, jdbc: BINARY, logical: STRING, unsupported: true }
+  write:
+    - { logical: "STRING(<=16383)", native: "VARCHAR(n)", example: "STRING(255)" }
+    - { logical: STRING, native: LONGTEXT }
+  ```
 
 See [type mapping](../concepts/type-mapping) for the rules a converter follows.
 

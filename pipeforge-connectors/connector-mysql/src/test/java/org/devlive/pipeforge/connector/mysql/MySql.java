@@ -21,6 +21,7 @@ import org.devlive.pipeforge.api.table.CatalogTable;
 import org.devlive.pipeforge.api.type.DataType;
 import org.devlive.pipeforge.connector.jdbc.JdbcConnectionConfig;
 import org.devlive.pipeforge.connector.jdbc.JdbcConnections;
+import org.devlive.pipeforge.connector.jdbc.JdbcTypeSettings;
 import org.testcontainers.mysql.MySQLContainer;
 
 /** Tables of the tests on a MySQL server, as its root user: created from catalog tables and filled. */
@@ -110,8 +111,12 @@ final class MySql {
             List<Row> batch = new ArrayList<>();
             for (Row row : rows) {
                 for (int i = 0; i < table.columns().size(); i++) {
-                    DIALECT.write(
-                            insert, i + 1, row.get(i), table.columns().get(i).type());
+                    DIALECT.types(JdbcTypeSettings.DEFAULT)
+                            .writeValue(
+                                    insert,
+                                    i + 1,
+                                    row.get(i),
+                                    table.columns().get(i).type());
                 }
                 insert.addBatch();
                 batch.add(row);
@@ -145,7 +150,8 @@ final class MySql {
             while (rs.next()) {
                 Object[] values = new Object[table.columns().size()];
                 for (int i = 0; i < values.length; i++) {
-                    values[i] = reading.read(rs, i + 1, table.columns().get(i).type());
+                    values[i] = reading.types(JdbcTypeSettings.DEFAULT)
+                            .readValue(rs, i + 1, table.columns().get(i).type());
                 }
                 rows.add(org.devlive.pipeforge.api.row.GenericRow.of(table.id(), values));
             }

@@ -56,6 +56,12 @@ sink:
 与 [JDBC Source](../source/jdbc#数据源配置) 相同：`url`、`username`、`password`，有多个驱动接受该 URL 时用 `driver` 指定，
 驱动属性写在 `jdbc.properties.<名称>` 中原样传递。批次是否作为一条语句发送取决于驱动；有些驱动需要设置某个属性，在这里设置即可。
 
+### 取值与时区
+
+写入时按映射把值写进目标表的列，每一列的写入器在写第一批数据时生成一次。写入不带时区的列时，瞬时值（`TIMESTAMP_LTZ`）取作业
+`env.timezone` 下的本地时间；把本地 `TIMESTAMP` 写入带时区的列时，按该时区解释。`type.lossy`、`type.string-length-unit` 和 `type-hints`
+在计划阶段校验；Sink 能够建表（随保存模式加入）后，由它们决定所建表的原生类型（见[类型映射](../../concepts/type-mapping)）。
+
 ## 节点选项
 
 <PluginOptions plugin="jdbc" component="sink" />

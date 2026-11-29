@@ -134,6 +134,7 @@ that marker in compile or runtime scope, and still refuses every other PipeForge
 | Isolation | `pipeforge-api` or `pipeforge-common` is not `provided`, another PipeForge module (engine, core) is a dependency, or a jar contains PipeForge classes |
 | Duplicate classes | The same class exists twice among the plugin classes and the jars in `lib/` |
 | Components | A class is missing, does not implement the factory interface of its type, has no public no-argument constructor, or its `identifier()` differs from the descriptor |
+| Type mapping | `META-INF/pipeforge/type-mapping.yaml` is not valid: a row lacks a field, a logical type or pattern does not parse, a `jdbc` name is not a `java.sql.Types` name, or a conditional write row has no `example` that matches it |
 
 All problems are reported at once:
 
@@ -163,8 +164,9 @@ course of a whole plugin.
 `pipeforge:docs` exports what the plugin page generates instead of hand-writing: every option with
 type, default value, requirement (`required`, `optional`, `one-of`, `conditional`), range, allowed
 values and description; exclusive groups; conditional rules; native namespaces; and the
-capabilities of each component, read from the type its factory method returns. Sensitive defaults
-are never exported.
+capabilities of each component, read from the type its factory method returns; and the type mapping
+table, when the plugin has `META-INF/pipeforge/type-mapping.yaml`. Sensitive defaults are never
+exported.
 
 Plugins in this repository commit the data as `src/generated/plugin-docs/<id>.json`, where the
 documentation site reads it, and run `docs` with `pipeforge.docs.check` in their build. A change of

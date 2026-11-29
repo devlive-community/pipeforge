@@ -35,6 +35,12 @@ public final class JdbcGenericSourceFactory implements SourceFactory {
 
     @Override
     public JdbcSource createSource(FactoryContext context) {
-        return new JdbcSource(JdbcSourceConfig.of(context.options(), DIALECT, context.nodeName()), DIALECT);
+        return new JdbcSource(
+                JdbcSourceConfig.of(
+                        context.options(),
+                        DIALECT,
+                        context.nodeName(),
+                        context.job().timeZone()),
+                DIALECT);
     }
 }

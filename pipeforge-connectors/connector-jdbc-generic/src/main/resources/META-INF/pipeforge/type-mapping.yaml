@@ -1,0 +1,53 @@
+#
+# Copyright (c) 2026 devlive-community/pipeforge
+#
+# Licensed under the MIT License. See the LICENSE file in the
+# project root for full license text.
+#
+# The type mapping of the plugin (see TypeMappingTable): the plugin page shows it, and the tests
+# check that the dialect does what it says. n stands for a length, p for a precision, s for a scale.
+
+dialect: jdbc
+read:
+  - { native: BOOLEAN, jdbc: BOOLEAN, logical: BOOLEAN }
+  - { native: BIT, jdbc: BIT, logical: BOOLEAN }
+  - { native: TINYINT, jdbc: TINYINT, logical: INT8 }
+  - { native: SMALLINT, jdbc: SMALLINT, logical: INT16 }
+  - { native: INTEGER, jdbc: INTEGER, logical: INT32 }
+  - { native: BIGINT, jdbc: BIGINT, logical: INT64 }
+  - { native: REAL, jdbc: REAL, logical: FLOAT32 }
+  - { native: FLOAT, jdbc: FLOAT, logical: FLOAT64 }
+  - { native: DOUBLE PRECISION, jdbc: DOUBLE, logical: FLOAT64 }
+  - { native: "DECIMAL(p, s)", jdbc: DECIMAL, logical: "DECIMAL(p, s)" }
+  - { native: "NUMERIC(p, s)", jdbc: NUMERIC, logical: "DECIMAL(p, s)" }
+  - { native: NUMERIC, jdbc: NUMERIC, logical: "DECIMAL(38, 0)", note: "without a precision, or wider than 38 digits: as much as fits" }
+  - { native: "CHAR(n)", jdbc: CHAR, logical: "STRING(n)" }
+  - { native: "VARCHAR(n)", jdbc: VARCHAR, logical: "STRING(n)" }
+  - { native: "NVARCHAR(n)", jdbc: NVARCHAR, logical: "STRING(n)" }
+  - { native: CLOB, jdbc: CLOB, logical: STRING }
+  - { native: "BINARY(n)", jdbc: BINARY, logical: "BYTES(n)" }
+  - { native: "VARBINARY(n)", jdbc: VARBINARY, logical: "BYTES(n)" }
+  - { native: BLOB, jdbc: BLOB, logical: BYTES }
+  - { native: DATE, jdbc: DATE, logical: DATE }
+  - { native: "TIME(p)", jdbc: TIME, logical: "TIME(p)" }
+  - { native: "TIMESTAMP(p)", jdbc: TIMESTAMP, logical: "TIMESTAMP(p)" }
+  - { native: "TIMESTAMP(p) WITH TIME ZONE", jdbc: TIMESTAMP_WITH_TIMEZONE, logical: "TIMESTAMP_LTZ(p)" }
+  - { native: GEOMETRY, jdbc: OTHER, logical: STRING, unsupported: true, note: "any type the dialect does not know: its text" }
+write:
+  - { logical: BOOLEAN, native: BOOLEAN }
+  - { logical: INT8, native: TINYINT }
+  - { logical: INT16, native: SMALLINT }
+  - { logical: INT32, native: INTEGER }
+  - { logical: INT64, native: BIGINT }
+  - { logical: FLOAT32, native: REAL }
+  - { logical: FLOAT64, native: DOUBLE PRECISION }
+  - { logical: DECIMAL, native: "DECIMAL(p, s)", example: "DECIMAL(10, 2)" }
+  - { logical: "STRING(<2147483647)", native: "VARCHAR(n)", example: "STRING(255)", note: "a string of any length" }
+  - { logical: STRING, native: CLOB }
+  - { logical: JSON, native: CLOB }
+  - { logical: "BYTES(<2147483647)", native: "VARBINARY(n)", example: "BYTES(16)" }
+  - { logical: BYTES, native: BLOB }
+  - { logical: DATE, native: DATE }
+  - { logical: TIME, native: "TIME(p)", example: "TIME(3)" }
+  - { logical: TIMESTAMP, native: "TIMESTAMP(p)", example: "TIMESTAMP(6)" }
+  - { logical: TIMESTAMP_LTZ, native: "TIMESTAMP(p) WITH TIME ZONE", example: "TIMESTAMP_LTZ(6)" }

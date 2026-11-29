@@ -23,7 +23,7 @@ order: 40
 | 包 | 内容 |
 |---|---|
 | `api.row` | `Row`、`GenericRow`、`RowKind`、`TableId` |
-| `api.type` | `DataType`、`DataTypes`（工厂与解析器）、`TypeRoot` |
+| `api.type` | `DataType`、`DataTypes`（工厂与解析器）、`TypeRoot`、`TypeConverter`、`TypeMappingTable` |
 | `api.table` | `Column`、`CatalogTable`、`SchemaChangeEvent` 及其九种事件 |
 | `api.source` | `Source`、`SplitEnumerator`、`SourceReader`、`ReaderOutput`、`SourceSplit` 以及各种上下文 |
 | `api.transform` | `Transform`、`Collector`、`TransformContext` |
@@ -267,6 +267,18 @@ public interface TypeConverter<NativeT> {
   `type-hints.rules`）和 `TypeOptions.SOURCE`（`type.zero-date`）。
 - **原生类型。** `NativeTypes.withNativeType` 把列的原生类型记在列选项中（`native-type`）；`NativeTypes.unsupported`
   把连接器不认识的类型读为 `STRING` 或 `BYTES`，并标记 `unsupported-native-type`。
+- **映射表。** 把映射放在 `META-INF/pipeforge/type-mapping.yaml` 中；`TypeMappingTable.parse` 读取并校验它，构建时导出到插件页，
+  插件的测试把它与转换器比对。模式中的 `n`、`p`、`s` 分别代表长度、精度和小数位数，带条件或占位符的写入行要给出 `example`：
+
+  ```yaml
+  dialect: mysql
+  read:
+    - { native: "DECIMAL(p,s)", jdbc: DECIMAL, logical: "DECIMAL(p,s)" }
+    - { native: GEOMETRY, jdbc: BINARY, logical: STRING, unsupported: true }
+  write:
+    - { logical: "STRING(<=16383)", native: "VARCHAR(n)", example: "STRING(255)" }
+    - { logical: STRING, native: LONGTEXT }
+  ```
 
 规则详见[类型映射](../concepts/type-mapping)。
 

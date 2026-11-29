@@ -23,7 +23,6 @@ import org.devlive.pipeforge.api.source.ReaderContext;
 import org.devlive.pipeforge.api.source.ReaderOutput;
 import org.devlive.pipeforge.api.source.SourceReader;
 import org.devlive.pipeforge.api.table.CatalogTable;
-import org.devlive.pipeforge.api.type.DataType;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -45,17 +44,18 @@ public final class JdbcSourceReader implements SourceReader<JdbcSplit> {
     /** Rows emitted per poll, so that the task can take its mail between them. */
     static final int ROWS_PER_POLL = 256;
 
-    /** A table as the reader reads it: its produced schema, its name in SQL and its column types. */
-    private record Target(CatalogTable table, @Nullable TableId physical, List<DataType> types) {
-        static Target of(CatalogTable table, @Nullable TableId physical) {
-            List<DataType> types = new ArrayList<>();
-            table.columns().forEach(c -> types.add(c.type()));
-            return new Target(table, physical, List.copyOf(types));
+    /** A table as the reader reads it: its produced schema, its name in SQL and the reader of each column. */
+    private record Target(CatalogTable table, @Nullable TableId physical, List<JdbcValueReader> readers) {
+        static Target of(CatalogTable table, @Nullable TableId physical, JdbcTypeConverter types) {
+            List<JdbcValueReader> readers = new ArrayList<>();
+            table.columns().forEach(c -> readers.add(types.valueReader(c)));
+            return new Target(table, physical, List.copyOf(readers));
         }
     }
 
     private final JdbcSourceConfig config;
     private final JdbcDialect dialect;
+    private final JdbcTypeConverter types;
     private final ReaderContext context;
     private final Deque<JdbcSplit> splits = new ArrayDeque<>();
     private final Map<TableId, Target> tables = new HashMap<>();
@@ -84,6 +84,7 @@ public final class JdbcSourceReader implements SourceReader<JdbcSplit> {
     JdbcSourceReader(JdbcSourceConfig config, JdbcDialect dialect, ReaderContext context) {
         this.config = config;
         this.dialect = dialect;
+        this.types = dialect.types(config.types());
         this.context = context;
     }
 
@@ -144,9 +145,9 @@ public final class JdbcSourceReader implements SourceReader<JdbcSplit> {
                         request();
                         return PollStatus.MORE_AVAILABLE;
                     }
-                    values = new Object[reading.types().size()];
+                    values = new Object[reading.readers().size()];
                     for (int c = 0; c < values.length; c++) {
-                        values[c] = dialect.read(result, c + 1, reading.types().get(c));
+                        values[c] = reading.readers().get(c).read(result, c + 1);
                     }
                 }
                 if (keyColumn >= 0) {
@@ -230,7 +231,8 @@ public final class JdbcSourceReader implements SourceReader<JdbcSplit> {
                 described = Target.of(
                         JdbcSchemas.describeQuery(
                                 open, dialect, java.util.Objects.requireNonNull(config.query()), config.produced()),
-                        null);
+                        null,
+                        types);
                 query = described;
             }
             return described;
@@ -239,7 +241,7 @@ public final class JdbcSourceReader implements SourceReader<JdbcSplit> {
         if (described == null) {
             JdbcSchemas.Described found = JdbcSchemas.describe(
                     open, dialect, table, config.connection().target());
-            described = Target.of(found.table(), found.physical());
+            described = Target.of(found.table(), found.physical(), types);
             tables.put(table, described);
         }
         return described;

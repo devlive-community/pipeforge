@@ -62,6 +62,11 @@ sink:
 `allowLoadLocalInfile`、`allowUrlInLocalInfile` 和 `autoReconnect` 是受控属性：设置它们会以 `PF-CONF-0003` 失败，
 因为它们会让数据库读取 Worker 上的文件，或掩盖断开的连接。密码不会出现在日志、指标和导出的作业中。
 
+### 取值与时区
+
+插件不认识的类型读为文本，并在计划的 Schema 中标记 `unsupported-native-type`。`type.zero-date` 决定 MySQL 的零日期 `0000-00-00`
+读为什么：`null`（默认）、`fail`（坏行，`PF-TYPE-0004`）或 `epoch`。详见[类型映射](../../concepts/type-mapping)。
+
 ## 节点选项
 
 <PluginOptions plugin="mysql" component="source" />

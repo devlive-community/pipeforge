@@ -56,6 +56,10 @@ sink:
 `sslpasswordcallback`、`authenticationPluginClassName`）以及会写文件的属性（`loggerFile`）是受控属性：设置它们会以 `PF-CONF-0003` 失败。
 TLS 通过常用的 `ssl`、`sslmode` 和 `sslrootcert` 属性配置。密码不会出现在日志、指标和导出的作业中。
 
+### 取值与时区
+
+插件不认识的类型读为文本，并在计划的 Schema 中标记 `unsupported-native-type`。详见[类型映射](../../concepts/type-mapping)。
+
 ## 节点选项
 
 <PluginOptions plugin="postgres" component="source" />

@@ -27,6 +27,7 @@ import org.jspecify.annotations.Nullable;
  * @param maxGroupRows rows with the same split column value after which a split gives up resuming
  *     exactly
  * @param node the node name, for errors
+ * @param types the job's time zone and the type options of the node
  */
 public record JdbcSourceConfig(
         JdbcConnectionConfig connection,
@@ -40,7 +41,8 @@ public record JdbcSourceConfig(
         int splitCount,
         int fetchSize,
         int maxGroupRows,
-        String node)
+        String node,
+        JdbcTypeSettings types)
         implements Serializable {
 
     public JdbcSourceConfig {
@@ -53,7 +55,13 @@ public record JdbcSourceConfig(
         return !include.isEmpty();
     }
 
+    /** The settings of a node of a job in UTC. */
     public static JdbcSourceConfig of(ReadonlyConfig config, JdbcDialect dialect, String node) {
+        return of(config, dialect, node, java.time.ZoneId.of("UTC"));
+    }
+
+    /** The settings of a node of a job in time zone {@code zone}. */
+    public static JdbcSourceConfig of(ReadonlyConfig config, JdbcDialect dialect, String node, java.time.ZoneId zone) {
         String table = config.get(JdbcOptions.TABLE);
         TableId id = table == null ? null : TableId.parse(table);
         return new JdbcSourceConfig(
@@ -68,6 +76,7 @@ public record JdbcSourceConfig(
                 config.get(JdbcOptions.SPLIT_COUNT),
                 config.get(JdbcOptions.FETCH_SIZE),
                 config.get(JdbcOptions.RESUME_MAX_GROUP_ROWS),
-                node);
+                node,
+                JdbcTypeSettings.of(config, zone));
     }
 }
