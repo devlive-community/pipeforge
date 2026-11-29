@@ -26,6 +26,7 @@ import org.devlive.pipeforge.engine.rpc.ChainDescriptor;
 import org.devlive.pipeforge.engine.rpc.JobMasterGateway;
 import org.devlive.pipeforge.engine.rpc.OperatorEvent;
 import org.devlive.pipeforge.engine.rpc.OperatorSnapshot;
+import org.devlive.pipeforge.engine.rpc.OutputSnapshot;
 import org.devlive.pipeforge.engine.rpc.SerializedValue;
 import org.devlive.pipeforge.engine.rpc.TaskDeployment;
 import org.jspecify.annotations.Nullable;
@@ -438,6 +439,12 @@ final class OperatorChain {
     long backpressureNanos() {
         NetworkOutput current = outputs;
         return current == null ? 0 : current.backpressureNanos();
+    }
+
+    /** Where the rows of every output of the chain went; empty for a chain that ends with a sink. */
+    List<OutputSnapshot> outputs() {
+        NetworkOutput current = outputs;
+        return current == null ? List.of() : current.outputs();
     }
 
     long bytesSent() {

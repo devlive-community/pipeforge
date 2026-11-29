@@ -14,11 +14,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import org.devlive.pipeforge.core.plan.PlannedNode;
+import org.devlive.pipeforge.engine.api.EdgeMetrics;
 import org.devlive.pipeforge.engine.api.JobMetrics;
 import org.devlive.pipeforge.engine.api.NodeMetrics;
 import org.devlive.pipeforge.engine.api.Rate;
+import org.devlive.pipeforge.engine.api.SubtaskMetrics;
 import org.devlive.pipeforge.engine.master.graph.JobGraph;
 import org.devlive.pipeforge.engine.rpc.OperatorSnapshot;
+import org.devlive.pipeforge.engine.rpc.OutputSnapshot;
 import org.devlive.pipeforge.engine.rpc.TaskMetricsSnapshot;
 
 /**
@@ -58,7 +61,12 @@ final class MetricsAggregator {
     private boolean twoPhase;
     private boolean committed;
 
+    private final JobGraph graph;
+    /** The worker of every task that reported, by task. */
+    private final Map<String, String> workers = new HashMap<>();
+
     MetricsAggregator(JobGraph graph, long startedNanos) {
+        this.graph = graph;
         int tasksTotal = 0;
         for (JobGraph.Vertex vertex : graph.vertices()) {
             offsets.put(vertex.id(), nodes.size());
@@ -71,7 +79,75 @@ final class MetricsAggregator {
     }
 
     void update(String vertex, int subtask, TaskMetricsSnapshot metrics) {
+        update(vertex, subtask, "local", metrics);
+    }
+
+    /** The latest report of a task, from the worker it runs on. */
+    void update(String vertex, int subtask, String worker, TaskMetricsSnapshot metrics) {
         tasks.put(vertex + "/" + subtask, metrics);
+        workers.put(vertex + "/" + subtask, worker);
+    }
+
+    /** The tasks that reported, by vertex in the order of the graph and by subtask. */
+    List<SubtaskMetrics> subtasks() {
+        List<SubtaskMetrics> subtasks = new ArrayList<>();
+        for (JobGraph.Vertex vertex : graph.vertices()) {
+            for (int i = 0; i < vertex.parallelism(); i++) {
+                String key = vertex.id() + "/" + i;
+                TaskMetricsSnapshot task = tasks.get(key);
+                if (task == null) {
+                    continue;
+                }
+                List<OperatorSnapshot> operators = task.operators();
+                long in = operators.isEmpty() ? 0 : operators.get(0).rowsIn();
+                long out = operators.isEmpty()
+                        ? 0
+                        : operators.get(operators.size() - 1).rowsOut();
+                subtasks.add(new SubtaskMetrics(
+                        vertex.id(),
+                        i,
+                        workers.getOrDefault(key, "local"),
+                        in,
+                        out,
+                        TimeUnit.NANOSECONDS.toMillis(task.runningNanos()),
+                        TimeUnit.NANOSECONDS.toMillis(task.idleNanos()),
+                        TimeUnit.NANOSECONDS.toMillis(task.backpressuredNanos())));
+            }
+        }
+        return subtasks;
+    }
+
+    /**
+     * The edges between vertices, summed over the tasks of their source: output {@code i} of a
+     * task is the {@code i}-th edge that leaves its vertex.
+     */
+    List<EdgeMetrics> edges() {
+        List<EdgeMetrics> edges = new ArrayList<>();
+        for (JobGraph.Edge edge : graph.edges()) {
+            int index = graph.outputs(edge.source()).indexOf(edge);
+            int parallelism = graph.vertex(edge.source()).orElseThrow().parallelism();
+            long local = 0;
+            long remote = 0;
+            long wait = 0;
+            int queued = 0;
+            for (int i = 0; i < parallelism; i++) {
+                TaskMetricsSnapshot task = tasks.get(edge.source() + "/" + i);
+                if (task == null) {
+                    continue;
+                }
+                for (OutputSnapshot output : task.outputs()) {
+                    if (output.index() == index) {
+                        local += output.localBytes();
+                        remote += output.remoteBytes();
+                        wait += output.creditWaitNanos();
+                        queued += output.queuedBuffers();
+                    }
+                }
+            }
+            edges.add(new EdgeMetrics(
+                    edge.source(), edge.target(), local, remote, TimeUnit.NANOSECONDS.toMillis(wait), queued));
+        }
+        return edges;
     }
 
     /** The latest report of a task, or {@code null} before its first. */
@@ -231,35 +307,44 @@ final class MetricsAggregator {
         }
 
         return new JobMetrics(
-                TimeUnit.NANOSECONDS.toMillis(elapsed),
-                read,
-                written,
-                totalFiltered,
-                totalExpanded,
-                failed,
-                inFlight,
-                new Rate(currentRead, averageRead, peakRead),
-                new Rate(currentWritten, averageWritten, peakWritten),
-                TimeUnit.NANOSECONDS.toMillis(readerWait),
-                TimeUnit.NANOSECONDS.toMillis(writerWait),
-                parallelism,
-                tasksRunning,
-                nodeMetrics,
-                exchanged,
-                TimeUnit.NANOSECONDS.toMillis(backpressured),
-                running == 0 ? -1 : Math.min(1.0, (double) backpressured / running),
-                queueDepth,
-                queueCapacity,
-                splitsAssigned,
-                splitsFinished,
-                TimeUnit.NANOSECONDS.toMillis(running),
-                memory,
-                totalDirty,
-                samples.stream()
-                        .sorted(java.util.Comparator.comparingLong(org.devlive.pipeforge.core.dirty.DirtySample::atMs))
-                        .limit(org.devlive.pipeforge.core.dirty.DirtySample.MAX_SAMPLES)
-                        .toList(),
-                TimeUnit.NANOSECONDS.toMillis(throttled));
+                        TimeUnit.NANOSECONDS.toMillis(elapsed),
+                        read,
+                        written,
+                        totalFiltered,
+                        totalExpanded,
+                        failed,
+                        inFlight,
+                        new Rate(currentRead, averageRead, peakRead),
+                        new Rate(currentWritten, averageWritten, peakWritten),
+                        TimeUnit.NANOSECONDS.toMillis(readerWait),
+                        TimeUnit.NANOSECONDS.toMillis(writerWait),
+                        parallelism,
+                        tasksRunning,
+                        nodeMetrics,
+                        exchanged,
+                        TimeUnit.NANOSECONDS.toMillis(backpressured),
+                        running == 0 ? -1 : Math.min(1.0, (double) backpressured / running),
+                        queueDepth,
+                        queueCapacity,
+                        splitsAssigned,
+                        splitsFinished,
+                        TimeUnit.NANOSECONDS.toMillis(running),
+                        memory,
+                        totalDirty,
+                        samples.stream()
+                                .sorted(java.util.Comparator.comparingLong(
+                                        org.devlive.pipeforge.core.dirty.DirtySample::atMs))
+                                .limit(org.devlive.pipeforge.core.dirty.DirtySample.MAX_SAMPLES)
+                                .toList(),
+                        TimeUnit.NANOSECONDS.toMillis(throttled))
+                .withTasks(subtasks(), phase == Phase.RUNNING ? edges() : ended(edges()));
+    }
+
+    /** The edges of a job that ended: nothing waits on them any more. */
+    private static List<EdgeMetrics> ended(List<EdgeMetrics> edges) {
+        return edges.stream()
+                .map(e -> new EdgeMetrics(e.source(), e.target(), e.localBytes(), e.remoteBytes(), e.creditWaitMs(), 0))
+                .toList();
     }
 
     private Sample secondToLast() {

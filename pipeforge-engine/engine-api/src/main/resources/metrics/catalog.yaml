@@ -6,12 +6,12 @@
 #
 # The metrics the engine reports. The metrics reference of the documentation site is generated
 # from this file; MetricCatalogTest checks that every field of JobMetrics, NodeMetrics and Rate
-# is listed here.
+# is listed here, and every field of SubtaskMetrics and EdgeMetrics but the ones that name them.
 #
 #   name:        lower camel case, as in the JSON output
-#   scope:       job | node | worker (the number components of WorkerHealth)
+#   scope:       job | node | subtask | edge | worker (the number components of WorkerHealth)
 #   type:        counter | gauge | meter | timer
-#   unit:        rows | ms | rows/s | ratio | bytes | batches | splits | tasks | checkpoints | id | actions | loaders
+#   unit:        rows | ms | rows/s | ratio | bytes | batches | splits | tasks | checkpoints | id | actions | loaders | buffers
 
 - name: elapsedMs
   scope: job
@@ -300,6 +300,78 @@
   description:
     en-US: "Bad rows the node skipped: they went into it and not out."
     zh-CN: "节点跳过的坏行：它们进入了节点，但没有输出。"
+
+- name: rowsIn
+  scope: subtask
+  type: counter
+  unit: rows
+  description:
+    en-US: "Rows the first node of the task's chain received; for a source, the rows it read. Compare the tasks of one chain to find skew."
+    zh-CN: "Task 所在链的第一个节点收到的行数；Source 为读取的行数。比较同一条链的各个 Task 可以发现倾斜。"
+
+- name: rowsOut
+  scope: subtask
+  type: counter
+  unit: rows
+  description:
+    en-US: "Rows the last node of the task's chain passed on; for a sink, the rows it accepted."
+    zh-CN: "Task 所在链的最后一个节点输出的行数；Sink 为它接受的行数。"
+
+- name: runningMs
+  scope: subtask
+  type: timer
+  unit: ms
+  description:
+    en-US: "Time since the task started running, until it ended: the base of its idle and backpressured shares."
+    zh-CN: "Task 开始运行以来（直到结束）的时间，是空闲与背压占比的基数。"
+
+- name: idleMs
+  scope: subtask
+  type: timer
+  unit: ms
+  description:
+    en-US: "Time the task waited because its source had nothing to read."
+    zh-CN: "Task 因 Source 没有数据可读而等待的时间。"
+
+- name: backpressuredMs
+  scope: subtask
+  type: timer
+  unit: ms
+  description:
+    en-US: "Time the task waited for network buffers: the tasks it sends rows to were slower."
+    zh-CN: "Task 等待网络 Buffer 的时间：它发送数据的下游 Task 更慢。"
+
+- name: localBytes
+  scope: edge
+  type: counter
+  unit: bytes
+  description:
+    en-US: "Bytes of rows that went over the edge to tasks on the same worker, in memory. With remoteBytes, the bytesOut of the last node of the source chain on this edge."
+    zh-CN: "经这条边发往同一 Worker 上 Task 的行的字节数（在内存中传递）。与 remoteBytes 之和等于上游链最后一个节点在这条边上的 bytesOut。"
+
+- name: remoteBytes
+  scope: edge
+  type: counter
+  unit: bytes
+  description:
+    en-US: "Bytes of rows that went over the edge to tasks on other workers, over the network."
+    zh-CN: "经这条边通过网络发往其他 Worker 上 Task 的行的字节数。"
+
+- name: creditWaitMs
+  scope: edge
+  type: timer
+  unit: ms
+  description:
+    en-US: "Time buffers ready to send waited for the credit of their consumers on other workers, summed over the consumers: the consumers were slower than the edge."
+    zh-CN: "已经可以发送的 Buffer 等待其他 Worker 上下游 credit 的时间之和：下游比这条边更慢。"
+
+- name: queuedBuffers
+  scope: edge
+  type: gauge
+  unit: buffers
+  description:
+    en-US: "Data buffers of the edge waiting for their consumers now; buffers that stay queued point to a slow consumer."
+    zh-CN: "这条边上当前等待下游读取的数据 Buffer 数；持续排队说明下游较慢。"
 
 - name: heapUsedBytes
   scope: worker

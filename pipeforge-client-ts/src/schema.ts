@@ -726,6 +726,18 @@ export interface components {
             specified?: boolean;
             to?: string;
         };
+        EdgeMetrics: {
+            /** Format: int64 */
+            creditWaitMs?: number;
+            /** Format: int64 */
+            localBytes?: number;
+            /** Format: int32 */
+            queuedBuffers?: number;
+            /** Format: int64 */
+            remoteBytes?: number;
+            source?: string;
+            target?: string;
+        };
         ErrorCodeInfo: {
             category?: string;
             code?: string;
@@ -1045,6 +1057,7 @@ export interface components {
             /** Format: int64 */
             checkpointFailures?: number;
             dirtySamples?: components["schemas"]["DirtySample"][];
+            edges?: components["schemas"]["EdgeMetrics"][];
             /** Format: int64 */
             elapsedMs?: number;
             /** Format: int64 */
@@ -1086,6 +1099,7 @@ export interface components {
             splitsFinished?: number;
             /** Format: int32 */
             splitsTotal?: number;
+            subtasks?: components["schemas"]["SubtaskMetrics"][];
             /** Format: int32 */
             tasksRunning?: number;
             /** Format: int64 */
@@ -1136,6 +1150,22 @@ export interface components {
             variables?: {
                 [key: string]: string;
             };
+        };
+        SubtaskMetrics: {
+            /** Format: int64 */
+            backpressuredMs?: number;
+            /** Format: int64 */
+            idleMs?: number;
+            /** Format: int64 */
+            rowsIn?: number;
+            /** Format: int64 */
+            rowsOut?: number;
+            /** Format: int64 */
+            runningMs?: number;
+            /** Format: int32 */
+            subtask?: number;
+            vertex?: string;
+            worker?: string;
         };
         Table: {
             columns?: components["schemas"]["Column"][];

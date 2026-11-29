@@ -27,6 +27,7 @@ import java.util.List;
  * @param dirtySamples the first bad rows the task skipped, at most {@link
  *     org.devlive.pipeforge.core.dirty.DirtySample#MAX_SAMPLES}
  * @param throttleWaitNanos time the task thread waited for the rate limit of the job
+ * @param outputs where the rows of every output went, by output index
  */
 public record TaskMetricsSnapshot(
         List<OperatorSnapshot> operators,
@@ -41,13 +42,47 @@ public record TaskMetricsSnapshot(
         int queueCapacity,
         long memoryBytes,
         List<org.devlive.pipeforge.core.dirty.DirtySample> dirtySamples,
-        long throttleWaitNanos) {
+        long throttleWaitNanos,
+        List<OutputSnapshot> outputs) {
 
     public static final TaskMetricsSnapshot EMPTY = new TaskMetricsSnapshot(List.of(), 0, 0, 0, 0);
 
     public TaskMetricsSnapshot {
         operators = List.copyOf(operators);
         dirtySamples = List.copyOf(dirtySamples);
+        outputs = List.copyOf(outputs);
+    }
+
+    /** A snapshot of a task whose outputs are not broken down. */
+    public TaskMetricsSnapshot(
+            List<OperatorSnapshot> operators,
+            long runningNanos,
+            long idleNanos,
+            long readerWaitNanos,
+            long writerWaitNanos,
+            long backpressuredNanos,
+            long bytesSent,
+            long bytesReceived,
+            int queueDepth,
+            int queueCapacity,
+            long memoryBytes,
+            List<org.devlive.pipeforge.core.dirty.DirtySample> dirtySamples,
+            long throttleWaitNanos) {
+        this(
+                operators,
+                runningNanos,
+                idleNanos,
+                readerWaitNanos,
+                writerWaitNanos,
+                backpressuredNanos,
+                bytesSent,
+                bytesReceived,
+                queueDepth,
+                queueCapacity,
+                memoryBytes,
+                dirtySamples,
+                throttleWaitNanos,
+                List.of());
     }
 
     /** A snapshot of a task that was not rate limited. */

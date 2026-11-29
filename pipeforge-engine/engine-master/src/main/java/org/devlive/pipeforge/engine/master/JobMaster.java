@@ -378,7 +378,7 @@ public final class JobMaster {
             TaskState state = states.get(task);
             // a periodic report can arrive after the final one; the final one wins
             if (state != null && !state.isTerminal() && attempt.equals(attempt(task))) {
-                aggregator.update(task.vertex(), task.subtask(), metrics);
+                aggregator.update(task.vertex(), task.subtask(), workerOf(task), metrics);
                 checkDirtyRows();
             }
         });
@@ -649,6 +649,11 @@ public final class JobMaster {
                 graph.vertices().size());
     }
 
+    /** The worker a task runs on, or {@code local} before it has a slot. */
+    private String workerOf(ExecutionGraph.Task task) {
+        return task.slot() < slots.size() ? slots.get(task.slot()).workerId() : "local";
+    }
+
     /** The chain of a vertex, with an output for every edge that leaves it. */
     private ChainDescriptor chain(JobGraph.Vertex vertex) {
         List<ChainDescriptor.Output> outputs = new ArrayList<>();
@@ -709,7 +714,7 @@ public final class JobMaster {
         states.put(task, update.state());
         refreshTasks();
         if (update.metrics() != null) {
-            aggregator.update(task.vertex(), subtask, update.metrics());
+            aggregator.update(task.vertex(), subtask, workerOf(task), update.metrics());
             checkDirtyRows();
         }
         switch (update.state()) {

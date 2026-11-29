@@ -20,9 +20,9 @@ export const METRIC_CATALOG = join(
   "catalog.yaml",
 );
 
-const SCOPE_ORDER = ["job", "node", "worker"];
+const SCOPE_ORDER = ["job", "node", "subtask", "edge", "worker"];
 
-/** Every metric of the catalog, job metrics first, then node and worker metrics, each scope in catalog order. */
+/** Every metric of the catalog, job metrics first, then node, subtask, edge and worker metrics, each scope in catalog order. */
 export function collectMetrics(repoRoot) {
   const file = join(repoRoot, METRIC_CATALOG);
   if (!existsSync(file)) return [];

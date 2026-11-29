@@ -30,12 +30,13 @@ public final class MetricCatalog {
     /** The resource the catalog is read from. */
     public static final String RESOURCE = "metrics/catalog.yaml";
 
-    static final Set<String> SCOPES = Set.of("job", "node", "worker");
+    static final Set<String> SCOPES = Set.of("job", "node", "subtask", "edge", "worker");
     static final Set<String> TYPES = Set.of("counter", "gauge", "meter", "timer");
     static final Set<String> UNITS = Set.of(
             "rows",
             "ms",
             "rows/s",
+            "buffers",
             "ratio",
             "bytes",
             "batches",

@@ -288,6 +288,14 @@ public final class ProtoMapping {
                 .setMemoryBytes(metrics.memoryBytes())
                 .setThrottleWaitNanos(metrics.throttleWaitNanos());
         metrics.dirtySamples().forEach(sample -> builder.addDirtySamples(toProto(sample)));
+        for (OutputSnapshot output : metrics.outputs()) {
+            builder.addOutputs(org.devlive.pipeforge.engine.rpc.proto.EdgeMetrics.newBuilder()
+                    .setOutputIndex(output.index())
+                    .setLocalBytes(output.localBytes())
+                    .setRemoteBytes(output.remoteBytes())
+                    .setCreditWaitNanos(output.creditWaitNanos())
+                    .setQueuedBuffers(output.queuedBuffers()));
+        }
         for (OperatorSnapshot operator : metrics.operators()) {
             builder.addOperators(OperatorMetrics.newBuilder()
                     .setNodeId(operator.node())
@@ -328,7 +336,15 @@ public final class ProtoMapping {
                 metrics.getDirtySamplesList().stream()
                         .map(ProtoMapping::fromProto)
                         .toList(),
-                metrics.getThrottleWaitNanos());
+                metrics.getThrottleWaitNanos(),
+                metrics.getOutputsList().stream()
+                        .map(o -> new OutputSnapshot(
+                                o.getOutputIndex(),
+                                o.getLocalBytes(),
+                                o.getRemoteBytes(),
+                                o.getCreditWaitNanos(),
+                                o.getQueuedBuffers()))
+                        .toList());
     }
 
     public static org.devlive.pipeforge.engine.rpc.proto.DirtySample toProto(

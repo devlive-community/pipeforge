@@ -149,7 +149,7 @@ final class ServerHandler extends SimpleChannelInboundHandler<Frame> {
                     }
                     try {
                         target.view = partition.createView(
-                                request.subpartition(), () -> ctx.executor().execute(() -> send(ctx, target)));
+                                request.subpartition(), () -> ctx.executor().execute(() -> send(ctx, target)), true);
                     } catch (IllegalArgumentException | IllegalStateException e) {
                         outbound.remove(request.channel());
                         ctx.writeAndFlush(

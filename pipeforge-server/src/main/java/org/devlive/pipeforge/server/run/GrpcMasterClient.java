@@ -382,7 +382,27 @@ public final class GrpcMasterClient implements MasterClient {
                 metrics.getLastCompletedCheckpointId(),
                 metrics.getLastCheckpointDurationMs(),
                 metrics.getLastCheckpointSize(),
-                metrics.getCheckpointFailures());
+                metrics.getCheckpointFailures(),
+                metrics.getSubtasksList().stream()
+                        .map(t -> new RunMetrics.SubtaskMetrics(
+                                t.getVertexId(),
+                                t.getSubtask(),
+                                t.getWorkerId(),
+                                t.getRowsIn(),
+                                t.getRowsOut(),
+                                t.getRunningMs(),
+                                t.getIdleMs(),
+                                t.getBackPressuredMs()))
+                        .toList(),
+                metrics.getEdgesList().stream()
+                        .map(e -> new RunMetrics.EdgeMetrics(
+                                e.getSourceVertex(),
+                                e.getTargetVertex(),
+                                e.getLocalBytes(),
+                                e.getRemoteBytes(),
+                                java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(e.getCreditWaitNanos()),
+                                e.getQueuedBuffers()))
+                        .toList());
     }
 
     /** How long a savepoint may take before the server stops waiting for it. */

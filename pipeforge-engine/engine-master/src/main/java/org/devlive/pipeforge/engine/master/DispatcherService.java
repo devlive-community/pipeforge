@@ -453,6 +453,26 @@ public final class DispatcherService extends DispatcherServiceGrpc.DispatcherSer
                 .setLastCheckpointSize(metrics.lastCheckpointSize())
                 .setCheckpointFailures(metrics.checkpointFailures());
         metrics.dirtySamples().forEach(sample -> proto.addDirtySamples(ProtoMapping.toProto(sample)));
+        for (org.devlive.pipeforge.engine.api.SubtaskMetrics task : metrics.subtasks()) {
+            proto.addSubtasks(org.devlive.pipeforge.engine.rpc.proto.SubtaskMetrics.newBuilder()
+                    .setVertexId(task.vertex())
+                    .setSubtask(task.subtask())
+                    .setWorkerId(task.worker())
+                    .setRowsIn(task.rowsIn())
+                    .setRowsOut(task.rowsOut())
+                    .setRunningMs(task.runningMs())
+                    .setIdleMs(task.idleMs())
+                    .setBackPressuredMs(task.backpressuredMs()));
+        }
+        for (org.devlive.pipeforge.engine.api.EdgeMetrics edge : metrics.edges()) {
+            proto.addEdges(org.devlive.pipeforge.engine.rpc.proto.EdgeMetrics.newBuilder()
+                    .setSourceVertex(edge.source())
+                    .setTargetVertex(edge.target())
+                    .setLocalBytes(edge.localBytes())
+                    .setRemoteBytes(edge.remoteBytes())
+                    .setCreditWaitNanos(java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(edge.creditWaitMs()))
+                    .setQueuedBuffers(edge.queuedBuffers()));
+        }
         for (NodeMetrics node : metrics.nodes()) {
             proto.addNodes(org.devlive.pipeforge.engine.rpc.proto.NodeMetrics.newBuilder()
                     .setNodeId(node.node())

@@ -398,6 +398,18 @@ class RunApiTest {
         assertThat((Integer) JsonPath.read(metrics, "$.rowsRead")).isEqualTo(400);
         assertThat((Integer) JsonPath.read(metrics, "$.rowsWritten")).isEqualTo(400);
         assertThat((List<String>) JsonPath.read(metrics, "$.nodes[*].node")).containsExactly("src", "out");
+        assertThat((List<String>) JsonPath.read(metrics, "$.subtasks[*].vertex"))
+                .as("one chain, one task per subtask")
+                .isNotEmpty()
+                .containsOnly("src");
+        assertThat((List<Integer>) JsonPath.read(metrics, "$.subtasks[*].rowsIn"))
+                .as("the tasks read the rows of the run")
+                .satisfies(rows -> assertThat(
+                                rows.stream().mapToInt(Integer::intValue).sum())
+                        .isEqualTo(400));
+        assertThat((List<Object>) JsonPath.read(metrics, "$.edges"))
+                .as("no exchange")
+                .isEmpty();
         List<Integer> read = JsonPath.read(getJson("/api/v1/runs/" + id + "/metrics/history"), "$[*].rowsRead");
         assertThat(read)
                 .as("samples while it ran and the last one")
@@ -417,6 +429,9 @@ class RunApiTest {
         assertThat((Integer) JsonPath.read(getJson("/api/v1/runs/" + id + "/metrics"), "$.rowsRead"))
                 .as("kept by the server")
                 .isEqualTo(400);
+        assertThat((List<String>) JsonPath.read(getJson("/api/v1/runs/" + id + "/metrics"), "$.subtasks[*].vertex"))
+                .as("with the tasks")
+                .containsOnly("src");
         assertThat((String) JsonPath.read(getJson("/api/v1/runs/" + id + "/analysis"), "$.schemaVersion"))
                 .isNotBlank();
         assertThat(getJson("/api/v1/runs/" + id + "/splits")).isEqualTo("[]");

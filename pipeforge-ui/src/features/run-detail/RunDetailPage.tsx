@@ -9,7 +9,7 @@ import { ApiError, type RunMetrics, type RunState } from "@pipeforge/client";
 import { Link, useParams, useSearchParams } from "react-router";
 import { useRun, useRunAnalysis, useRunHistory, useRunMetrics } from "@/api/queries";
 import { LineChart } from "@/charts";
-import { formatCount, formatDuration, formatTime, runDuration } from "@/features/runs/format";
+import { formatBytes, formatCount, formatDuration, formatTime, runDuration } from "@/features/runs/format";
 import { RunStateBadge } from "@/features/runs/RunsPage";
 import { useT } from "@/i18n";
 import { usePreferences } from "@/state/preferences";
@@ -104,6 +104,124 @@ function Overview({ metrics, analysis }: { metrics: RunMetrics | undefined; anal
   );
 }
 
+/** A share of the running time of a task, as a whole percentage; – before it ran. */
+export function share(part: number | undefined, running: number | undefined): string {
+  if (!running) return "–";
+  return `${Math.round(Math.min(1, Math.max(0, (part ?? 0) / running)) * 100)}%`;
+}
+
+function SubtasksCard({ metrics }: { metrics: RunMetrics | undefined }) {
+  const t = useT();
+  const language = usePreferences((s) => s.language);
+  const subtasks = metrics?.subtasks ?? [];
+  return (
+    <Card title={t("runDetail.subtasks")}>
+      <p className="mb-3 text-sm text-fg-muted">{t("runDetail.subtasksHint")}</p>
+      <Table
+        caption={t("runDetail.subtasks")}
+        rows={subtasks}
+        rowKey={(task, index) => `${task.vertex ?? ""}/${task.subtask ?? index}`}
+        empty={t("runDetail.noSubtasks")}
+        columns={[
+          {
+            key: "chain",
+            header: t("runDetail.chain"),
+            cell: (task) => <span className="font-mono">{task.vertex}</span>,
+          },
+          {
+            key: "subtask",
+            header: t("runDetail.subtask"),
+            cell: (task) => `#${task.subtask ?? 0}`,
+            className: "tabular-nums",
+          },
+          {
+            key: "worker",
+            header: t("runDetail.worker"),
+            cell: (task) => <span className="font-mono text-xs">{task.worker}</span>,
+          },
+          {
+            key: "in",
+            header: t("runDetail.rowsIn"),
+            cell: (task) => formatCount(task.rowsIn, language),
+            className: "text-right tabular-nums",
+          },
+          {
+            key: "out",
+            header: t("runDetail.rowsOut"),
+            cell: (task) => formatCount(task.rowsOut, language),
+            className: "text-right tabular-nums",
+          },
+          {
+            key: "busy",
+            header: t("runDetail.busyShare"),
+            cell: (task) =>
+              share((task.runningMs ?? 0) - (task.idleMs ?? 0) - (task.backpressuredMs ?? 0), task.runningMs),
+            className: "text-right tabular-nums",
+          },
+          {
+            key: "idle",
+            header: t("runDetail.idleShare"),
+            cell: (task) => share(task.idleMs, task.runningMs),
+            className: "text-right tabular-nums",
+          },
+          {
+            key: "backpressured",
+            header: t("runDetail.backpressuredShare"),
+            cell: (task) => share(task.backpressuredMs, task.runningMs),
+            className: "text-right tabular-nums",
+          },
+        ]}
+      />
+    </Card>
+  );
+}
+
+function EdgesCard({ metrics }: { metrics: RunMetrics }) {
+  const t = useT();
+  const language = usePreferences((s) => s.language);
+  return (
+    <Card title={t("runDetail.edges")}>
+      <p className="mb-3 text-sm text-fg-muted">{t("runDetail.edgesHint")}</p>
+      <Table
+        caption={t("runDetail.edges")}
+        rows={metrics.edges ?? []}
+        rowKey={(edge, index) => `${edge.source ?? ""}->${edge.target ?? index}`}
+        columns={[
+          {
+            key: "edge",
+            header: t("runDetail.edge"),
+            cell: (edge) => <span className="font-mono">{`${edge.source} → ${edge.target}`}</span>,
+          },
+          {
+            key: "local",
+            header: t("runDetail.localBytes"),
+            cell: (edge) => formatBytes(edge.localBytes, language),
+            className: "text-right tabular-nums",
+          },
+          {
+            key: "remote",
+            header: t("runDetail.remoteBytes"),
+            cell: (edge) => formatBytes(edge.remoteBytes, language),
+            className: "text-right tabular-nums",
+          },
+          {
+            key: "credit",
+            header: t("runDetail.creditWait"),
+            cell: (edge) => formatDuration(edge.creditWaitMs),
+            className: "text-right tabular-nums",
+          },
+          {
+            key: "queued",
+            header: t("runDetail.queuedBuffers"),
+            cell: (edge) => formatCount(edge.queuedBuffers, language),
+            className: "text-right tabular-nums",
+          },
+        ]}
+      />
+    </Card>
+  );
+}
+
 function Metrics({ id, live, metrics }: { id: string; live: boolean; metrics: RunMetrics | undefined }) {
   const t = useT();
   const language = usePreferences((s) => s.language);
@@ -158,6 +276,8 @@ function Metrics({ id, live, metrics }: { id: string; live: boolean; metrics: Ru
           empty={t("runDetail.noSamples")}
         />
       </Card>
+      <SubtasksCard metrics={metrics} />
+      {metrics?.edges && metrics.edges.length > 0 ? <EdgesCard metrics={metrics} /> : null}
       <Card title={t("runDetail.nodes")}>
         <Table
           caption={t("runDetail.nodes")}

@@ -143,6 +143,18 @@ message JobStatus {
   int64 last_checkpoint_ms = 11;      // M2
 }
 
+// M3：每个 Task 一项
+message SubtaskMetrics {
+  string vertex_id = 1;
+  int32 subtask = 2;
+  string worker_id = 3;
+  int64 rows_in = 4;
+  int64 rows_out = 5;
+  int64 running_ms = 6;
+  int64 idle_ms = 7;
+  int64 back_pressured_ms = 8;
+}
+
 message NodeMetrics {
   string node_id = 1;
   int32 parallelism = 2;
@@ -190,6 +202,8 @@ message JobMetrics {
   int64 last_checkpoint_duration_ms = 28;   // 它从触发到完成的耗时
   int64 last_checkpoint_size = 29;          // 它的状态大小（字节）
   int64 checkpoint_failures = 30;           // 连续失败的 checkpoint 数，完成一个后归零
+  repeated SubtaskMetrics subtasks = 31;    // M3：每个 Task 一项
+  repeated EdgeMetrics edges = 32;          // M3：按边汇总
 }
 
 message ListJobsRequest {

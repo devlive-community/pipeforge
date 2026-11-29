@@ -24,6 +24,12 @@ final class ResultSubpartition {
     private boolean released;
     private boolean counted;
     private @Nullable Runnable listener;
+    /** Whether the consumer reads over the network; known once it asked for the subpartition. */
+    private boolean remote;
+    /** Time a data buffer waited for the credit of the consumer, and since when one waits now. */
+    private long creditWaitNanos;
+
+    private long waitingSince;
 
     ResultSubpartition(ResultPartition parent, int index) {
         this.parent = parent;
@@ -100,6 +106,15 @@ final class ResultSubpartition {
         return listener;
     }
 
+    /** Whether its consumer asked for it, or it needs none any more. */
+    synchronized boolean hasConsumer() {
+        return listener != null || released || consumed;
+    }
+
+    int index() {
+        return index;
+    }
+
     synchronized boolean hasCurrent() {
         return current != null;
     }
@@ -112,13 +127,15 @@ final class ResultSubpartition {
         return consumed || released;
     }
 
-    SubpartitionView view(Runnable available) {
+    SubpartitionView view(Runnable available, boolean overNetwork) {
         synchronized (this) {
             if (listener != null || released || consumed) {
                 throw new IllegalStateException("subpartition " + index + " of " + parent.id() + " is read already");
             }
             listener = available;
+            remote = overNetwork;
         }
+        parent.consumerArrived();
         View view = new View();
         if (backlogOrEvents()) {
             available.run();
@@ -128,6 +145,16 @@ final class ResultSubpartition {
 
     private synchronized boolean backlogOrEvents() {
         return !finished.isEmpty();
+    }
+
+    /**
+     * The bytes written for this subpartition as local or remote by its consumer (local until the
+     * consumer asked for it), the time ready buffers waited for credit and the buffers waiting now.
+     */
+    synchronized ResultPartition.Delivered delivered(long bytes, long now) {
+        long waiting = waitingSince == 0 ? 0 : now - waitingSince;
+        return new ResultPartition.Delivered(
+                remote ? 0 : bytes, remote ? bytes : 0, creditWaitNanos + waiting, backlog);
     }
 
     /** Drops all buffers; nothing is kept from now on. */
@@ -172,11 +199,19 @@ final class ResultSubpartition {
             synchronized (ResultSubpartition.this) {
                 Buffer head = finished.peek();
                 if (head == null || (!head.isEvent() && !data)) {
+                    if (head != null && waitingSince == 0) {
+                        // a data buffer is ready but the consumer has no credit for it
+                        waitingSince = System.nanoTime();
+                    }
                     return null;
                 }
                 finished.poll();
                 if (!head.isEvent()) {
                     backlog--;
+                    if (waitingSince != 0) {
+                        creditWaitNanos += System.nanoTime() - waitingSince;
+                        waitingSince = 0;
+                    }
                 }
                 boolean last = ended && finished.isEmpty();
                 if (last) {

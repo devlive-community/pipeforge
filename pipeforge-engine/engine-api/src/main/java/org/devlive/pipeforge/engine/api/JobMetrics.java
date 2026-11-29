@@ -52,6 +52,8 @@ import org.devlive.pipeforge.core.dirty.DirtySample;
  * @param dirtySamples the first bad rows the job skipped, at most {@link DirtySample#MAX_SAMPLES},
  *     oldest first
  * @param throttleWaitMs time tasks waited for the rate limit of the job, summed over tasks
+ * @param subtasks the metrics of every task, by chain in the order of the plan, then by subtask
+ * @param edges the metrics of every edge between chains, in the order of the plan
  */
 public record JobMetrics(
         long elapsedMs,
@@ -83,7 +85,9 @@ public record JobMetrics(
         long lastCompletedCheckpointId,
         long lastCheckpointDurationMs,
         long lastCheckpointSize,
-        long checkpointFailures) {
+        long checkpointFailures,
+        List<SubtaskMetrics> subtasks,
+        List<EdgeMetrics> edges) {
 
     /** No data yet. */
     public static final JobMetrics EMPTY = new JobMetrics(
@@ -94,6 +98,112 @@ public record JobMetrics(
         Objects.requireNonNull(writeRowsPerSecond, "writeRowsPerSecond");
         nodes = List.copyOf(nodes);
         dirtySamples = List.copyOf(dirtySamples);
+        subtasks = List.copyOf(subtasks);
+        edges = List.copyOf(edges);
+    }
+
+    /** Metrics without the breakdown by task and edge. */
+    public JobMetrics(
+            long elapsedMs,
+            long rowsRead,
+            long rowsWritten,
+            long rowsFiltered,
+            long rowsExpanded,
+            long rowsFailed,
+            long rowsInFlight,
+            Rate readRowsPerSecond,
+            Rate writeRowsPerSecond,
+            long readerWaitMs,
+            long writerWaitMs,
+            int parallelism,
+            int tasksRunning,
+            List<NodeMetrics> nodes,
+            long exchangedBytes,
+            long backpressuredMs,
+            double backpressuredRatio,
+            int queueDepth,
+            int queueCapacity,
+            int splitsAssigned,
+            int splitsFinished,
+            long runningMs,
+            long memoryBytes,
+            long rowsDirty,
+            List<DirtySample> dirtySamples,
+            long throttleWaitMs,
+            long lastCompletedCheckpointId,
+            long lastCheckpointDurationMs,
+            long lastCheckpointSize,
+            long checkpointFailures) {
+        this(
+                elapsedMs,
+                rowsRead,
+                rowsWritten,
+                rowsFiltered,
+                rowsExpanded,
+                rowsFailed,
+                rowsInFlight,
+                readRowsPerSecond,
+                writeRowsPerSecond,
+                readerWaitMs,
+                writerWaitMs,
+                parallelism,
+                tasksRunning,
+                nodes,
+                exchangedBytes,
+                backpressuredMs,
+                backpressuredRatio,
+                queueDepth,
+                queueCapacity,
+                splitsAssigned,
+                splitsFinished,
+                runningMs,
+                memoryBytes,
+                rowsDirty,
+                dirtySamples,
+                throttleWaitMs,
+                lastCompletedCheckpointId,
+                lastCheckpointDurationMs,
+                lastCheckpointSize,
+                checkpointFailures,
+                List.of(),
+                List.of());
+    }
+
+    /** These metrics with the breakdown by task and edge. */
+    public JobMetrics withTasks(List<SubtaskMetrics> subtasks, List<EdgeMetrics> edges) {
+        return new JobMetrics(
+                elapsedMs,
+                rowsRead,
+                rowsWritten,
+                rowsFiltered,
+                rowsExpanded,
+                rowsFailed,
+                rowsInFlight,
+                readRowsPerSecond,
+                writeRowsPerSecond,
+                readerWaitMs,
+                writerWaitMs,
+                parallelism,
+                tasksRunning,
+                nodes,
+                exchangedBytes,
+                backpressuredMs,
+                backpressuredRatio,
+                queueDepth,
+                queueCapacity,
+                splitsAssigned,
+                splitsFinished,
+                runningMs,
+                memoryBytes,
+                rowsDirty,
+                dirtySamples,
+                throttleWaitMs,
+                lastCompletedCheckpointId,
+                lastCheckpointDurationMs,
+                lastCheckpointSize,
+                checkpointFailures,
+                subtasks,
+                edges);
     }
 
     /** Metrics of a job without checkpoints. */
@@ -193,7 +303,9 @@ public record JobMetrics(
                 lastCompletedCheckpointId,
                 lastCheckpointDurationMs,
                 lastCheckpointSize,
-                checkpointFailures);
+                checkpointFailures,
+                subtasks,
+                edges);
     }
 
     /** Metrics of a job without a rate limit. */

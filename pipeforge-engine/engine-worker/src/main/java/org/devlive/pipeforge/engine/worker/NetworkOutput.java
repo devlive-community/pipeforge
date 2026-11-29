@@ -24,6 +24,7 @@ import org.devlive.pipeforge.engine.network.row.RowCodec;
 import org.devlive.pipeforge.engine.network.row.TableLayout;
 import org.devlive.pipeforge.engine.rpc.ChainDescriptor;
 import org.devlive.pipeforge.engine.rpc.ExecutionAttemptId;
+import org.devlive.pipeforge.engine.rpc.OutputSnapshot;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -32,7 +33,7 @@ import org.jspecify.annotations.Nullable;
  */
 final class NetworkOutput implements ChainOutput {
 
-    private record Edge(ResultPartition partition, Partitioner partitioner) {}
+    private record Edge(int index, ResultPartition partition, Partitioner partitioner) {}
 
     private final List<Edge> edges = new ArrayList<>();
     private final String node;
@@ -63,6 +64,7 @@ final class NetworkOutput implements ChainOutput {
                         task.runId(), task.vertexId(), task.subtask(), task.attempt(), output.index());
                 ResultPartition partition = network.createPartition(id, output.subpartitions(), codec(tables));
                 edges.add(new Edge(
+                        output.index(),
                         partition,
                         Partitioner.of(output.partitioning(), output.subpartitions(), task.subtask(), tables)));
             }
@@ -128,11 +130,23 @@ final class NetworkOutput implements ChainOutput {
         }
     }
 
-    /** Ends every output after the rows written: the consumers read them to the end. */
+    /**
+     * Ends every output after the rows written: the consumers read them to the end. Returns once
+     * every consumer asked for its rows, so that the last metrics of the task know which went over
+     * the network.
+     */
     void finish() {
         for (Edge edge : edges) {
             edge.partition().broadcastEvent(NetworkEvent.END_OF_INPUT_EVENT);
             edge.partition().finish();
+        }
+        try {
+            for (Edge edge : edges) {
+                edge.partition().awaitConsumers(cancelled::getAsBoolean);
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new CancelledWrite(e);
         }
     }
 
@@ -161,6 +175,21 @@ final class NetworkOutput implements ChainOutput {
             total += edge.partition().metrics().bytes();
         }
         return total;
+    }
+
+    /** Where the rows of every output went: local and remote bytes, credit wait and queued buffers. */
+    List<OutputSnapshot> outputs() {
+        List<OutputSnapshot> outputs = new ArrayList<>(edges.size());
+        for (Edge edge : edges) {
+            ResultPartition.Delivered delivered = edge.partition().delivered();
+            outputs.add(new OutputSnapshot(
+                    edge.index(),
+                    delivered.localBytes(),
+                    delivered.remoteBytes(),
+                    delivered.creditWaitNanos(),
+                    delivered.queuedBuffers()));
+        }
+        return outputs;
     }
 
     /** Nanoseconds the task waited for network buffers: its backpressure. */

@@ -12,6 +12,8 @@ const TEXT = {
   "en-US": {
     job: "Job metrics",
     node: "Node metrics",
+    subtask: "Subtask metrics",
+    edge: "Edge metrics",
     worker: "Worker metrics",
     metric: "Metric",
     type: "Type",
@@ -21,6 +23,8 @@ const TEXT = {
   "zh-CN": {
     job: "作业级指标",
     node: "节点级指标",
+    subtask: "子任务级指标",
+    edge: "边级指标",
     worker: "Worker 级指标",
     metric: "指标",
     type: "类型",
@@ -34,7 +38,7 @@ export function MetricTable({ entries, lang = "en-US" }: { entries: MetricEntry[
   const text = TEXT[lang] ?? TEXT["en-US"];
   return (
     <div className="space-y-8">
-      {(["job", "node", "worker"] as const).map((scope) => {
+      {(["job", "node", "subtask", "edge", "worker"] as const).map((scope) => {
         const rows = entries.filter((entry) => entry.scope === scope);
         if (rows.length === 0) return null;
         return (

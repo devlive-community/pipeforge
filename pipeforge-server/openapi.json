@@ -2412,6 +2412,33 @@
           }
         }
       },
+      "EdgeMetrics" : {
+        "type" : "object",
+        "properties" : {
+          "creditWaitMs" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "localBytes" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "queuedBuffers" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "remoteBytes" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "source" : {
+            "type" : "string"
+          },
+          "target" : {
+            "type" : "string"
+          }
+        }
+      },
       "ErrorCodeInfo" : {
         "type" : "object",
         "properties" : {
@@ -3299,6 +3326,12 @@
               "$ref" : "#/components/schemas/DirtySample"
             }
           },
+          "edges" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/EdgeMetrics"
+            }
+          },
           "elapsedMs" : {
             "type" : "integer",
             "format" : "int64"
@@ -3384,6 +3417,12 @@
           "splitsTotal" : {
             "type" : "integer",
             "format" : "int32"
+          },
+          "subtasks" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/SubtaskMetrics"
+            }
           },
           "tasksRunning" : {
             "type" : "integer",
@@ -3505,6 +3544,41 @@
           }
         },
         "required" : [ "definition" ]
+      },
+      "SubtaskMetrics" : {
+        "type" : "object",
+        "properties" : {
+          "backpressuredMs" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "idleMs" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "rowsIn" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "rowsOut" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "runningMs" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "subtask" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "vertex" : {
+            "type" : "string"
+          },
+          "worker" : {
+            "type" : "string"
+          }
+        }
       },
       "Table" : {
         "type" : "object",

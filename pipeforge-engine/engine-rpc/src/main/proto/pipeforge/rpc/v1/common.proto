@@ -118,6 +118,18 @@ message TaskMetrics {               // 累计值：丢失或重复上报都不�
   int32 queue_capacity = 12;          // 写队列容量；没有写队列时为 0
   repeated DirtySample dirty_samples = 13;  // Task 最先跳过的坏行，最多 20 条
   int64 throttle_wait_nanos = 14;     // 等待作业限流配额的时间
+  repeated EdgeMetrics outputs = 15;  // M3：每个输出边一项
+}
+
+// M3：边的指标（TaskMetrics 与 JobMetrics 共用）
+message EdgeMetrics {                 // 累计值
+  int32 output_index = 1;             // TaskMetrics 中：本 Task 的输出边序号
+  string source_vertex = 2;           // JobMetrics 中：按“上游 vertex → 下游 vertex”汇总
+  string target_vertex = 3;
+  int64 local_bytes = 4;
+  int64 remote_bytes = 5;
+  int64 credit_wait_nanos = 6;        // 有数据要发送、但没有 credit 的时间
+  int32 queued_buffers = 7;           // 当前排队的 Buffer 数（不是累计值）
 }
 
 // checkpoint 的共用类型（M2，多个服务共用）

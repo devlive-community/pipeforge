@@ -237,4 +237,56 @@ class RunServiceTest {
         assertThat(run.rowsRead()).isEqualTo(70);
         assertThat(run.rowsWritten()).isEqualTo(60);
     }
+
+    @Test
+    void samplesStoredBeforeTasksAndEdgesWereReportedReadWithoutThem() {
+        String stored = JSON.writeValueAsString(RunMetrics.none(now))
+                .replace(",\"subtasks\":[]", "")
+                .replace(",\"edges\":[]", "");
+        assertThat(stored).doesNotContain("subtasks").doesNotContain("edges");
+        RunMetrics read = JSON.readValue(stored, RunMetrics.class);
+        assertThat(read.subtasks()).isEmpty();
+        assertThat(read.edges()).isEmpty();
+
+        RunMetrics withEdge = new RunMetrics(
+                        now,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        java.util.List.of(),
+                        java.util.List.of(),
+                        0,
+                        0,
+                        0,
+                        0,
+                        java.util.List.of(new RunMetrics.SubtaskMetrics("a", 0, "w1", 5, 5, 10, 1, 2)),
+                        java.util.List.of(new RunMetrics.EdgeMetrics("a", "out", 30, 70, 4, 1)))
+                .after(new RunMetrics.Sample(now, 1, 1, 1, 0, 0));
+        assertThat(JSON.readValue(JSON.writeValueAsString(withEdge), RunMetrics.class))
+                .as("an attempt after others keeps its tasks and edges, and they survive storage")
+                .isEqualTo(withEdge);
+        assertThat(withEdge.edges())
+                .singleElement()
+                .extracting(RunMetrics.EdgeMetrics::remoteBytes)
+                .isEqualTo(70L);
+    }
 }

@@ -31,11 +31,19 @@ class MetricCatalogTest {
     void listsEveryMetricTheEngineReports() {
         MetricCatalog catalog = MetricCatalog.global();
 
-        for (String name : components(JobMetrics.class, Set.of("nodes", "dirtySamples"))) {
+        for (String name : components(JobMetrics.class, Set.of("nodes", "dirtySamples", "subtasks", "edges"))) {
             assertThat(catalog.find("job", name)).as("job metric %s", name).isPresent();
         }
         for (String name : components(NodeMetrics.class, Set.of("node", "kind"))) {
             assertThat(catalog.find("node", name)).as("node metric %s", name).isPresent();
+        }
+        for (String name : components(SubtaskMetrics.class, Set.of("vertex", "subtask", "worker"))) {
+            assertThat(catalog.find("subtask", name))
+                    .as("subtask metric %s", name)
+                    .isPresent();
+        }
+        for (String name : components(EdgeMetrics.class, Set.of("source", "target"))) {
+            assertThat(catalog.find("edge", name)).as("edge metric %s", name).isPresent();
         }
         for (String name : components(WorkerHealth.class, WORKER_STATUS)) {
             assertThat(catalog.find("worker", name))
@@ -47,6 +55,9 @@ class MetricCatalogTest {
                     switch (m.scope()) {
                         case "job" -> components(JobMetrics.class, Set.of()).contains(m.name());
                         case "node" -> components(NodeMetrics.class, Set.of()).contains(m.name());
+                        case "subtask" -> components(SubtaskMetrics.class, Set.of())
+                                .contains(m.name());
+                        case "edge" -> components(EdgeMetrics.class, Set.of()).contains(m.name());
                         default -> components(WorkerHealth.class, WORKER_STATUS).contains(m.name());
                     };
             assertThat(reported).as("%s.%s is reported", m.scope(), m.name()).isTrue();

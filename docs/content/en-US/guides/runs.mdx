@@ -72,7 +72,10 @@ The **Overview** tab:
 
 The **Metrics** tab (`/runs/<id>?tab=metrics`) draws the read and write rates and the rows over
 time from the server's samples of the run's metrics, and lists the rows in and out of each node of
-the plan. The charts appear once there are two samples; the server takes one every 10 seconds by
+the plan. **Subtasks** lists every task with its worker, rows and the shares of its time it was
+busy, idle and backpressured: a task of a chain with far more rows than the others points to skew.
+**Edges**, for a job whose rows go from one chain to another, shows the bytes that stayed on a
+worker and those that went over the network, the credit wait and the queued buffers of each edge. The charts appear once there are two samples; the server takes one every 10 seconds by
 default (`pipeforge.master.metrics-interval`).
 
 <Screenshot name="run-metrics" alt="The metrics of a run over time" />

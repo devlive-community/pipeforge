@@ -29,6 +29,13 @@ public final class ResultPartition {
     /** What the output measured. */
     public record Metrics(long rows, long bytes, long buffers, long backpressuredMs, double bufferUsage) {}
 
+    /**
+     * Where the rows of an output went: bytes of rows for consumers in the same worker and over the
+     * network (they add up to {@link Metrics#bytes()}), the time ready buffers waited for the credit
+     * of a consumer on the network, and the data buffers waiting now.
+     */
+    public record Delivered(long localBytes, long remoteBytes, long creditWaitNanos, int queuedBuffers) {}
+
     private final ResultPartitionId id;
     private final ResultSubpartition[] subpartitions;
     private final LocalBufferPool pool;
@@ -43,6 +50,8 @@ public final class ResultPartition {
     private long rows;
     private long bytes;
     private long buffers;
+    /** Bytes of rows written for each subpartition. */
+    private final long[] written;
 
     ResultPartition(
             ResultPartitionId id,
@@ -54,6 +63,7 @@ public final class ResultPartition {
             Runnable onDone) {
         this.id = id;
         this.subpartitions = new ResultSubpartition[subpartitions];
+        this.written = new long[subpartitions];
         for (int i = 0; i < subpartitions; i++) {
             this.subpartitions[i] = new ResultSubpartition(this, i);
         }
@@ -95,6 +105,7 @@ public final class ResultPartition {
         ResultSubpartition target = subpartitions[subpartition];
         rows++;
         bytes += size;
+        written[subpartition] += size;
         if (target.append(scratch)) {
             return;
         }
@@ -186,11 +197,70 @@ public final class ResultPartition {
      * @param available called whenever a buffer becomes available, from any thread
      */
     public SubpartitionView createView(int subpartition, Runnable available) {
+        return createView(subpartition, available, false);
+    }
+
+    /**
+     * The view of the one consumer of a subpartition.
+     *
+     * @param available called whenever a buffer becomes available, from any thread
+     * @param remote whether the consumer reads over the network
+     */
+    public SubpartitionView createView(int subpartition, Runnable available, boolean remote) {
         if (subpartition < 0 || subpartition >= subpartitions.length) {
             throw new IllegalArgumentException(
                     "subpartition " + subpartition + " of " + id + " with " + subpartitions.length);
         }
-        return subpartitions[subpartition].view(available);
+        return subpartitions[subpartition].view(available, remote);
+    }
+
+    /** Where the rows went so far, summed over the subpartitions; callable from any thread. */
+    public Delivered delivered() {
+        long now = System.nanoTime();
+        long local = 0;
+        long remote = 0;
+        long wait = 0;
+        int queued = 0;
+        for (ResultSubpartition subpartition : subpartitions) {
+            Delivered one = subpartition.delivered(written[subpartition.index()], now);
+            local += one.localBytes();
+            remote += one.remoteBytes();
+            wait += one.creditWaitNanos();
+            queued += one.queuedBuffers();
+        }
+        return new Delivered(local, remote, wait, queued);
+    }
+
+    /** Consumers that asked for a subpartition; guarded by this. */
+    private int consumers;
+
+    synchronized void consumerArrived() {
+        consumers++;
+        notifyAll();
+    }
+
+    /**
+     * Waits until every subpartition has its consumer, or needs none: then {@link #delivered()}
+     * knows which bytes went over the network. A finished producer waits here before it reports
+     * its last metrics.
+     *
+     * @param interrupted checked while waiting, so that a cancelled task stops
+     */
+    public void awaitConsumers(Supplier<Boolean> interrupted) throws InterruptedException {
+        synchronized (this) {
+            while (!allConsumed() && !interrupted.get() && failure == null) {
+                wait(50);
+            }
+        }
+    }
+
+    private boolean allConsumed() {
+        for (ResultSubpartition subpartition : subpartitions) {
+            if (!subpartition.hasConsumer()) {
+                return false;
+            }
+        }
+        return true;
     }
 
     void subpartitionDone() {

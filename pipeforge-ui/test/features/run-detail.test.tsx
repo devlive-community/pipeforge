@@ -43,6 +43,31 @@ const METRICS = {
     { node: "in", rowsIn: 0, rowsOut: 120_000 },
     { node: "out", rowsIn: 118_000, rowsOut: 118_000 },
   ],
+  subtasks: [
+    {
+      vertex: "in",
+      subtask: 0,
+      worker: "worker-a",
+      rowsIn: 90_000,
+      rowsOut: 90_000,
+      runningMs: 60_000,
+      idleMs: 6_000,
+      backpressuredMs: 30_000,
+    },
+    {
+      vertex: "in",
+      subtask: 1,
+      worker: "worker-b",
+      rowsIn: 30_000,
+      rowsOut: 30_000,
+      runningMs: 60_000,
+      idleMs: 0,
+      backpressuredMs: 0,
+    },
+  ],
+  edges: [
+    { source: "in", target: "out", localBytes: 1_536, remoteBytes: 3_145_728, creditWaitMs: 1_200, queuedBuffers: 4 },
+  ],
 };
 
 const ANALYSIS = {
@@ -126,6 +151,24 @@ describe("RunDetailPage", () => {
     expect(screen.getByRole("img", { name: /40,000 rows read and 39,000 rows written/ })).toBeInTheDocument();
     const nodes = screen.getByRole("table", { name: "Nodes" });
     expect(within(nodes).getAllByText("118,000")).toHaveLength(2);
+    const subtasks = screen.getByRole("table", { name: "Subtasks" });
+    expect(within(subtasks).getByText("worker-b")).toBeInTheDocument();
+    expect(within(subtasks).getAllByText("90,000")).toHaveLength(2);
+    // busy 40%, idle 10%, backpressured 50% for the skewed task
+    expect(within(subtasks).getByText("40%")).toBeInTheDocument();
+    expect(within(subtasks).getByText("50%")).toBeInTheDocument();
+    const edges = screen.getByRole("table", { name: "Edges" });
+    expect(within(edges).getByText("in → out")).toBeInTheDocument();
+    expect(within(edges).getByText("1.5 KiB")).toBeInTheDocument();
+    expect(within(edges).getByText("3 MiB")).toBeInTheDocument();
+    expect(within(edges).getByText("1 s")).toBeInTheDocument();
+  });
+
+  it("explains an empty subtask list and leaves out edges a run does not have", async () => {
+    server({ [`/api/v1/runs/${ID}/metrics`]: { ...METRICS, subtasks: [], edges: [] } });
+    renderApp(`/runs/${ID}?tab=metrics`);
+    expect(await screen.findByText("No task reported metrics yet.")).toBeInTheDocument();
+    expect(screen.queryByRole("table", { name: "Edges" })).toBeNull();
   });
 
   it("draws the execution graph with rows, rates and the bottleneck", async () => {

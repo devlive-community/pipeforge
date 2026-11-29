@@ -569,7 +569,8 @@ final class Task implements Runnable {
                 operators.queueCapacity(),
                 memory.accounted(),
                 dirty.samples(),
-                throttleNanos.get());
+                throttleNanos.get(),
+                operators.outputs());
     }
 
     private void transition(TaskState next) {

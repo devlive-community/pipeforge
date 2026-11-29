@@ -10,8 +10,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
 import org.devlive.pipeforge.core.plan.JobPlan;
+import org.devlive.pipeforge.engine.api.EdgeMetrics;
 import org.devlive.pipeforge.engine.api.JobMetrics;
+import org.devlive.pipeforge.engine.api.SubtaskMetrics;
 import org.devlive.pipeforge.engine.rpc.OperatorSnapshot;
+import org.devlive.pipeforge.engine.rpc.OutputSnapshot;
 import org.devlive.pipeforge.engine.rpc.TaskMetricsSnapshot;
 import org.devlive.pipeforge.engine.testing.Probe;
 import org.devlive.pipeforge.engine.testing.TestConnectors;
@@ -144,5 +147,91 @@ class MetricsAggregatorTest {
         assertThat(live.rowsWritten()).isEqualTo(180);
         assertThat(live.rowsInFlight()).isEqualTo(20);
         assertThat(live.reconciled()).isTrue();
+    }
+
+    static TaskMetricsSnapshot producer(long rows, long running, long idle, long backpressured, OutputSnapshot... out) {
+        long bytes = 0;
+        for (OutputSnapshot o : out) {
+            bytes += o.localBytes() + o.remoteBytes();
+        }
+        return new TaskMetricsSnapshot(
+                List.of(new OperatorSnapshot("src", rows, rows, 0, 0, 0)),
+                running,
+                idle,
+                0,
+                0,
+                backpressured,
+                bytes,
+                0,
+                0,
+                0,
+                0,
+                List.of(),
+                0,
+                List.of(out));
+    }
+
+    @Test
+    void breaksTheMetricsDownByTaskAndEdge() {
+        JobPlan plan = TestConnectors.plan(
+                """
+                version: 1
+                name: rescale
+                source:
+                  - { id: src, type: numbers, probe: x, parallelism: 2 }
+                sink:
+                  - { id: out, type: collect, probe: x, parallelism: 3 }
+                """);
+        MetricsAggregator metrics =
+                new MetricsAggregator(org.devlive.pipeforge.engine.master.graph.JobGraph.of(plan), 0);
+        metrics.update(
+                "src",
+                1,
+                "worker-b",
+                producer(70, 2_000_000_000L, 0, 500_000_000L, new OutputSnapshot(0, 1_000, 3_000, 40_000_000L, 2)));
+        metrics.update(
+                "src",
+                0,
+                "worker-a",
+                producer(30, 1_000_000_000L, 100_000_000L, 0, new OutputSnapshot(0, 2_000, 1_000, 10_000_000L, 1)));
+        metrics.update(
+                "out",
+                2,
+                "worker-a",
+                new TaskMetricsSnapshot(
+                        List.of(new OperatorSnapshot("out", 40, 38, 0, 0, 0)), 1_500_000_000L, 0, 0, 0));
+
+        JobMetrics live = metrics.sample(2_000_000_000L, 3, MetricsAggregator.Phase.RUNNING);
+
+        assertThat(live.subtasks())
+                .as("by vertex in the order of the graph, then by subtask; tasks that did not report are left out")
+                .containsExactly(
+                        new SubtaskMetrics("src", 0, "worker-a", 30, 30, 1_000, 100, 0),
+                        new SubtaskMetrics("src", 1, "worker-b", 70, 70, 2_000, 0, 500),
+                        new SubtaskMetrics("out", 2, "worker-a", 40, 38, 1_500, 0, 0));
+        assertThat(live.edges()).containsExactly(new EdgeMetrics("src", "out", 3_000, 4_000, 50, 3));
+        EdgeMetrics edge = live.edges().get(0);
+        assertThat(edge.localBytes() + edge.remoteBytes())
+                .as("an edge carries what the tasks of its source sent")
+                .isEqualTo(live.exchangedBytes())
+                .isEqualTo(live.node("src").orElseThrow().bytesOut());
+        assertThat(metrics.sample(3_000_000_000L, 0, MetricsAggregator.Phase.SUCCEEDED)
+                        .withCheckpoints(1, 2, 3, 0)
+                        .edges())
+                .as("kept with the checkpoint metrics")
+                .hasSize(1);
+    }
+
+    @Test
+    void aChainWithoutEdgesHasNone() {
+        MetricsAggregator metrics = aggregator();
+        metrics.update("src", 0, task(10, 0, 0, 10, 10));
+        JobMetrics live = metrics.sample(1_000_000_000L, 1, MetricsAggregator.Phase.RUNNING);
+        assertThat(live.edges()).isEmpty();
+        assertThat(live.subtasks()).singleElement().satisfies(t -> {
+            assertThat(t.worker()).isEqualTo("local");
+            assertThat(t.rowsIn()).isEqualTo(10);
+            assertThat(t.rowsOut()).isEqualTo(10);
+        });
     }
 }

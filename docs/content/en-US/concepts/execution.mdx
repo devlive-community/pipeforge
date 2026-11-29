@@ -347,6 +347,14 @@ runs, refreshed every `metricsInterval`. On a cluster that takes checkpoints the
 - **Exchange.** `exchangedBytes` counts the bytes of rows tasks sent to other tasks; per node,
   `bytesOut` is what the last node of a chain sent and `bytesIn` what the first node of the next
   chain received.
+- **Tasks and edges.** `subtasks` has one entry per task: its chain, subtask and worker, the rows in
+  and out, and its running, idle and backpressured time, so tasks of one chain can be compared to
+  find skew. `edges` has one entry per edge between chains: the bytes that stayed on a worker
+  (`localBytes`) and those that went over the network (`remoteBytes`), the time buffers ready to
+  send waited for the credit of a consumer on another worker (`creditWaitMs`) and the buffers
+  waiting now (`queuedBuffers`). An edge reconciles with its source: `localBytes + remoteBytes` is
+  the `bytesOut` its chain sent over it. A finished task reports its last metrics once every
+  consumer of its outputs asked for its rows, so that its bytes are counted on the right side.
 - **Queues and splits.** `queueDepth` and `queueCapacity` show how full the write queues of the
   sinks are now. `splitsAssigned` counts the splits in all — those the enumerator makes, once it
   says how many, else those it gave out so far — and `splitsFinished` those read: each as soon as

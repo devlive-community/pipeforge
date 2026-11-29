@@ -98,6 +98,13 @@ field pipeforge.rpc.v1.DirtySample 3 code string
 field pipeforge.rpc.v1.DirtySample 4 message string
 field pipeforge.rpc.v1.DirtySample 5 row string
 field pipeforge.rpc.v1.DirtySample 6 at_ms int64
+field pipeforge.rpc.v1.EdgeMetrics 1 output_index int32
+field pipeforge.rpc.v1.EdgeMetrics 2 source_vertex string
+field pipeforge.rpc.v1.EdgeMetrics 3 target_vertex string
+field pipeforge.rpc.v1.EdgeMetrics 4 local_bytes int64
+field pipeforge.rpc.v1.EdgeMetrics 5 remote_bytes int64
+field pipeforge.rpc.v1.EdgeMetrics 6 credit_wait_nanos int64
+field pipeforge.rpc.v1.EdgeMetrics 7 queued_buffers int32
 field pipeforge.rpc.v1.ErrorInfo 1 code string
 field pipeforge.rpc.v1.ErrorInfo 2 params repeated pipeforge.rpc.v1.ErrorInfo.ParamsEntry
 field pipeforge.rpc.v1.ErrorInfo 3 message string
@@ -174,6 +181,8 @@ field pipeforge.rpc.v1.JobMetrics 28 last_checkpoint_duration_ms int64
 field pipeforge.rpc.v1.JobMetrics 29 last_checkpoint_size int64
 field pipeforge.rpc.v1.JobMetrics 3 nodes repeated pipeforge.rpc.v1.NodeMetrics
 field pipeforge.rpc.v1.JobMetrics 30 checkpoint_failures int64
+field pipeforge.rpc.v1.JobMetrics 31 subtasks repeated pipeforge.rpc.v1.SubtaskMetrics
+field pipeforge.rpc.v1.JobMetrics 32 edges repeated pipeforge.rpc.v1.EdgeMetrics
 field pipeforge.rpc.v1.JobMetrics 4 splits_total int32
 field pipeforge.rpc.v1.JobMetrics 5 splits_finished int32
 field pipeforge.rpc.v1.JobMetrics 6 elapsed_ms int64
@@ -371,6 +380,14 @@ field pipeforge.rpc.v1.SubmitJobRequest 9 timeout_ms int64
 field pipeforge.rpc.v1.SubmitJobRequest.VariablesEntry 1 key string
 field pipeforge.rpc.v1.SubmitJobRequest.VariablesEntry 2 value string
 field pipeforge.rpc.v1.SubmitJobResponse 1 run_id string
+field pipeforge.rpc.v1.SubtaskMetrics 1 vertex_id string
+field pipeforge.rpc.v1.SubtaskMetrics 2 subtask int32
+field pipeforge.rpc.v1.SubtaskMetrics 3 worker_id string
+field pipeforge.rpc.v1.SubtaskMetrics 4 rows_in int64
+field pipeforge.rpc.v1.SubtaskMetrics 5 rows_out int64
+field pipeforge.rpc.v1.SubtaskMetrics 6 running_ms int64
+field pipeforge.rpc.v1.SubtaskMetrics 7 idle_ms int64
+field pipeforge.rpc.v1.SubtaskMetrics 8 back_pressured_ms int64
 field pipeforge.rpc.v1.TableEntry 1 table_id int32
 field pipeforge.rpc.v1.TableEntry 10 comment string
 field pipeforge.rpc.v1.TableEntry 2 catalog string
@@ -407,6 +424,7 @@ field pipeforge.rpc.v1.TaskMetrics 11 queue_depth int32
 field pipeforge.rpc.v1.TaskMetrics 12 queue_capacity int32
 field pipeforge.rpc.v1.TaskMetrics 13 dirty_samples repeated pipeforge.rpc.v1.DirtySample
 field pipeforge.rpc.v1.TaskMetrics 14 throttle_wait_nanos int64
+field pipeforge.rpc.v1.TaskMetrics 15 outputs repeated pipeforge.rpc.v1.EdgeMetrics
 field pipeforge.rpc.v1.TaskMetrics 2 running_nanos int64
 field pipeforge.rpc.v1.TaskMetrics 3 idle_nanos int64
 field pipeforge.rpc.v1.TaskMetrics 4 reader_wait_nanos int64
@@ -498,6 +516,7 @@ message pipeforge.rpc.v1.ColumnEntry
 message pipeforge.rpc.v1.ColumnEntry.OptionsEntry
 message pipeforge.rpc.v1.DeclineCheckpointRequest
 message pipeforge.rpc.v1.DirtySample
+message pipeforge.rpc.v1.EdgeMetrics
 message pipeforge.rpc.v1.ErrorInfo
 message pipeforge.rpc.v1.ErrorInfo.ParamsEntry
 message pipeforge.rpc.v1.ErrorInfo.ScopeEntry
@@ -560,6 +579,7 @@ message pipeforge.rpc.v1.StateHandle
 message pipeforge.rpc.v1.SubmitJobRequest
 message pipeforge.rpc.v1.SubmitJobRequest.VariablesEntry
 message pipeforge.rpc.v1.SubmitJobResponse
+message pipeforge.rpc.v1.SubtaskMetrics
 message pipeforge.rpc.v1.TableEntry
 message pipeforge.rpc.v1.TableEntry.OptionsEntry
 message pipeforge.rpc.v1.TaskCheckpoint

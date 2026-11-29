@@ -16,6 +16,11 @@ The row counters reconcile: `rowsRead + rowsExpanded = rowsWritten + rowsFiltere
 rowsInFlight`. The analysis prints `reconcile OK` when they do; a mismatch means rows were lost or
 duplicated.
 
+Subtask metrics are reported for every task in `subtasks`, edge metrics for every edge between
+two chains in `edges`, both in the job metrics and in `GET /api/v1/runs/{id}/metrics`. An edge
+reconciles with the chain it leaves: `localBytes + remoteBytes` is the `bytesOut` that chain sent
+over it.
+
 Worker metrics describe a worker rather than a job: each worker reports them with its heartbeat,
 and `GET /api/v1/cluster` returns them in the `health` of the worker (see
 [isolation](../operations/isolation#where-to-see-it)).
