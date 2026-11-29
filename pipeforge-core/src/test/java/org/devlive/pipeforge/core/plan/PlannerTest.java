@@ -344,6 +344,112 @@ class PlannerTest {
         assertThat(Planner.duration(java.time.Duration.ofMillis(250))).isEqualTo("250ms");
     }
 
+    /** A job: source {@code a} (fake) or {@code e} (events), sink {@code k} with the given input. */
+    private static String edge(String source, String input, int parallelism) {
+        return job("env: { parallelism: 4 }\nsource: [{ id: a, type: fake }, { id: e, type: events }]\n"
+                + "sink: [{ id: k, type: console, parallelism: " + parallelism + ", inputs: [" + input + "] }, "
+                + "{ id: u, type: console, inputs: [" + (source.equals("a") ? "e" : "a") + "] }]");
+    }
+
+    static java.util.stream.Stream<org.junit.jupiter.params.provider.Arguments> partitionedEdges() {
+        return java.util.stream.Stream.of(
+                // source, input, sink parallelism, partitioning, specified
+                org.junit.jupiter.params.provider.Arguments.of("a", "a", 4, "forward", false),
+                org.junit.jupiter.params.provider.Arguments.of("a", "a", 2, "rebalance", false),
+                org.junit.jupiter.params.provider.Arguments.of("e", "e", 4, "hash", false),
+                org.junit.jupiter.params.provider.Arguments.of("e", "e", 1, "rebalance", false),
+                org.junit.jupiter.params.provider.Arguments.of(
+                        "a", "{ from: a, partition: forward }", 4, "forward", true),
+                org.junit.jupiter.params.provider.Arguments.of(
+                        "a", "{ from: a, partition: rebalance }", 4, "rebalance", true),
+                org.junit.jupiter.params.provider.Arguments.of(
+                        "a", "{ from: a, partition: \"hash(name, id)\" }", 2, "hash(name, id)", true),
+                org.junit.jupiter.params.provider.Arguments.of("a", "{ from: a, partition: hash }", 4, "hash", true),
+                org.junit.jupiter.params.provider.Arguments.of("a", "{ from: a, partition: table }", 4, "table", true),
+                org.junit.jupiter.params.provider.Arguments.of(
+                        "a", "{ from: a, partition: broadcast }", 1, "broadcast", true),
+                org.junit.jupiter.params.provider.Arguments.of(
+                        "e", "{ from: e, partition: \"hash(id)\" }", 4, "hash(id)", true));
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.MethodSource("partitionedEdges")
+    void edgesTakeTheWrittenPartitioningOrTheRules(
+            String source, String input, int parallelism, String partitioning, boolean specified) {
+        JobPlan plan = plan(edge(source, input, parallelism));
+        Edges.Link link = Edges.of(plan.nodes()).stream()
+                .filter(l -> l.to().equals("k"))
+                .findFirst()
+                .orElseThrow();
+        assertThat(link.from()).isEqualTo(source);
+        assertThat(link.partition()).hasToString(partitioning);
+        assertThat(link.specified()).isEqualTo(specified);
+    }
+
+    @Test
+    void writtenPartitioningsAreChecked() {
+        assertThat(Errors.message(ErrorCode.INPUT_INVALID, () -> plan(edge("a", "{ from: a, partition: forward }", 2))))
+                .isEqualTo("Node 'k' cannot read from 'a': forward needs the same parallelism on both sides, but"
+                        + " 'a' has 4 and 'k' has 2; use rebalance, hash or table");
+        assertThat(Errors.message(
+                        ErrorCode.INPUT_INVALID, () -> plan(edge("a", "{ from: a, partition: \"hash(nme)\" }", 4))))
+                .isEqualTo("Node 'k' cannot read from 'a': the hash key 'nme' is not a column of demo.orders;"
+                        + " did you mean 'name'?");
+        assertThat(
+                        Errors.message(
+                                ErrorCode.INPUT_INVALID,
+                                () -> plan(
+                                        job(
+                                                "source: [{ id: a, type: fake }, { id: c, type: clicks }]\n"
+                                                        + "sink: [{ id: k, type: console, inputs: [a, { from: c, partition: \"hash(name)\" }] }]"))))
+                .as("the key must be in every table of the input")
+                .contains("the hash key 'name' is not a column of demo.orders");
+    }
+
+    @Test
+    void warnsAboutPartitioningsThatChangeWhatASinkWrites() {
+        assertThat(plan(edge("a", "{ from: a, partition: broadcast }", 3)).warnings())
+                .containsExactly("node 'k' receives every row of 'a' in each of its 3 instances (broadcast), so it"
+                        + " writes each row 3 times");
+        assertThat(plan(edge("a", "{ from: a, partition: broadcast }", 1)).warnings())
+                .as("one instance writes every row once")
+                .isEmpty();
+        assertThat(plan(edge("e", "{ from: e, partition: rebalance }", 4)).warnings())
+                .containsExactly("node 'k' may write the changes of one key out of order: its input from 'e' may"
+                        + " contain updates or deletes and is partitioned by rebalance instead of hash");
+        assertThat(plan(edge("e", "{ from: e, partition: \"hash(name)\" }", 4)).warnings())
+                .as("any hash keeps the changes of a key in one writer")
+                .isEmpty();
+        assertThat(plan(edge("a", "{ from: a, partition: rebalance }", 4)).warnings())
+                .as("a bounded input has no changes")
+                .isEmpty();
+    }
+
+    @Test
+    void chainFalseKeepsANodeOutOfTheTaskOfItsSource() {
+        String apart = "rows written since the last checkpoint (up to 5m) may be written again after a failure:"
+                + " node 'k' keeps progress only in one task with its source, with the same parallelism"
+                + " and no other node between them reading from several inputs or sharing an input";
+        assertThat(plan(job("source: [{ id: a, type: resumable }]\nsink: [{ id: k, type: tracked, chain: false }]"))
+                        .warnings())
+                .containsExactly(apart);
+        assertThat(plan(job("source: [{ id: a, type: resumable, chain: false }]\nsink: [{ id: k, type: tracked }]"))
+                        .warnings())
+                .containsExactly(apart);
+        assertThat(plan(job("source: [{ id: a, type: resumable }]\n"
+                                + "sink: [{ id: k, type: tracked, inputs: [{ from: a, partition: rebalance }] }]"))
+                        .warnings())
+                .as("rebalance sends the rows to other tasks")
+                .containsExactly(apart);
+        assertThat(plan(job("source: [{ id: a, type: resumable }]\n"
+                                + "sink: [{ id: k, type: tracked, inputs: [{ from: a, partition: forward }] }]"))
+                        .warnings())
+                .isEmpty();
+        JobPlan plan = plan(job("source: [{ id: a, type: fake }]\nsink: [{ id: k, type: console, chain: false }]"));
+        assertThat(plan.node("k").orElseThrow().chain()).isFalse();
+        assertThat(plan.node("a").orElseThrow().chain()).isTrue();
+    }
+
     @Test
     void readsTheDirtyDataPolicy() {
         String nodes = "source: [{ id: a, type: fake }]\nsink: [{ id: k, type: console }]";

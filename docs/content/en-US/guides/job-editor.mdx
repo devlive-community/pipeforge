@@ -61,8 +61,9 @@ columns, rename and retype them, and the YAML follows. See the
 ## Plan and text
 
 Once the job is valid, the **Plan** tab shows what `explain` prints, in tables: the job settings
-and variables, the nodes with their plugins, parallelism and inputs, the options of each node with
-where every value comes from, and the tables each node produces. The **Text** tab shows the same
+and variables, the nodes with their plugins, parallelism and inputs, the **Edges** with the
+partitioning of every input and whether the job or the planner chose it, the options of each node
+with where every value comes from, and the tables each node produces. The **Text** tab shows the same
 plan as text. See [plan and explain](../concepts/plan-and-explain) for what it contains.
 
 ## Editing options
@@ -149,7 +150,7 @@ runs](../operations/server#previews-and-dry-runs) for the limits on the server.
 
 ## The graph
 
-The topology follows the YAML as you edit. Drag an installed component from **Components** onto the canvas, or select its button to add it with the automatic layout. Drag a node to rearrange its position within the current editor session. Drag an output port onto an input port to update the downstream node's `inputs` in YAML. You can also select the two ports in order with the keyboard. For a node with several upstream inputs, remove individual links from **Upstream inputs** in the properties pane.
+The topology follows the YAML as you edit. Drag an installed component from **Components** onto the canvas, or select its button to add it with the automatic layout. Drag a node to rearrange its position within the current editor session. Drag an output port onto an input port to update the downstream node's `inputs` in YAML. You can also select the two ports in order with the keyboard. For a node with several upstream inputs, remove individual links from **Upstream inputs** in the properties pane. **Upstream inputs** also shows the partitioning written for an input (`{ from, partition }`), which connecting or removing other links keeps.
 
 Drag an empty area to pan. Hold **Ctrl** or **Cmd** and scroll, or use the zoom controls. Select a node to see its configuration, then choose **Go to YAML** to jump to its definition.
 

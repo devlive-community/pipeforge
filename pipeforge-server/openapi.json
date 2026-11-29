@@ -2395,6 +2395,23 @@
           }
         }
       },
+      "Edge" : {
+        "type" : "object",
+        "properties" : {
+          "from" : {
+            "type" : "string"
+          },
+          "partition" : {
+            "type" : "string"
+          },
+          "specified" : {
+            "type" : "boolean"
+          },
+          "to" : {
+            "type" : "string"
+          }
+        }
+      },
       "ErrorCodeInfo" : {
         "type" : "object",
         "properties" : {
@@ -2508,6 +2525,12 @@
       "ExplainDocument" : {
         "type" : "object",
         "properties" : {
+          "edges" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Edge"
+            }
+          },
           "job" : {
             "$ref" : "#/components/schemas/Job"
           },
@@ -2833,6 +2856,9 @@
         "properties" : {
           "boundedness" : {
             "type" : "string"
+          },
+          "chain" : {
+            "type" : "boolean"
           },
           "id" : {
             "type" : "string"

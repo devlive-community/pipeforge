@@ -18,6 +18,8 @@ export interface StructureNode {
   inputs: string[];
   /** Whether inputs was omitted and taken from the preceding source or transform. */
   inputsImplied: boolean;
+  /** The partitioning written for some inputs (`{ from, partition }`), by input id. */
+  partitions: Record<string, string>;
   /** 1-based line of the node. */
   line: number;
 }
@@ -45,10 +47,18 @@ export function readStructure(source: string): StructureNode[] {
       const id = text(map.get("id", true));
       if (!id) continue;
       const written = map.get("inputs", true);
+      const partitions: Record<string, string> = {};
+      const input = (item: unknown): string => {
+        if (!isMap(item)) return text(item);
+        const from = text(item.get("from", true));
+        const partition = text(item.get("partition", true));
+        if (from && partition && !(from in partitions)) partitions[from] = partition;
+        return from;
+      };
       const inputs = isSeq(written)
-        ? written.items.map(text).filter(Boolean)
-        : isScalar(written)
-          ? [text(written)].filter(Boolean)
+        ? written.items.map(input).filter(Boolean)
+        : isScalar(written) || isMap(written)
+          ? [input(written)].filter(Boolean)
           : [];
       const implied = kind !== "source" && written === undefined;
       if (implied && lastProducer) inputs.push(lastProducer);
@@ -58,10 +68,19 @@ export function readStructure(source: string): StructureNode[] {
         type: text(map.get("type", true)),
         inputs,
         inputsImplied: implied,
+        partitions,
         line: lineCounter.linePos(map.range?.[0] ?? 0).line,
       });
       if (kind !== "sink") lastProducer = id;
     }
   }
   return nodes;
+}
+
+/** The inputs of a node as they are written: an id, or `{ from, partition }` where one was written. */
+export function inputItems(
+  node: StructureNode,
+  inputs: string[] = node.inputs,
+): (string | { from: string; partition: string })[] {
+  return inputs.map((id) => (node.partitions[id] ? { from: id, partition: node.partitions[id] } : id));
 }

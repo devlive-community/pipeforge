@@ -48,6 +48,7 @@ import org.devlive.pipeforge.core.dirty.DirtyPolicy;
 import org.devlive.pipeforge.core.expression.EngineExpressions;
 import org.devlive.pipeforge.core.job.Delivery;
 import org.devlive.pipeforge.core.job.EnvOptions;
+import org.devlive.pipeforge.core.job.InputPartition;
 import org.devlive.pipeforge.core.job.JobDefinition;
 import org.devlive.pipeforge.core.job.JobMode;
 import org.devlive.pipeforge.core.job.NodeDefinition;
@@ -129,6 +130,7 @@ public final class Planner {
         JobMode mode = written != null ? written : unbounded ? JobMode.STREAMING : JobMode.BATCH;
         DirtyPolicy dirty = dirty(job, warnings);
         CheckpointSettings checkpoint = checkpoint(job, mode);
+        warnPartitions(List.copyOf(planned.values()), warnings);
         warnDuplicates(planned, recovery, checkpoint, warnings);
         return new JobPlan(
                 job.name(),
@@ -429,6 +431,7 @@ public final class Planner {
         }
 
         int parallelism = node.parallelism() != null ? node.parallelism() : context.parallelism();
+        checkPartitions(node, parallelism, planned);
         Map<String, List<CatalogTable>> upstream = new LinkedHashMap<>();
         node.inputs().forEach(input -> upstream.put(input, planned.get(input).outputTables()));
         List<CatalogTable> inputTables = SchemaMerger.merge(node.id(), upstream);
@@ -502,7 +505,76 @@ public final class Planner {
                 options,
                 inputTables,
                 outputTables,
-                component);
+                component,
+                node.partitions(),
+                node.chain());
+    }
+
+    /**
+     * The partitioning written for the inputs of {@code node} can be applied: {@code forward} needs
+     * the same parallelism on both sides, and the columns of {@code hash} must be in every table of
+     * the input.
+     */
+    private static void checkPartitions(NodeDefinition node, int parallelism, Map<String, PlannedNode> planned) {
+        node.partitions().forEach((input, partition) -> {
+            PlannedNode upstream = planned.get(input);
+            String reason = null;
+            if (partition.kind() == InputPartition.Kind.FORWARD && upstream.parallelism() != parallelism) {
+                reason = "forward needs the same parallelism on both sides, but '" + input + "' has "
+                        + upstream.parallelism() + " and '" + node.id() + "' has " + parallelism
+                        + "; use rebalance, hash or table";
+            } else if (partition.kind() == InputPartition.Kind.HASH) {
+                outer:
+                for (CatalogTable table : upstream.outputTables()) {
+                    for (String key : partition.keys()) {
+                        if (table.column(key).isEmpty()) {
+                            reason = Suggestions.withSuggestion(
+                                    "the hash key '" + key + "' is not a column of " + table.id(),
+                                    key,
+                                    table.columnNames());
+                            break outer;
+                        }
+                    }
+                }
+            }
+            if (reason != null) {
+                throw PipeForgeException.of(ErrorCode.INPUT_INVALID)
+                        .param("node", node.id())
+                        .param("input", input)
+                        .param("reason", reason)
+                        .scope(ErrorScope.node(node.id()))
+                        .build();
+            }
+        });
+    }
+
+    /**
+     * Warns about written partitionings that change what a sink writes: {@code broadcast} into a
+     * sink with several instances writes every row once per instance, and a partitioning other
+     * than {@code hash} where the input may contain updates or deletes may apply the changes of one
+     * key out of order.
+     */
+    private static void warnPartitions(List<PlannedNode> nodes, List<String> warnings) {
+        Map<String, PlannedNode> byId = new HashMap<>();
+        nodes.forEach(n -> byId.put(n.id(), n));
+        var changes = Edges.mayChange(nodes);
+        for (Edges.Link link : Edges.of(nodes, changes)) {
+            PlannedNode to = byId.get(link.to());
+            if (!link.specified() || to.kind() != NodeKind.SINK || to.parallelism() < 2) {
+                continue;
+            }
+            InputPartition.Kind kind = link.partition().kind();
+            if (kind == InputPartition.Kind.BROADCAST) {
+                warnings.add("node '" + to.id() + "' receives every row of '" + link.from() + "' in each of its "
+                        + to.parallelism() + " instances (broadcast), so it writes each row " + to.parallelism()
+                        + " times");
+            } else if (kind != InputPartition.Kind.HASH
+                    && Edges.choose(byId.get(link.from()), to, changes).kind() == InputPartition.Kind.HASH) {
+                warnings.add("node '" + to.id() + "' may write the changes of one key out of order: its input from '"
+                        + link.from() + "' may contain updates or deletes and is partitioned by " + link.partition()
+                        + " instead of hash");
+            }
+        }
     }
 
     /** Copies a default of the option from {@code from} (keys prefixed with the node kind). */
@@ -559,8 +631,9 @@ public final class Planner {
         if (!checkpoint.enabled()) {
             return;
         }
-        Map<String, Integer> consumers = new HashMap<>();
-        planned.values().forEach(n -> n.inputs().forEach(i -> consumers.merge(i, 1, Integer::sum)));
+        Map<String, Integer> consumers = Edges.consumers(planned.values());
+        Map<String, Edges.Link> links = new HashMap<>();
+        Edges.of(List.copyOf(planned.values())).forEach(l -> links.put(l.from() + "->" + l.to(), l));
         String prefix = "rows written since the last checkpoint (up to " + duration(checkpoint.interval())
                 + ") may be written again after a failure: ";
         recovery.appending().forEach((id, mode) -> {
@@ -568,7 +641,7 @@ public final class Planner {
             if (mode == DeclaresProgress.Mode.NEVER) {
                 reason = "node '" + id + "' keeps no progress with its options";
             } else {
-                PlannedNode source = sourceInTask(planned, consumers, planned.get(id));
+                PlannedNode source = sourceInTask(planned, consumers, links, planned.get(id));
                 if (source == null) {
                     reason = "node '" + id + "' keeps progress only in one task with its source, with the same"
                             + " parallelism and no other node between them reading from several inputs or"
@@ -587,14 +660,18 @@ public final class Planner {
 
     /** The source that runs in one task with {@code node}, or null. */
     private static @Nullable PlannedNode sourceInTask(
-            Map<String, PlannedNode> planned, Map<String, Integer> consumers, PlannedNode node) {
+            Map<String, PlannedNode> planned,
+            Map<String, Integer> consumers,
+            Map<String, Edges.Link> links,
+            PlannedNode node) {
         PlannedNode current = node;
         while (current.kind() != NodeKind.SOURCE) {
             if (current.inputs().size() != 1) {
                 return null;
             }
             PlannedNode input = planned.get(current.inputs().get(0));
-            if (consumers.getOrDefault(input.id(), 0) != 1 || input.parallelism() != current.parallelism()) {
+            Edges.Link link = links.get(input.id() + "->" + current.id());
+            if (!Edges.chained(input, current, link, consumers.getOrDefault(input.id(), 0))) {
                 return null;
             }
             current = input;

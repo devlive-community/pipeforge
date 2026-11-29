@@ -145,6 +145,15 @@
     "yes": "是",
     "no": "否",
     "primaryKey": "主键：{columns}",
+    "edges": "边",
+    "edge": "边",
+    "partition": "分区方式",
+    "partitionOrigin": "来源",
+    "partitionOrigins": {
+      "specified": "作业指定",
+      "auto": "自动选择"
+    },
+    "chainFalse": "不合并成链",
     "warnings": "警告",
     "nodeLabel": "{id}，{kind} {type}",
     "nodeError": "{id}，{kind} {type}，有问题",

@@ -56,7 +56,7 @@ class JobSchemaTest {
     }
 
     static Stream<String> validJobs() throws IOException {
-        Stream<String> golden = Stream.of("linear", "merge").map(name -> {
+        Stream<String> golden = Stream.of("linear", "merge", "partitions").map(name -> {
             try {
                 return Files.readString(
                         Path.of("src/test/resources/explain/" + name + ".yaml"), StandardCharsets.UTF_8);

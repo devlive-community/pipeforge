@@ -45,7 +45,8 @@ public final class JobParser {
     public static final int VERSION = 1;
 
     static final List<String> FIELDS = List.of("version", "name", "description", "env", "source", "transform", "sink");
-    static final List<String> NODE_FIELDS = List.of("id", "type", "plugin", "inputs", "parallelism");
+    static final List<String> NODE_FIELDS = List.of("id", "type", "plugin", "inputs", "parallelism", "chain");
+    static final List<String> INPUT_FIELDS = List.of("from", "partition");
 
     static final Pattern NAME = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_.-]{0,127}");
     static final Pattern ID = Pattern.compile("[A-Za-z_][A-Za-z0-9_-]{0,63}");
@@ -293,6 +294,7 @@ public final class JobParser {
             }
         }
         List<String> inputs = new ArrayList<>();
+        Map<String, InputPartition> partitions = new LinkedHashMap<>();
         boolean implied = false;
         Tree inputsTree = fields.get("inputs");
         if (kind == NodeKind.SOURCE) {
@@ -306,18 +308,23 @@ public final class JobParser {
             }
         } else if (inputsTree instanceof Tree.Sequence sequence) {
             for (Tree item : sequence.items()) {
-                inputs.add(requiredText(item, "an input"));
+                input(item, inputs, partitions);
             }
             if (inputs.isEmpty()) {
                 throw YamlReader.invalid(inputsTree.location(), "inputs must name at least one node");
             }
         } else {
-            inputs.add(requiredText(inputsTree, "inputs"));
+            input(inputsTree, inputs, partitions);
         }
         Integer parallelism = null;
         Tree parallelismTree = fields.get("parallelism");
         if (parallelismTree != null) {
             parallelism = parallelism(parallelismTree);
+        }
+        boolean chain = true;
+        Tree chainTree = fields.get("chain");
+        if (chainTree != null) {
+            chain = bool(chainTree, "chain");
         }
         Map<String, Object> options = new LinkedHashMap<>();
         Map<String, Location> locations = new LinkedHashMap<>();
@@ -326,7 +333,49 @@ public final class JobParser {
                 flatten(key, value, options, locations);
             }
         });
-        return new NodeDefinition(id, kind, type, plugin, inputs, implied, parallelism, options, node.location());
+        return new NodeDefinition(
+                id, kind, type, plugin, inputs, implied, parallelism, options, node.location(), partitions, chain);
+    }
+
+    /** One input: a node id, or {@code {from: id, partition: hash(id)}}. */
+    private static void input(Tree item, List<String> inputs, Map<String, InputPartition> partitions) {
+        if (!(item instanceof Tree.Mapping mapping)) {
+            inputs.add(requiredText(item, "an input"));
+            return;
+        }
+        checkKeys(mapping, INPUT_FIELDS);
+        Tree fromTree = mapping.entries().get("from");
+        if (fromTree == null) {
+            throw YamlReader.invalid(
+                    mapping.location(), "the input has no from: write {from: <node id>, partition: ...}");
+        }
+        String from = requiredText(fromTree, "from");
+        inputs.add(from);
+        Tree partitionTree = mapping.entries().get("partition");
+        if (partitionTree == null) {
+            return;
+        }
+        String text = requiredText(partitionTree, "partition");
+        InputPartition partition = InputPartition.parse(text);
+        if (partition == null) {
+            throw YamlReader.invalid(
+                    partitionTree.location(),
+                    "unknown partition '" + text
+                            + "': write forward, rebalance, hash(column, ...), hash, table or broadcast");
+        }
+        partitions.putIfAbsent(from, partition);
+    }
+
+    private static boolean bool(Tree tree, String field) {
+        Object value = tree instanceof Tree.Scalar scalar ? scalar.value() : null;
+        if (value instanceof Boolean b) {
+            return b;
+        }
+        String text = String.valueOf(value).trim();
+        if (text.equals("true") || text.equals("false")) {
+            return Boolean.parseBoolean(text);
+        }
+        throw YamlReader.invalid(tree.location(), field + " must be true or false, got '" + tree.toPlain() + "'");
     }
 
     private static int parallelism(Tree tree) {

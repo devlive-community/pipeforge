@@ -1,0 +1,35 @@
+#
+# Copyright (c) 2026 devlive-community/pipeforge
+#
+# Licensed under the MIT License. See the LICENSE file in the
+# project root for full license text.
+#
+version: 1
+name: orders-partitioned
+env:
+  parallelism: 4
+source:
+  - id: src
+    type: fake
+  - id: live
+    type: events
+    parallelism: 2
+transform:
+  - id: map
+    type: rename
+    from: name
+    to: customer
+    inputs: [{ from: src, partition: "hash(id)" }]
+    chain: false
+sink:
+  - id: out
+    type: console
+    inputs:
+      - { from: map, partition: forward }
+  - id: audit
+    type: console
+    inputs: [{ from: live, partition: table }]
+  - id: copies
+    type: console
+    parallelism: 3
+    inputs: [{ from: live, partition: broadcast }]

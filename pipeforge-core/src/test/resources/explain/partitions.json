@@ -1,0 +1,420 @@
+{
+  "job" : {
+    "name" : "orders-partitioned",
+    "description" : null,
+    "engine" : "native",
+    "mode" : "streaming",
+    "modeDerived" : true,
+    "delivery" : "at-least-once",
+    "parallelism" : 4,
+    "timezone" : "Asia/Shanghai"
+  },
+  "variables" : { },
+  "nodes" : [
+    {
+      "id" : "src",
+      "kind" : "source",
+      "type" : "fake",
+      "plugin" : "builtin",
+      "inputs" : [ ],
+      "inputsImplied" : false,
+      "parallelism" : 4,
+      "boundedness" : "bounded",
+      "options" : [
+        {
+          "key" : "rows",
+          "value" : 10,
+          "origin" : "default",
+          "sensitive" : false
+        },
+        {
+          "key" : "table",
+          "value" : "demo.orders",
+          "origin" : "default",
+          "sensitive" : false
+        },
+        {
+          "key" : "fetch-size",
+          "value" : 100,
+          "origin" : "default",
+          "sensitive" : false
+        }
+      ],
+      "inputTables" : [ ],
+      "outputTables" : [
+        {
+          "id" : "demo.orders",
+          "columns" : [
+            {
+              "name" : "id",
+              "type" : "INT64",
+              "nullable" : false
+            },
+            {
+              "name" : "name",
+              "type" : "STRING(20)",
+              "nullable" : true,
+              "comment" : "customer name"
+            },
+            {
+              "name" : "amount",
+              "type" : "DECIMAL(10, 2)",
+              "nullable" : true
+            },
+            {
+              "name" : "created_at",
+              "type" : "TIMESTAMP(3)",
+              "nullable" : true
+            }
+          ],
+          "primaryKey" : [
+            "id"
+          ],
+          "partitionKeys" : [ ]
+        }
+      ],
+      "chain" : true
+    },
+    {
+      "id" : "live",
+      "kind" : "source",
+      "type" : "events",
+      "plugin" : "builtin",
+      "inputs" : [ ],
+      "inputsImplied" : false,
+      "parallelism" : 2,
+      "boundedness" : "unbounded",
+      "options" : [
+        {
+          "key" : "rows",
+          "value" : 10,
+          "origin" : "default",
+          "sensitive" : false
+        },
+        {
+          "key" : "table",
+          "value" : "demo.orders",
+          "origin" : "default",
+          "sensitive" : false
+        },
+        {
+          "key" : "fetch-size",
+          "value" : 100,
+          "origin" : "default",
+          "sensitive" : false
+        }
+      ],
+      "inputTables" : [ ],
+      "outputTables" : [
+        {
+          "id" : "demo.orders",
+          "columns" : [
+            {
+              "name" : "id",
+              "type" : "INT32",
+              "nullable" : false
+            },
+            {
+              "name" : "name",
+              "type" : "STRING(40)",
+              "nullable" : true
+            },
+            {
+              "name" : "channel",
+              "type" : "STRING",
+              "nullable" : true
+            }
+          ],
+          "primaryKey" : [ ],
+          "partitionKeys" : [ ]
+        }
+      ],
+      "chain" : true
+    },
+    {
+      "id" : "map",
+      "kind" : "transform",
+      "type" : "rename",
+      "plugin" : "builtin",
+      "inputs" : [
+        "src"
+      ],
+      "inputsImplied" : false,
+      "parallelism" : 4,
+      "boundedness" : null,
+      "options" : [
+        {
+          "key" : "from",
+          "value" : "name",
+          "origin" : "node",
+          "sensitive" : false
+        },
+        {
+          "key" : "to",
+          "value" : "customer",
+          "origin" : "node",
+          "sensitive" : false
+        }
+      ],
+      "inputTables" : [
+        {
+          "id" : "demo.orders",
+          "columns" : [
+            {
+              "name" : "id",
+              "type" : "INT64",
+              "nullable" : false
+            },
+            {
+              "name" : "name",
+              "type" : "STRING(20)",
+              "nullable" : true,
+              "comment" : "customer name"
+            },
+            {
+              "name" : "amount",
+              "type" : "DECIMAL(10, 2)",
+              "nullable" : true
+            },
+            {
+              "name" : "created_at",
+              "type" : "TIMESTAMP(3)",
+              "nullable" : true
+            }
+          ],
+          "primaryKey" : [
+            "id"
+          ],
+          "partitionKeys" : [ ]
+        }
+      ],
+      "outputTables" : [
+        {
+          "id" : "demo.orders",
+          "columns" : [
+            {
+              "name" : "id",
+              "type" : "INT64",
+              "nullable" : false
+            },
+            {
+              "name" : "customer",
+              "type" : "STRING(20)",
+              "nullable" : true,
+              "comment" : "customer name"
+            },
+            {
+              "name" : "amount",
+              "type" : "DECIMAL(10, 2)",
+              "nullable" : true
+            },
+            {
+              "name" : "created_at",
+              "type" : "TIMESTAMP(3)",
+              "nullable" : true
+            }
+          ],
+          "primaryKey" : [
+            "id"
+          ],
+          "partitionKeys" : [ ]
+        }
+      ],
+      "chain" : false
+    },
+    {
+      "id" : "out",
+      "kind" : "sink",
+      "type" : "console",
+      "plugin" : "builtin",
+      "inputs" : [
+        "map"
+      ],
+      "inputsImplied" : false,
+      "parallelism" : 4,
+      "boundedness" : null,
+      "options" : [
+        {
+          "key" : "limit",
+          "value" : 50,
+          "origin" : "cluster",
+          "sensitive" : false
+        },
+        {
+          "key" : "flush-interval",
+          "value" : "PT1S",
+          "origin" : "default",
+          "sensitive" : false
+        }
+      ],
+      "inputTables" : [
+        {
+          "id" : "demo.orders",
+          "columns" : [
+            {
+              "name" : "id",
+              "type" : "INT64",
+              "nullable" : false
+            },
+            {
+              "name" : "customer",
+              "type" : "STRING(20)",
+              "nullable" : true,
+              "comment" : "customer name"
+            },
+            {
+              "name" : "amount",
+              "type" : "DECIMAL(10, 2)",
+              "nullable" : true
+            },
+            {
+              "name" : "created_at",
+              "type" : "TIMESTAMP(3)",
+              "nullable" : true
+            }
+          ],
+          "primaryKey" : [
+            "id"
+          ],
+          "partitionKeys" : [ ]
+        }
+      ],
+      "outputTables" : [ ],
+      "chain" : true
+    },
+    {
+      "id" : "audit",
+      "kind" : "sink",
+      "type" : "console",
+      "plugin" : "builtin",
+      "inputs" : [
+        "live"
+      ],
+      "inputsImplied" : false,
+      "parallelism" : 4,
+      "boundedness" : null,
+      "options" : [
+        {
+          "key" : "limit",
+          "value" : 50,
+          "origin" : "cluster",
+          "sensitive" : false
+        },
+        {
+          "key" : "flush-interval",
+          "value" : "PT1S",
+          "origin" : "default",
+          "sensitive" : false
+        }
+      ],
+      "inputTables" : [
+        {
+          "id" : "demo.orders",
+          "columns" : [
+            {
+              "name" : "id",
+              "type" : "INT32",
+              "nullable" : false
+            },
+            {
+              "name" : "name",
+              "type" : "STRING(40)",
+              "nullable" : true
+            },
+            {
+              "name" : "channel",
+              "type" : "STRING",
+              "nullable" : true
+            }
+          ],
+          "primaryKey" : [ ],
+          "partitionKeys" : [ ]
+        }
+      ],
+      "outputTables" : [ ],
+      "chain" : true
+    },
+    {
+      "id" : "copies",
+      "kind" : "sink",
+      "type" : "console",
+      "plugin" : "builtin",
+      "inputs" : [
+        "live"
+      ],
+      "inputsImplied" : false,
+      "parallelism" : 3,
+      "boundedness" : null,
+      "options" : [
+        {
+          "key" : "limit",
+          "value" : 50,
+          "origin" : "cluster",
+          "sensitive" : false
+        },
+        {
+          "key" : "flush-interval",
+          "value" : "PT1S",
+          "origin" : "default",
+          "sensitive" : false
+        }
+      ],
+      "inputTables" : [
+        {
+          "id" : "demo.orders",
+          "columns" : [
+            {
+              "name" : "id",
+              "type" : "INT32",
+              "nullable" : false
+            },
+            {
+              "name" : "name",
+              "type" : "STRING(40)",
+              "nullable" : true
+            },
+            {
+              "name" : "channel",
+              "type" : "STRING",
+              "nullable" : true
+            }
+          ],
+          "primaryKey" : [ ],
+          "partitionKeys" : [ ]
+        }
+      ],
+      "outputTables" : [ ],
+      "chain" : true
+    }
+  ],
+  "edges" : [
+    {
+      "from" : "src",
+      "to" : "map",
+      "partition" : "hash(id)",
+      "specified" : true
+    },
+    {
+      "from" : "map",
+      "to" : "out",
+      "partition" : "forward",
+      "specified" : true
+    },
+    {
+      "from" : "live",
+      "to" : "audit",
+      "partition" : "table",
+      "specified" : true
+    },
+    {
+      "from" : "live",
+      "to" : "copies",
+      "partition" : "broadcast",
+      "specified" : true
+    }
+  ],
+  "warnings" : [
+    "node 'audit' may write the changes of one key out of order: its input from 'live' may contain updates or deletes and is partitioned by table instead of hash",
+    "node 'copies' receives every row of 'live' in each of its 3 instances (broadcast), so it writes each row 3 times"
+  ]
+}

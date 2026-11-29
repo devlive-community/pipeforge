@@ -7,6 +7,10 @@ Nodes (3, in topological order)
   [map]  transform  rename   builtin  parallelism=4  inputs=src (implied)
   [out]  sink       console  builtin  parallelism=1  inputs=map (implied)
 
+Edges (partitioning)
+  src -> map  forward    auto
+  map -> out  rebalance  auto
+
 Options (defaults omitted)
   [src]  rows=1000        node
          password=******  node

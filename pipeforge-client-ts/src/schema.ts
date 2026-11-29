@@ -720,6 +720,12 @@ export interface components {
             row?: string;
             table?: string;
         };
+        Edge: {
+            from?: string;
+            partition?: string;
+            specified?: boolean;
+            to?: string;
+        };
         ErrorCodeInfo: {
             category?: string;
             code?: string;
@@ -760,6 +766,7 @@ export interface components {
             result?: string;
         };
         ExplainDocument: {
+            edges?: components["schemas"]["Edge"][];
             job?: components["schemas"]["Job"];
             nodes?: components["schemas"]["Node"][];
             variables?: {
@@ -879,6 +886,7 @@ export interface components {
         };
         Node: {
             boundedness?: string;
+            chain?: boolean;
             id?: string;
             inputs?: string[];
             inputsImplied?: boolean;

@@ -23,6 +23,7 @@ import org.devlive.pipeforge.api.table.CatalogTable;
 import org.devlive.pipeforge.api.table.Column;
 import org.devlive.pipeforge.api.type.DataTypes;
 import org.devlive.pipeforge.core.job.Delivery;
+import org.devlive.pipeforge.core.job.InputPartition;
 import org.devlive.pipeforge.core.job.JobMode;
 import org.devlive.pipeforge.core.job.NodeKind;
 import org.devlive.pipeforge.core.plan.Component;
@@ -240,6 +241,90 @@ class GraphTest {
                 .hasValueSatisfying(v -> assertThat(v.tail().id()).isEqualTo("out"));
         assertThat(ExecutionGraph.of(graph).regions()).singleElement().satisfies(r -> assertThat(r)
                 .hasSize(3));
+    }
+
+    /** {@code node} with the partitioning written for its inputs and whether it may be chained. */
+    static PlannedNode written(PlannedNode node, Map<String, InputPartition> partitions, boolean chain) {
+        return new PlannedNode(
+                node.id(),
+                node.kind(),
+                node.type(),
+                node.plugin(),
+                node.inputs(),
+                node.inputsImplied(),
+                node.parallelism(),
+                node.boundedness(),
+                node.config(),
+                node.options(),
+                node.inputTables(),
+                node.outputTables(),
+                node.component(),
+                partitions,
+                chain);
+    }
+
+    @Test
+    void edgesTakeTheWrittenPartitioning() {
+        CatalogTable t = table("t", "id");
+        JobGraph graph = JobGraph.of(plan(
+                source("src", 2, Boundedness.BOUNDED, t),
+                written(
+                        node("map", NodeKind.TRANSFORM, 2, List.of(t), "src"),
+                        Map.of("src", InputPartition.hash(List.of("id"))),
+                        true),
+                written(
+                        node("out", NodeKind.SINK, 2, List.of(t), "map"),
+                        Map.of("map", new InputPartition(InputPartition.Kind.BROADCAST, List.of())),
+                        true),
+                written(
+                        node("log", NodeKind.SINK, 2, List.of(t), "src"),
+                        Map.of("src", new InputPartition(InputPartition.Kind.TABLE, List.of())),
+                        true)));
+        assertThat(graph.vertices())
+                .extracting(GraphTest::ids)
+                .containsExactly(List.of("src"), List.of("map"), List.of("out"), List.of("log"));
+        assertThat(graph.edges())
+                .containsExactly(
+                        new Edge("src", "map", Partitioning.hash(List.of("id")), 0),
+                        new Edge("map", "out", new Partitioning(Partitioning.Kind.BROADCAST, List.of()), 0),
+                        new Edge("src", "log", new Partitioning(Partitioning.Kind.TABLE, List.of()), 0));
+        assertThat(ExecutionGraph.of(graph).connections())
+                .as("every edge connects every pair of subtasks")
+                .hasSize(12);
+    }
+
+    @Test
+    void aWrittenForwardStillChainsAndChainFalseKeepsANodeApart() {
+        CatalogTable t = table("t");
+        JobGraph forward = JobGraph.of(plan(
+                source("src", 3, Boundedness.UNBOUNDED, t),
+                written(
+                        node("out", NodeKind.SINK, 3, List.of(t), "src"),
+                        Map.of("src", InputPartition.FORWARD),
+                        true)));
+        assertThat(forward.vertices())
+                .as("forward written over the rule's hash")
+                .singleElement()
+                .satisfies(v -> assertThat(ids(v)).containsExactly("src", "out"));
+
+        JobGraph apart = JobGraph.of(plan(
+                source("src", 3, Boundedness.BOUNDED, t),
+                written(node("map", NodeKind.TRANSFORM, 3, List.of(t), "src"), Map.of(), false),
+                node("out", NodeKind.SINK, 3, List.of(t), "map")));
+        assertThat(apart.vertices())
+                .extracting(GraphTest::ids)
+                .containsExactly(List.of("src"), List.of("map"), List.of("out"));
+        assertThat(apart.edges()).extracting(Edge::partitioning).containsOnly(Partitioning.FORWARD);
+        ExecutionGraph execution = ExecutionGraph.of(apart);
+        assertThat(execution.tasks()).hasSize(9);
+        assertThat(execution.regions())
+                .as("forward keeps subtask i with subtask i")
+                .hasSize(3);
+
+        JobGraph sourceApart = JobGraph.of(plan(
+                written(source("src", 1, Boundedness.BOUNDED, t), Map.of(), false),
+                node("out", NodeKind.SINK, 1, List.of(t), "src")));
+        assertThat(sourceApart.vertices()).hasSize(2);
     }
 
     @Test

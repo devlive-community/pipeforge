@@ -125,8 +125,9 @@ Every entry of `source`, `transform` and `sink` is a node:
 | `id` | yes | Up to 64 letters, digits, `_` and `-`, starting with a letter or `_`; unique in the job. Checkpoint state is matched by it, so keep it stable |
 | `type` | yes | The component, e.g. `jdbc`, `field-mapper` |
 | `plugin` | no | Pins the plugin: `jdbc` or `jdbc@1.2.0`; without it the only plugin that provides the type is used, at its highest version |
-| `inputs` | transforms and sinks | Ids of the upstream nodes: one id or a list |
+| `inputs` | transforms and sinks | Ids of the upstream nodes: one id or a list; an entry may be `{ from: id, partition: ... }` to choose how its rows are spread |
 | `parallelism` | no | Overrides `env.parallelism` for this node |
+| `chain` | no | `false` runs the node in tasks of its own instead of chaining it with its neighbours; default `true` |
 
 Every other field is an option of the plugin and is checked against the plugin's options. Nested
 mappings and dotted keys are the same: `split: { strategy: range }` equals `split.strategy: range`.
@@ -153,6 +154,52 @@ sink:
 The planner rejects inputs that do not exist, that name a sink or the node itself, or that are
 listed twice (`PF-PLAN-0009`), cycles (`PF-PLAN-0001`), and nodes whose output reaches no sink
 (`PF-PLAN-0010`).
+
+### Partitioning and chains
+
+Where the rows of an input go from several instances of one node to several instances of the
+next, the planner chooses how they are spread (see [execution](../concepts/execution#execution-graph-and-partitioning)).
+Write `{ from, partition }` for an input to choose yourself:
+
+| `partition` | Rows of the input go |
+|---|---|
+| `forward` | from instance i to instance i; both nodes need the same parallelism |
+| `rebalance` | round robin to all instances |
+| `hash(a, b)` | by the values of the columns `a` and `b`: the rows of one key always reach the same instance |
+| `hash` | by the table and its primary key (all columns for a table without one) |
+| `table` | by table: every table to one instance |
+| `broadcast` | to every instance |
+
+`chain: false` keeps a node out of operator chains: it runs in tasks of its own and its rows reach
+the next node through a data exchange, even where they would go one to one. Use it to give a slow
+transform or sink its own threads, or to see it as a node of its own in the metrics.
+
+```yaml
+version: 1
+name: by-name
+env:
+  parallelism: 4
+source:
+  - { id: orders, type: fake }
+transform:
+  - id: enrich
+    type: field-mapper
+    inputs: [{ from: orders, partition: "hash(name)" }]
+    chain: false
+sink:
+  - id: print
+    type: console
+    parallelism: 2
+    inputs:
+      - { from: enrich, partition: rebalance }
+```
+
+The planner checks what is written (`PF-PLAN-0009`): `forward` between nodes of different
+parallelism, and a `hash` column that a table of the input does not have, are refused. It warns
+when `broadcast` goes into a sink with several instances (every row is written once per instance),
+and when an input that may contain updates or deletes goes into a sink with several instances by
+anything other than `hash` (the changes of one key may be applied out of order). `explain` shows
+the partitioning of every edge and whether the job wrote it.
 
 ## Option scopes
 

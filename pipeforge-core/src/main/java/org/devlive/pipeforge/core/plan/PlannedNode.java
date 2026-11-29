@@ -6,11 +6,15 @@
  */
 package org.devlive.pipeforge.core.plan;
 
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import org.devlive.pipeforge.api.option.ReadonlyConfig;
 import org.devlive.pipeforge.api.source.Boundedness;
 import org.devlive.pipeforge.api.table.CatalogTable;
+import org.devlive.pipeforge.core.job.InputPartition;
 import org.devlive.pipeforge.core.job.NodeKind;
 import org.jspecify.annotations.Nullable;
 
@@ -30,6 +34,9 @@ import org.jspecify.annotations.Nullable;
  * @param inputTables the tables the node receives, merged across its inputs
  * @param outputTables the tables the node produces; empty for sinks
  * @param component the resolved component, used to create the runtime instances
+ * @param partitions the partitioning written for some of the inputs, by input id; {@link Edges}
+ *     chooses it for the others
+ * @param chain whether the node may run in one task with its neighbours
  */
 public record PlannedNode(
         String id,
@@ -44,7 +51,9 @@ public record PlannedNode(
         List<PlannedOption> options,
         List<CatalogTable> inputTables,
         List<CatalogTable> outputTables,
-        Component component) {
+        Component component,
+        Map<String, InputPartition> partitions,
+        boolean chain) {
 
     public PlannedNode {
         Objects.requireNonNull(id, "id");
@@ -52,5 +61,39 @@ public record PlannedNode(
         options = List.copyOf(options);
         inputTables = List.copyOf(inputTables);
         outputTables = List.copyOf(outputTables);
+        partitions = Collections.unmodifiableMap(new LinkedHashMap<>(partitions));
+    }
+
+    /** A node whose inputs are partitioned by {@link Edges} and that may be chained. */
+    public PlannedNode(
+            String id,
+            NodeKind kind,
+            String type,
+            String plugin,
+            List<String> inputs,
+            boolean inputsImplied,
+            int parallelism,
+            @Nullable Boundedness boundedness,
+            ReadonlyConfig config,
+            List<PlannedOption> options,
+            List<CatalogTable> inputTables,
+            List<CatalogTable> outputTables,
+            Component component) {
+        this(
+                id,
+                kind,
+                type,
+                plugin,
+                inputs,
+                inputsImplied,
+                parallelism,
+                boundedness,
+                config,
+                options,
+                inputTables,
+                outputTables,
+                component,
+                Map.of(),
+                true);
     }
 }

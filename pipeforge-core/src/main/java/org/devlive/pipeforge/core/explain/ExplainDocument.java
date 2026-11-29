@@ -20,15 +20,28 @@ import org.jspecify.annotations.Nullable;
  * @param job the job settings
  * @param variables the resolved job variables
  * @param nodes the nodes in topological order
+ * @param edges the links between nodes with their partitioning, in the order of the nodes and their
+ *     inputs
  * @param warnings problems that do not stop the job
  */
-public record ExplainDocument(Job job, Map<String, String> variables, List<Node> nodes, List<String> warnings) {
+public record ExplainDocument(
+        Job job, Map<String, String> variables, List<Node> nodes, List<Edge> edges, List<String> warnings) {
 
     public ExplainDocument {
         variables = Collections.unmodifiableMap(new LinkedHashMap<>(variables));
         nodes = List.copyOf(nodes);
+        edges = List.copyOf(edges);
         warnings = List.copyOf(warnings);
     }
+
+    /**
+     * A link from node {@code from} to node {@code to}.
+     *
+     * @param partition how its rows are spread: {@code forward}, {@code rebalance}, {@code
+     *     hash(a, b)}, {@code hash} (by table and primary key), {@code table} or {@code broadcast}
+     * @param specified whether the job wrote it; otherwise the planner chose it
+     */
+    public record Edge(String from, String to, String partition, boolean specified) {}
 
     /** The job settings. */
     public record Job(
@@ -41,7 +54,7 @@ public record ExplainDocument(Job job, Map<String, String> variables, List<Node>
             int parallelism,
             String timezone) {}
 
-    /** One node of the logical plan. */
+    /** One node of the logical plan; {@code chain} is false when the job keeps it out of chains. */
     public record Node(
             String id,
             String kind,
@@ -53,7 +66,8 @@ public record ExplainDocument(Job job, Map<String, String> variables, List<Node>
             @Nullable String boundedness,
             List<Option> options,
             List<Table> inputTables,
-            List<Table> outputTables) {
+            List<Table> outputTables,
+            boolean chain) {
 
         public Node {
             inputs = List.copyOf(inputs);

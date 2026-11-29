@@ -45,7 +45,7 @@ import { ProblemList } from "./ProblemList";
 import { RecoveryPanel } from "./RecoveryPanel";
 import { diagnosticsOf, problemsOf } from "./problems";
 import { readSchema } from "./schema";
-import { KINDS, readStructure, type NodeKind } from "./structure";
+import { inputItems, KINDS, readStructure, type NodeKind } from "./structure";
 import { useDraft } from "./useDraft";
 import { useJobCheck } from "./useJobCheck";
 
@@ -220,7 +220,12 @@ export function JobEditorPage() {
   function connectNodes(from: string, to: string) {
     const consumer = structure.find((node) => node.id === to);
     if (!consumer) return;
-    const next = setNodeOption(definition, to, "inputs", consumer.inputsImplied ? [from] : [...consumer.inputs, from]);
+    const next = setNodeOption(
+      definition,
+      to,
+      "inputs",
+      consumer.inputsImplied ? [from] : [...inputItems(consumer), from],
+    );
     if (next === definition) {
       setGraphIssue(t("editor.invalidYaml"));
       return;
@@ -236,7 +241,10 @@ export function JobEditorPage() {
       definition,
       selectedNode.id,
       "inputs",
-      selectedNode.inputs.filter((id) => id !== from),
+      inputItems(
+        selectedNode,
+        selectedNode.inputs.filter((id) => id !== from),
+      ),
     );
     if (next === definition) {
       setGraphIssue(t("editor.invalidYaml"));
@@ -602,6 +610,9 @@ export function JobEditorPage() {
                             {selectedNode.inputs.map((id, index) => (
                               <li key={`${id}-${index}`}>
                                 <code>{id}</code>
+                                {selectedNode.partitions[id] ? (
+                                  <Badge tone="info">{selectedNode.partitions[id]}</Badge>
+                                ) : null}
                                 {selectedNode.inputs.length > 1 ? (
                                   <IconButton
                                     icon="minus"

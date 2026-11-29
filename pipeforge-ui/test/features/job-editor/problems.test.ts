@@ -10,8 +10,8 @@ import type { StructureNode } from "@/features/job-editor/structure";
 import { toRanges } from "@/ui/CodeEditor";
 
 const NODES: StructureNode[] = [
-  { id: "src", kind: "source", type: "fake", inputs: [], inputsImplied: false, line: 9 },
-  { id: "out", kind: "sink", type: "console", inputs: ["src"], inputsImplied: true, line: 15 },
+  { id: "src", kind: "source", type: "fake", inputs: [], inputsImplied: false, partitions: {}, line: 9 },
+  { id: "out", kind: "sink", type: "console", inputs: ["src"], inputsImplied: true, partitions: {}, line: 15 },
 ];
 
 describe("problems", () => {

@@ -6,6 +6,10 @@ Nodes (3, in topological order)
   [tidy]  transform  field-mapper  field-mapper@<version>  parallelism=1  inputs=src (implied)
   [out]   sink       blackhole     blackhole@<version>     parallelism=1  inputs=tidy (implied)
 
+Edges (partitioning)
+  src -> tidy  forward  auto
+  tidy -> out  forward  auto
+
 Options (defaults omitted)
   [src]   table=crm.users                                                   node
           columns=[id INT64 NOT NULL, email STRING(24)]                     node

@@ -18,6 +18,7 @@ import java.util.Optional;
 import org.devlive.pipeforge.api.table.CatalogTable;
 import org.devlive.pipeforge.api.table.Column;
 import org.devlive.pipeforge.core.job.NodeKind;
+import org.devlive.pipeforge.core.plan.Edges;
 import org.devlive.pipeforge.core.plan.JobPlan;
 import org.devlive.pipeforge.core.plan.OptionOrigin;
 import org.devlive.pipeforge.core.plan.PlannedNode;
@@ -26,7 +27,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Renders a {@link JobPlan} for {@code explain}: the job settings and variables, the nodes in
- * topological order, the options with their origin, the schema each node produces (with the
+ * topological order, the partitioning of every edge and whether the job wrote it, the options with their origin, the schema each node produces (with the
  * changes against its input) and the warnings. Sensitive option values are masked. The output is
  * deterministic, so it can be compared with golden files.
  */
@@ -86,6 +87,9 @@ public final class PlanExplainer {
                             ? ""
                             : node.boundedness().name().toLowerCase(Locale.ROOT)
                     : "inputs=" + String.join(",", node.inputs()) + (node.inputsImplied() ? " (implied)" : "");
+            if (!node.chain()) {
+                detail = (detail.isEmpty() ? "" : detail + "  ") + "chain=false";
+            }
             nodes.row(
                     "  [" + node.id() + "]",
                     node.kind().id(),
@@ -96,6 +100,20 @@ public final class PlanExplainer {
         }
         nodes.appendTo(out);
         out.append('\n');
+
+        List<Edges.Link> links = Edges.of(plan.nodes());
+        if (!links.isEmpty()) {
+            out.append("Edges (partitioning)\n");
+            Table edges = new Table();
+            for (Edges.Link link : links) {
+                edges.row(
+                        "  " + link.from() + " -> " + link.to(),
+                        link.partition().toString(),
+                        link.specified() ? "specified" : "auto");
+            }
+            edges.appendTo(out);
+            out.append('\n');
+        }
 
         out.append("Options (defaults omitted)\n");
         Table options = new Table();
@@ -303,9 +321,14 @@ public final class PlanExplainer {
                                     o.key(), plain(o.value()), o.origin().id(), o.sensitive()))
                             .toList(),
                     node.inputTables().stream().map(PlanExplainer::table).toList(),
-                    node.outputTables().stream().map(PlanExplainer::table).toList()));
+                    node.outputTables().stream().map(PlanExplainer::table).toList(),
+                    node.chain()));
         }
-        return new ExplainDocument(job, plan.variables(), nodes, plan.warnings());
+        List<ExplainDocument.Edge> edges = Edges.of(plan.nodes()).stream()
+                .map(l ->
+                        new ExplainDocument.Edge(l.from(), l.to(), l.partition().toString(), l.specified()))
+                .toList();
+        return new ExplainDocument(job, plan.variables(), nodes, edges, plan.warnings());
     }
 
     private static ExplainDocument.Table table(CatalogTable table) {

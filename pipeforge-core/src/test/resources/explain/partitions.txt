@@ -1,0 +1,45 @@
+Job orders-partitioned  mode=streaming (derived)  delivery=at-least-once  engine=native  parallelism=4  timezone=Asia/Shanghai
+Variables  none
+
+Nodes (6, in topological order)
+  [src]     source     fake     builtin  parallelism=4  bounded
+  [live]    source     events   builtin  parallelism=2  unbounded
+  [map]     transform  rename   builtin  parallelism=4  inputs=src  chain=false
+  [out]     sink       console  builtin  parallelism=4  inputs=map
+  [audit]   sink       console  builtin  parallelism=4  inputs=live
+  [copies]  sink       console  builtin  parallelism=3  inputs=live
+
+Edges (partitioning)
+  src -> map      hash(id)   specified
+  map -> out      forward    specified
+  live -> audit   table      specified
+  live -> copies  broadcast  specified
+
+Options (defaults omitted)
+  [src]     none
+  [live]    none
+  [map]     from=name    node
+            to=customer  node
+  [out]     limit=50     cluster
+  [audit]   limit=50     cluster
+  [copies]  limit=50     cluster
+
+Schema
+  [src] -> demo.orders  primary key (id)
+      id          INT64 NOT NULL
+      name        STRING(20)      -- customer name
+      amount      DECIMAL(10, 2)
+      created_at  TIMESTAMP(3)
+  [live] -> demo.orders
+      id       INT32 NOT NULL
+      name     STRING(40)
+      channel  STRING
+  [map] -> demo.orders  primary key (id)  (+customer, -name)
+      id          INT64 NOT NULL
+      customer    STRING(20)      -- customer name
+      amount      DECIMAL(10, 2)
+      created_at  TIMESTAMP(3)
+
+Warnings
+  - node 'audit' may write the changes of one key out of order: its input from 'live' may contain updates or deletes and is partitioned by table instead of hash
+  - node 'copies' receives every row of 'live' in each of its 3 instances (broadcast), so it writes each row 3 times

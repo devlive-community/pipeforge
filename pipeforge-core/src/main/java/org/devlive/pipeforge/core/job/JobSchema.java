@@ -33,6 +33,10 @@ public final class JobSchema {
     public static final String DIALECT = "https://json-schema.org/draft/2020-12/schema";
 
     /** A text with a variable, accepted wherever the parser resolves variables. */
+    /** The partitionings an input can name; {@link InputPartition#parse} reads them. */
+    static final String PARTITION =
+            "^\\s*(forward|rebalance|table|broadcast|hash|hash\\s*\\(\\s*[^\\s,()]+(\\s*,\\s*[^\\s,()]+)*\\s*\\))\\s*$";
+
     private static final Map<String, Object> VARIABLE = Map.of("type", "string", "pattern", "\\$\\{");
 
     private static final Map<NodeKind, String> KIND_ZH =
@@ -129,16 +133,35 @@ public final class JobSchema {
                         "Pins the plugin: id or id@version",
                         "指定插件：id 或 id@version"));
         if (kind != NodeKind.SOURCE) {
+            Map<String, Object> partition = described(
+                    orVariable(Map.of(
+                            "type",
+                            "string",
+                            "pattern",
+                            PARTITION,
+                            "examples",
+                            List.of("forward", "rebalance", "hash(id)", "hash", "table", "broadcast"))),
+                    "How the rows of this input are spread over the instances of the node; the planner chooses"
+                            + " when omitted",
+                    "该输入的行如何分配到节点的各个实例；省略时由计划层选择");
+            Map<String, Object> inputProperties = new LinkedHashMap<>();
+            inputProperties.put("from", described(Map.of("type", "string"), "Id of the upstream node", "上游节点的 id"));
+            inputProperties.put("partition", partition);
+            Map<String, Object> input = new LinkedHashMap<>();
+            input.put("type", "object");
+            input.put("required", List.of("from"));
+            input.put("properties", inputProperties);
+            input.put("additionalProperties", false);
+            Map<String, Object> item = Map.of("oneOf", List.of(Map.of("type", "string"), input));
             properties.put(
                     "inputs",
                     described(
                             Map.of(
                                     "oneOf",
-                                    List.of(
-                                            Map.of("type", "string"),
-                                            Map.of("type", "array", "items", Map.of("type", "string")))),
-                            "Ids of the upstream nodes; the preceding source or transform when omitted",
-                            "上游节点的 id；省略时为前面最近的 Source 或 Transform"));
+                                    List.of(Map.of("type", "string"), input, Map.of("type", "array", "items", item))),
+                            "Ids of the upstream nodes, or {from, partition}; the preceding source or transform"
+                                    + " when omitted",
+                            "上游节点的 id，或 {from, partition}；省略时为前面最近的 Source 或 Transform"));
         }
         properties.put(
                 "parallelism",
@@ -146,6 +169,12 @@ public final class JobSchema {
                         orVariable(Map.of("type", "integer", "minimum", 1, "maximum", EnvOptions.MAX_PARALLELISM)),
                         "Overrides env.parallelism for this node",
                         "覆盖该节点的 env.parallelism"));
+        properties.put(
+                "chain",
+                described(
+                        orVariable(Map.of("type", "boolean", "default", true)),
+                        "false runs the node in tasks of its own, not chained with its neighbours",
+                        "false 时节点单独运行，不与相邻节点合并成链"));
         Map<String, Object> node = new LinkedHashMap<>();
         node.put("type", "object");
         node.put("required", List.of("id", "type"));

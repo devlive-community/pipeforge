@@ -120,8 +120,9 @@ sink:
 | `id` | 是 | 最多 64 个字母、数字、`_`、`-`，以字母或 `_` 开头，作业内唯一。checkpoint 状态按它匹配，请保持稳定 |
 | `type` | 是 | 组件，例如 `jdbc`、`field-mapper` |
 | `plugin` | 否 | 指定插件：`jdbc` 或 `jdbc@1.2.0`；不写时使用唯一提供该组件的插件的最高版本 |
-| `inputs` | Transform 和 Sink | 上游节点的 id：一个 id 或一个列表 |
+| `inputs` | Transform 和 Sink | 上游节点的 id：一个 id 或一个列表；其中一项可以写成 `{ from: id, partition: ... }`，指定该输入的数据如何分配 |
 | `parallelism` | 否 | 覆盖该节点的 `env.parallelism` |
+| `chain` | 否 | `false` 时节点单独运行在自己的 Task 中，不与相邻节点合并成链；默认 `true` |
 
 其他字段都是插件选项，按插件声明的选项校验。嵌套写法与点号写法等价：`split: { strategy: range }` 等同于 `split.strategy: range`。
 
@@ -143,6 +144,47 @@ sink:
 ```
 
 计划器会拒绝以下情况：输入不存在、输入是 Sink 或节点自身、输入重复（`PF-PLAN-0009`），存在环（`PF-PLAN-0001`），以及输出到达不了任何 Sink 的节点（`PF-PLAN-0010`）。
+
+### 分区方式与算子链
+
+一个输入的数据从上一个节点的多个实例发往下一个节点的多个实例时，由计划器选择如何分配（见[执行](../concepts/execution#执行图与分区方式)）。
+为输入写 `{ from, partition }` 可以自己指定：
+
+| `partition` | 该输入的数据发往 |
+|---|---|
+| `forward` | 实例 i 发给实例 i；两个节点的并行度必须相同 |
+| `rebalance` | 轮询发给所有实例 |
+| `hash(a, b)` | 按列 `a`、`b` 的取值：同一个键的数据总是到达同一个实例 |
+| `hash` | 按表及其主键（没有主键的表按所有列） |
+| `table` | 按表：每张表发给一个实例 |
+| `broadcast` | 每个实例 |
+
+`chain: false` 让节点不参与算子链：它运行在自己的 Task 中，即使数据是一对一传递的，也经过一次数据交换到达下一个节点。
+可以用它让慢的 Transform 或 Sink 拥有自己的线程，或者在指标中把它作为单独的节点观察。
+
+```yaml
+version: 1
+name: by-name
+env:
+  parallelism: 4
+source:
+  - { id: orders, type: fake }
+transform:
+  - id: enrich
+    type: field-mapper
+    inputs: [{ from: orders, partition: "hash(name)" }]
+    chain: false
+sink:
+  - id: print
+    type: console
+    parallelism: 2
+    inputs:
+      - { from: enrich, partition: rebalance }
+```
+
+计划器会检查写下的分区方式（`PF-PLAN-0009`）：并行度不同的节点之间使用 `forward`、`hash` 的列在输入的某张表中不存在，
+都会被拒绝。`broadcast` 发往有多个实例的 Sink 时（每行会被每个实例各写一次），以及可能包含更新或删除的输入以 `hash`
+以外的方式发往有多个实例的 Sink 时（同一个键的变更可能乱序），会给出警告。`explain` 显示每条边的分区方式，以及它是否由作业指定。
 
 ## 选项作用域
 

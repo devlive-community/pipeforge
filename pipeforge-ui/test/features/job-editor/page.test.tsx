@@ -70,6 +70,7 @@ const PLAN = {
         outputTables: [],
       },
     ],
+    edges: [{ from: "orders", to: "print", partition: "rebalance", specified: false }],
     warnings: ["env.sink.batch-size is not an option of any sink in the job"],
   },
   text: "Job orders-daily  mode=batch (derived)",
@@ -125,6 +126,10 @@ describe("JobEditorPage", () => {
     expect(within(options).queryByText("limit")).toBeNull();
     expect(screen.getByRole("table", { name: "orders produces demo.orders" })).toBeInTheDocument();
     expect(screen.getByRole("table", { name: "print receives demo.orders" })).toBeInTheDocument();
+    const edges = screen.getByRole("table", { name: "Edges" });
+    expect(within(edges).getByText("orders → print")).toBeInTheDocument();
+    expect(within(edges).getByText("rebalance")).toBeInTheDocument();
+    expect(within(edges).getByText("planner")).toBeInTheDocument();
     expect(screen.getByText("batch (derived from the sources)")).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("tab", { name: "Text" }));

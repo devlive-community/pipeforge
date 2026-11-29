@@ -61,6 +61,6 @@ class DocsExamplesTest {
 
     @Test
     void theExamplesAreFound() throws IOException {
-        assertThat(examples()).hasSize(14);
+        assertThat(examples()).hasSize(16);
     }
 }

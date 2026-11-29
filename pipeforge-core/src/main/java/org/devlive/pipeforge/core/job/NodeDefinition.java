@@ -26,6 +26,10 @@ import org.jspecify.annotations.Nullable;
  * @param parallelism the parallelism of the node, or {@code null} for the job's
  * @param options the remaining fields: the plugin options, nested mappings flattened to dotted keys
  * @param location where the node is written
+ * @param partitions the partitioning written for some of the inputs, by input id; the planner
+ *     chooses it for the others
+ * @param chain whether the node may run in one task with its neighbours ({@code chain: false}
+ *     keeps it apart)
  */
 public record NodeDefinition(
         String id,
@@ -36,7 +40,9 @@ public record NodeDefinition(
         boolean inputsImplied,
         @Nullable Integer parallelism,
         Map<String, Object> options,
-        Location location) {
+        Location location,
+        Map<String, InputPartition> partitions,
+        boolean chain) {
 
     public NodeDefinition {
         Objects.requireNonNull(id, "id");
@@ -45,5 +51,20 @@ public record NodeDefinition(
         inputs = List.copyOf(inputs);
         options = Collections.unmodifiableMap(new LinkedHashMap<>(options));
         Objects.requireNonNull(location, "location");
+        partitions = Collections.unmodifiableMap(new LinkedHashMap<>(partitions));
+    }
+
+    /** A node whose inputs are partitioned by the planner and that may be chained. */
+    public NodeDefinition(
+            String id,
+            NodeKind kind,
+            String type,
+            @Nullable String plugin,
+            List<String> inputs,
+            boolean inputsImplied,
+            @Nullable Integer parallelism,
+            Map<String, Object> options,
+            Location location) {
+        this(id, kind, type, plugin, inputs, inputsImplied, parallelism, options, location, Map.of(), true);
     }
 }

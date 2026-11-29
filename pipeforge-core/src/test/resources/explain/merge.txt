@@ -7,6 +7,11 @@ Nodes (4, in topological order)
   [out]      sink    console  builtin  parallelism=1  inputs=history,live
   [audit]    sink    console  builtin  parallelism=1  inputs=live
 
+Edges (partitioning)
+  history -> out  forward  auto
+  live -> out     forward  auto
+  live -> audit   forward  auto
+
 Options (defaults omitted)
   [history]  none
   [live]     none

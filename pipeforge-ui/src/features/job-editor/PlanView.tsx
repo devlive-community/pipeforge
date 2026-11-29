@@ -12,6 +12,7 @@ import { Badge, DescriptionList, Table, type BadgeTone } from "@/ui";
 type Plan = components["schemas"]["ExplainDocument"];
 type PlanNode = components["schemas"]["Node"];
 type PlanTable = components["schemas"]["Table"];
+type PlanEdge = components["schemas"]["Edge"];
 
 const ORIGIN_TONES: Record<string, BadgeTone> = {
   node: "primary",
@@ -102,7 +103,7 @@ function NodeDetails({ node }: { node: PlanNode }) {
   );
 }
 
-/** The plan of a valid job: settings, variables, nodes, their options and schemas, warnings. */
+/** The plan of a valid job: settings, variables, nodes, the partitioning of edges, options and schemas, warnings. */
 export function PlanView({ plan }: { plan: Plan }) {
   const t = useT();
   const job = plan.job;
@@ -145,12 +146,41 @@ export function PlanView({ plan }: { plan: Plan }) {
             key: "inputs",
             header: t("editor.inputs"),
             cell: (n) =>
-              n.kind === "source"
+              (n.kind === "source"
                 ? t(n.boundedness === "unbounded" ? "editor.unbounded" : "editor.bounded")
-                : `${(n.inputs ?? []).join(", ")}${n.inputsImplied ? ` (${t("editor.implied")})` : ""}`,
+                : `${(n.inputs ?? []).join(", ")}${n.inputsImplied ? ` (${t("editor.implied")})` : ""}`) +
+              (n.chain === false ? `, ${t("editor.chainFalse")}` : ""),
           },
         ]}
       />
+      {plan.edges && plan.edges.length > 0 ? (
+        <Table
+          caption={t("editor.edges")}
+          rowKey={(e: PlanEdge) => `${e.from}->${e.to}`}
+          rows={plan.edges}
+          columns={[
+            {
+              key: "edge",
+              header: t("editor.edge"),
+              cell: (e) => <span className="font-mono text-xs">{`${e.from} → ${e.to}`}</span>,
+            },
+            {
+              key: "partition",
+              header: t("editor.partition"),
+              cell: (e) => <span className="font-mono text-xs">{e.partition}</span>,
+            },
+            {
+              key: "origin",
+              header: t("editor.partitionOrigin"),
+              cell: (e) => (
+                <Badge tone={e.specified ? "primary" : "neutral"}>
+                  {t(e.specified ? "editor.partitionOrigins.specified" : "editor.partitionOrigins.auto")}
+                </Badge>
+              ),
+            },
+          ]}
+        />
+      ) : null}
       <div>
         {(plan.nodes ?? []).map((node) => (
           <NodeDetails key={node.id} node={node} />

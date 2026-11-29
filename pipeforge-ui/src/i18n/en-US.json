@@ -145,6 +145,15 @@
     "yes": "yes",
     "no": "no",
     "primaryKey": "Primary key: {columns}",
+    "edges": "Edges",
+    "edge": "Edge",
+    "partition": "Partitioning",
+    "partitionOrigin": "Chosen by",
+    "partitionOrigins": {
+      "specified": "job",
+      "auto": "planner"
+    },
+    "chainFalse": "not chained",
     "warnings": "Warnings",
     "nodeLabel": "{id}, {kind} {type}",
     "nodeError": "{id}, {kind} {type}, has a problem",

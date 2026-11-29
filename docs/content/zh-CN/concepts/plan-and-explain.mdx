@@ -18,7 +18,7 @@ omit:
 
 1. **解析**——读取 YAML 或 JSON 并检查结构（`PF-CONF-0006`）。
 2. **变量**——替换 `${var:...}`、`${date:...}` 等[变量](../reference/variables)，只替换一次。
-3. **图**——`inputs` 中的每一项都必须是 Source 或 Transform；图中不能有环，每个节点都必须通向某个 Sink。
+3. **图**——`inputs` 中的每一项都必须是 Source 或 Transform；图中不能有环，每个节点都必须通向某个 Sink。写下的分区方式必须适用于该输入：`forward` 要求两侧并行度相同，`hash` 的列必须在输入的每张表中都存在。
 4. **组件与选项**——在已安装的插件中找到每个节点的组件，按节点、`env`、集群配置、插件默认值的顺序合并选项，并用插件的选项规则校验。选项中的表达式（例如字段映射的 `expr`）在这一步按节点的输入检查类型（`PF-PLAN-0007`）。
 5. **Schema**——按拓扑顺序，每个 Source 报告它输出的表，每个 Transform 根据合并后的输入推导输出，每个 Sink 检查它收到的内容。
 6. **模式与投递语义**——所有 Source 都有界时作业为批处理，否则为流处理；`delivery: exactly-once` 时每个 Sink 都必须支持两阶段提交或幂等写入。
@@ -39,6 +39,10 @@ Nodes (3, in topological order)
   [src]  source     fake          fake@0.1.0          parallelism=4  bounded
   [map]  transform  field-mapper  field-mapper@0.1.0  parallelism=4  inputs=src (implied)
   [out]  sink       console       console@0.1.0       parallelism=1  inputs=map (implied)
+
+Edges (partitioning)
+  src -> map  forward    auto
+  map -> out  rebalance  auto
 
 Options (defaults omitted)
   [src]  rows=1000        node
@@ -109,6 +113,8 @@ sink:
 - 遇到第一个问题就停止并带错误码报告；错误的作用范围中会指出节点，来自插件的问题（例如插件未安装）也是如此。
 - 输出是确定的：同一个作业、同样的变量取值总是得到同样的计划，因此可以比较作业不同版本的计划。
 - 变量每次运行解析一次；输出的取值就是本次运行使用的取值。
+- **Edges** 列出两个节点之间的每条连线及其分区方式：作业写了（`{ from, partition }`）时为 `specified`，计划器选择时为 `auto`。
+  写了 `chain: false` 的节点显示 `chain=false`。JSON 输出中对应的是 `edges` 和每个节点的 `chain`。
 
 ## 可观测性
 

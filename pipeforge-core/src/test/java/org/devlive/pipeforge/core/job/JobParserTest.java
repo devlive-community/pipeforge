@@ -159,6 +159,63 @@ class JobParserTest {
     }
 
     @Test
+    void inputsMayNameTheirPartitioningAndNodesMayStayOutOfChains() {
+        JobDefinition job = parse(
+                """
+                version: 1
+                name: partitioned
+                source:
+                  - { id: a, type: fake, chain: false }
+                  - { id: b, type: fake }
+                sink:
+                  - id: x
+                    type: console
+                    inputs: [a, { from: b, partition: "hash(id, name)" }]
+                    chain: "false"
+                  - { id: y, type: console, inputs: { from: a, partition: broadcast } }
+                  - { id: z, type: console, inputs: [{ from: b }] }
+                """);
+        NodeDefinition x = job.node("x").orElseThrow();
+        assertThat(x.inputs()).containsExactly("a", "b");
+        assertThat(x.partitions()).containsOnlyKeys("b");
+        assertThat(x.partitions().get("b")).isEqualTo(InputPartition.hash(List.of("id", "name")));
+        assertThat(x.chain()).isFalse();
+        assertThat(x.options()).doesNotContainKeys("chain", "inputs");
+        assertThat(job.node("a").orElseThrow().chain()).isFalse();
+        assertThat(job.node("b").orElseThrow().chain()).isTrue();
+        assertThat(job.node("y").orElseThrow().partitions())
+                .containsEntry("a", new InputPartition(InputPartition.Kind.BROADCAST, List.of()));
+        NodeDefinition z = job.node("z").orElseThrow();
+        assertThat(z.inputs()).containsExactly("b");
+        assertThat(z.partitions()).isEmpty();
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @CsvSource(
+            delimiterString = " => ",
+            textBlock =
+                    """
+            forward           => forward
+            ' rebalance '     => rebalance
+            table             => table
+            broadcast         => broadcast
+            hash              => hash
+            hash(id)          => hash(id)
+            'hash( a ,b )'    => hash(a, b)
+            'hash (a)'        => hash(a)
+            """)
+    void partitioningsAreReadAsWritten(String text, String expected) {
+        assertThat(InputPartition.parse(text)).hasToString(expected);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(
+            strings = {"", "hash()", "hash(a,)", "hash(a, a)", "Forward", "hash(a b)", "range"})
+    void otherPartitioningsAreNotRead(String text) {
+        assertThat(InputPartition.parse(text)).isNull();
+    }
+
+    @Test
     void defaultsComeFromTheContext() {
         JobDefinition job = parse(
                 """
@@ -224,6 +281,11 @@ class JobParserTest {
             "    plugin: console@1.0.0"            => "    plugin: console@1"          => invalid plugin 'console@1'
             "    rows: 100"                        => "    inputs: [x]"                => line 17, column 13 (source[0].inputs): sources have no inputs
             "    inputs: [map]"                    => "    inputs: []"                 => inputs must name at least one node
+            "    inputs: [map]"                    => "    inputs: [{partition: table}]" => the input has no from
+            "    inputs: [map]"                    => "    inputs: [{from: map, to: x}]" => unknown field 'to'
+            "    inputs: [map]"                    => "    inputs: [{from: map, partition: hash()}]" => unknown partition 'hash()'
+            "    inputs: [map]"                    => "    inputs: [{from: map, partition: random}]" => line 29, column 37 (sink[0].inputs[0].partition): unknown partition 'random': write forward, rebalance, hash(column, ...), hash, table or broadcast
+            "    parallelism: 1"                   => "    chain: maybe"               => chain must be true or false, got 'maybe'
             "    parallelism: 1"                   => "    parallelism: 0"             => parallelism must be between 1 and 32768, got 0
             "    parallelism: 1"                   => "    parallelism: many"          => parallelism must be a whole number, got 'many'
             "    tables: [a, b]"                   => "    split.strategy: hash"       => 'split.strategy' is written twice

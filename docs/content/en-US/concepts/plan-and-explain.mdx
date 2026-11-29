@@ -24,7 +24,8 @@ comes from, or to find out which columns reach a sink.
 2. **Variables** — `${var:...}`, `${date:...}` and the other [variables](../reference/variables)
    are replaced once.
 3. **Graph** — every `inputs` entry must name a source or transform; the graph must have no cycle
-   and every node must lead to a sink.
+   and every node must lead to a sink. A written partitioning must fit the input: `forward` needs
+   the same parallelism on both sides, the columns of `hash` must be in every table of the input.
 4. **Components and options** — the component of each node is found in the installed plugins, and
    its options are merged (node, then `env`, then cluster configuration, then plugin defaults) and
    checked against the plugin's option rules. Expressions in options, such as the `expr` of a field
@@ -51,6 +52,10 @@ Nodes (3, in topological order)
   [src]  source     fake          fake@0.1.0          parallelism=4  bounded
   [map]  transform  field-mapper  field-mapper@0.1.0  parallelism=4  inputs=src (implied)
   [out]  sink       console       console@0.1.0       parallelism=1  inputs=map (implied)
+
+Edges (partitioning)
+  src -> map  forward    auto
+  map -> out  rebalance  auto
 
 Options (defaults omitted)
   [src]  rows=1000        node
@@ -127,6 +132,9 @@ job is streaming, because `live` never ends.
 - The output is deterministic: the same job and the same variable values always give the same
   plan, so plans can be compared between versions of a job.
 - Variables are resolved once per run; the values printed are the ones the run uses.
+- **Edges** lists every link between two nodes with its partitioning: `specified` when the job
+  wrote it (`{ from, partition }`), `auto` when the planner chose it. A node with `chain: false`
+  shows `chain=false`. The JSON output has the same in `edges` and in each node's `chain`.
 
 ## Observability
 

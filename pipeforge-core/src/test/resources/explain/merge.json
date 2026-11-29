@@ -72,7 +72,8 @@
           ],
           "partitionKeys" : [ ]
         }
-      ]
+      ],
+      "chain" : true
     },
     {
       "id" : "live",
@@ -127,7 +128,8 @@
           "primaryKey" : [ ],
           "partitionKeys" : [ ]
         }
-      ]
+      ],
+      "chain" : true
     },
     {
       "id" : "out",
@@ -190,7 +192,8 @@
           "partitionKeys" : [ ]
         }
       ],
-      "outputTables" : [ ]
+      "outputTables" : [ ],
+      "chain" : true
     },
     {
       "id" : "audit",
@@ -241,7 +244,28 @@
           "partitionKeys" : [ ]
         }
       ],
-      "outputTables" : [ ]
+      "outputTables" : [ ],
+      "chain" : true
+    }
+  ],
+  "edges" : [
+    {
+      "from" : "history",
+      "to" : "out",
+      "partition" : "forward",
+      "specified" : false
+    },
+    {
+      "from" : "live",
+      "to" : "out",
+      "partition" : "forward",
+      "specified" : false
+    },
+    {
+      "from" : "live",
+      "to" : "audit",
+      "partition" : "forward",
+      "specified" : false
     }
   ],
   "warnings" : [

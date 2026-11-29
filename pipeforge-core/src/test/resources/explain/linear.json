@@ -80,7 +80,8 @@
           ],
           "partitionKeys" : [ ]
         }
-      ]
+      ],
+      "chain" : true
     },
     {
       "id" : "map",
@@ -170,7 +171,8 @@
           ],
           "partitionKeys" : [ ]
         }
-      ]
+      ],
+      "chain" : true
     },
     {
       "id" : "out",
@@ -229,7 +231,22 @@
           "partitionKeys" : [ ]
         }
       ],
-      "outputTables" : [ ]
+      "outputTables" : [ ],
+      "chain" : true
+    }
+  ],
+  "edges" : [
+    {
+      "from" : "src",
+      "to" : "map",
+      "partition" : "forward",
+      "specified" : false
+    },
+    {
+      "from" : "map",
+      "to" : "out",
+      "partition" : "rebalance",
+      "specified" : false
     }
   ],
   "warnings" : [ ]
