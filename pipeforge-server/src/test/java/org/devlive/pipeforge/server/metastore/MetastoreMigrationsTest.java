@@ -335,6 +335,9 @@ class MetastoreMigrationsTest {
     @EnumSource(MetastoreVendor.class)
     void theMasterRecordsCheckpointsInTheMigratedSchema(MetastoreVendor vendor) throws Exception {
         ServerProperties.Metastore settings = fresh(vendor);
+        // the master's zone must not shift the times the server reads
+        java.util.TimeZone zone = java.util.TimeZone.getDefault();
+        java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Asia/Shanghai"));
         try (HikariDataSource dataSource = MetastoreDataSources.create(settings)) {
             var store = new org.devlive.pipeforge.engine.master.checkpoint.JdbcCheckpointStore(
                     dataSource, settings.safeUrl());
@@ -372,7 +375,14 @@ class MetastoreMigrationsTest {
                         null,
                         null));
             }
-            store.complete("r1", 1, 1, at.plusSeconds(5), 1L << 33, "[{\"task\":\"r1/src/0/0\"}]");
+            store.complete(
+                    "r1",
+                    1,
+                    1,
+                    at.plusSeconds(5),
+                    1L << 33,
+                    "[{\"task\":\"r1/src/0/0\",\"states\":1,\"syncMs\":2,\"asyncMs\":3,\"alignmentMs\":0,"
+                            + "\"stateBytes\":8589934592}]");
             store.complete("r1", 2, 1, at.plusSeconds(6), 10, "[]");
             store.fail("r1", 3, at.plusSeconds(7), "PF-CKPT-0001", "x".repeat(70_000));
             assertThat(store.lastCheckpointId("r1")).isEqualTo(3);
@@ -402,10 +412,26 @@ class MetastoreMigrationsTest {
                     .as("the last checkpoint of the attempt")
                     .isEqualTo(2L);
 
+            var runs = new org.devlive.pipeforge.server.run.RunRepository(
+                    dataSource,
+                    new org.springframework.transaction.support.TransactionTemplate(
+                            new org.springframework.jdbc.datasource.DataSourceTransactionManager(dataSource)));
+            assertThat(runs.checkpoints("r1"))
+                    .as("the server reads the times the master wrote")
+                    .extracting(
+                            org.devlive.pipeforge.server.run.Runs.Checkpoint::triggeredAt,
+                            org.devlive.pipeforge.server.run.Runs.Checkpoint::completedAt)
+                    .containsExactly(
+                            org.assertj.core.groups.Tuple.tuple(at.plusSeconds(3), at.plusSeconds(7)),
+                            org.assertj.core.groups.Tuple.tuple(at.plusSeconds(2), at.plusSeconds(6)),
+                            org.assertj.core.groups.Tuple.tuple(at.plusSeconds(1), at.plusSeconds(5)));
+
             store.delete("r1", 1);
             assertThat(store.list("r1")).hasSize(2);
             org.assertj.core.api.Assertions.assertThatThrownBy(() -> store.complete("r1", 9, 1, at, 1, "[]"))
                     .hasMessageContaining("the checkpoint is not recorded");
+        } finally {
+            java.util.TimeZone.setDefault(zone);
         }
     }
 

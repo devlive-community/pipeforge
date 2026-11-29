@@ -10,9 +10,10 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import javax.sql.DataSource;
@@ -23,7 +24,8 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The checkpoints of runs in the metastore the server migrates (expand migration 3). Plain JDBC,
- * the same statements on H2, MySQL and PostgreSQL. Failures are {@code PF-CLUS-0013}.
+ * the same statements on H2, MySQL and PostgreSQL. Times are UTC, as the server reads them. Failures
+ * are {@code PF-CLUS-0013}.
  */
 public final class JdbcCheckpointStore implements CheckpointStore {
 
@@ -96,7 +98,7 @@ public final class JdbcCheckpointStore implements CheckpointStore {
                 statement.setString(6, checkpoint.status().name());
                 statement.setString(7, checkpoint.reason());
                 setString(statement, 8, checkpoint.name());
-                statement.setTimestamp(9, Timestamp.from(checkpoint.triggeredAt()));
+                statement.setObject(9, utc(checkpoint.triggeredAt()));
                 statement.setString(10, checkpoint.directory());
                 return statement.executeUpdate();
             }
@@ -115,7 +117,7 @@ public final class JdbcCheckpointStore implements CheckpointStore {
                     PreparedStatement last = c.prepareStatement(
                             "UPDATE job_run_attempt SET last_checkpoint_id = ? WHERE run_id = ? AND attempt = ?")) {
                 checkpoint.setString(1, Status.COMPLETED.name());
-                checkpoint.setTimestamp(2, Timestamp.from(completedAt));
+                checkpoint.setObject(2, utc(completedAt));
                 checkpoint.setLong(3, size);
                 checkpoint.setString(4, tasksJson);
                 checkpoint.setString(5, runId);
@@ -145,7 +147,7 @@ public final class JdbcCheckpointStore implements CheckpointStore {
                     "UPDATE checkpoint SET status = ?, completed_at = ?, error_code = ?, error_message = ?"
                             + " WHERE run_id = ? AND checkpoint_id = ?")) {
                 statement.setString(1, Status.FAILED.name());
-                statement.setTimestamp(2, Timestamp.from(at));
+                statement.setObject(2, utc(at));
                 statement.setString(3, errorCode);
                 statement.setString(4, errorMessage);
                 statement.setString(5, runId);
@@ -178,7 +180,7 @@ public final class JdbcCheckpointStore implements CheckpointStore {
                 List<Checkpoint> checkpoints = new ArrayList<>();
                 try (ResultSet rows = statement.executeQuery()) {
                     while (rows.next()) {
-                        Timestamp completed = rows.getTimestamp(10);
+                        LocalDateTime completed = rows.getObject(10, LocalDateTime.class);
                         long size = rows.getLong(11);
                         boolean sized = !rows.wasNull();
                         checkpoints.add(new Checkpoint(
@@ -190,8 +192,8 @@ public final class JdbcCheckpointStore implements CheckpointStore {
                                 Status.valueOf(rows.getString(6)),
                                 rows.getString(7),
                                 rows.getString(8),
-                                rows.getTimestamp(9).toInstant(),
-                                completed == null ? null : completed.toInstant(),
+                                rows.getObject(9, LocalDateTime.class).toInstant(ZoneOffset.UTC),
+                                completed == null ? null : completed.toInstant(ZoneOffset.UTC),
                                 sized ? size : null,
                                 rows.getString(12),
                                 rows.getString(13),
@@ -202,6 +204,11 @@ public final class JdbcCheckpointStore implements CheckpointStore {
                 return checkpoints;
             }
         });
+    }
+
+    /** A time as the metastore keeps it: UTC without a zone, whatever the zone of this JVM. */
+    private static LocalDateTime utc(Instant at) {
+        return LocalDateTime.ofInstant(at, ZoneOffset.UTC);
     }
 
     private static void setString(PreparedStatement statement, int index, @Nullable String value) throws SQLException {
