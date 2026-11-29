@@ -206,7 +206,7 @@ length of the body, the body and its CRC32C, integers big-endian.
 
 | File | Magic | Body |
 |---|---|---|
-| `_metadata` | `PFCP` | Protobuf `CheckpointMetadata` (package `pipeforge.checkpoint.v1`): the job, run, attempt and job name, the checkpoint's number and type (checkpoint or savepoint), its times, the variables of the run, and for every node its plugin, parallelism and the state of each subtask |
+| `_metadata` | `PFCP` | Protobuf `CheckpointMetadata` (package `pipeforge.checkpoint.v1`): the job, run, attempt and job name, the checkpoint's number and type (checkpoint or savepoint), its times, the variables of the run, for every node its plugin, parallelism and the state of each subtask, and the schema registry version and fingerprint of every source and sink table (`schema_registry_snapshot`, field 11) |
 | `<node>-<subtask>.state`, `enum-<node>.state` | `PFST` | The checkpoint's number (8 bytes) and the node's ID, then the bytes of the plugin's state serializer |
 
 - A state up to `checkpoint.inline-threshold` (16 KB by default) is kept inside `_metadata`; a
@@ -228,6 +228,12 @@ length of the body, the body and its CRC32C, integers big-endian.
   [`PF-CKPT-0003`](../reference/errors#pf-ckpt-0003).
 - Storage that can rename atomically writes `_metadata.tmp` and renames it; object storage writes
   `_metadata` and then an empty `_COMPLETED`. Only a checkpoint with its marker counts as complete.
+- `schema_registry_snapshot` (field 11, reserved for it from the start) holds one
+  `TableSchemaVersion` per source and sink table: node, side (`source` or `sink`), the table's
+  qualified name, its version in the metastore's `schema_registry` and its fingerprint, the SHA-256
+  in hex of a `TableEntry` with only the column names, types and primary key. The schemas
+  themselves stay in the metastore. A run that starts from a checkpoint without the field checks no
+  schemas.
 - `CheckpointMetadata` only grows, like the RPC messages: the same snapshot test checks it. Samples
   of every released format are kept in `pipeforge-engine/protocol-compat/checkpoint/` and must
   stay readable.

@@ -19,6 +19,7 @@ data: api
 | 503 | `PF-CLUS-0015`：服务端没有配置 Master；`PF-CLUS-0008`：无法连接 Master |
 | 500 | `PF-SYS-0001`：内部错误 |
 
+- 运行的接口（`/api/v1/runs/{id}/…`）对不存在的运行返回 `PF-CONF-0010`；运行还没有相应内容时返回空列表，例如尚未开始的运行的 checkpoint 或表 Schema。
 - OpenAPI 文档位于 `/api/v1/openapi.json`。Web UI 使用的 TypeScript 客户端 `@pipeforge/client` 由它生成，每个接口都有一个以 operation id
   命名的辅助方法（`validateJob`、`getJobSchema` 等）。
 

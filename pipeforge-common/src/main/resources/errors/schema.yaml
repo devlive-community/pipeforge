@@ -1,0 +1,16 @@
+#
+# Copyright (c) 2026 devlive-community/pipeforge
+#
+# Licensed under the MIT License. See the LICENSE file in the
+# project root for full license text.
+#
+# Schema errors: tables that changed since the checkpoint a run starts from.
+
+- code: PF-SCHEMA-0001
+  name: SCHEMA_CHANGED
+  message:
+    en-US: "Table {table} of node '{node}' changed since checkpoint {checkpoint}: {reason}"
+    zh-CN: "节点 '{node}' 的表 {table} 在 checkpoint {checkpoint} 之后发生了变化：{reason}"
+  hint:
+    en-US: "This version does not evolve schemas. Change the table back to the schema the checkpoint recorded, or start the run from the beginning instead of the checkpoint; the schemas endpoint of the run shows the registered schemas."
+    zh-CN: "当前版本不做 Schema 演进。请把表改回 checkpoint 记录的 Schema，或者不从该 checkpoint 而是从头开始运行；运行的 schemas 接口可以查看已登记的 Schema。"

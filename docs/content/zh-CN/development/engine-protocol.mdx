@@ -153,7 +153,7 @@ Task 随**描述**一起下发：它运行的节点链、每个节点的选项�
 
 | 文件 | Magic | 正文 |
 |---|---|---|
-| `_metadata` | `PFCP` | Protobuf `CheckpointMetadata`（包 `pipeforge.checkpoint.v1`）：作业、运行、尝试和作业名，checkpoint 的编号和类型（checkpoint 或 savepoint）、时间、本次运行的变量，以及每个节点的插件、并行度和每个子任务的状态 |
+| `_metadata` | `PFCP` | Protobuf `CheckpointMetadata`（包 `pipeforge.checkpoint.v1`）：作业、运行、尝试和作业名，checkpoint 的编号和类型（checkpoint 或 savepoint）、时间、本次运行的变量，每个节点的插件、并行度和每个子任务的状态，以及每张源表和目标表在 Schema 注册表中的版本与指纹（`schema_registry_snapshot`，字段 11） |
 | `<节点>-<子任务>.state`、`enum-<节点>.state` | `PFST` | checkpoint 编号（8 字节）和节点 ID，之后是插件状态序列化器的字节 |
 
 - 不超过 `checkpoint.inline-threshold`（默认 16 KB）的状态直接保存在 `_metadata` 中；更大的状态单独成文件，由 `_metadata` 指出。
@@ -166,6 +166,9 @@ Task 随**描述**一起下发：它运行的节点链、每个节点的选项�
 - 长度或校验不符、或者属于别处的文件报告 [`PF-CKPT-0002`](../reference/errors#pf-ckpt-0002)：恢复时退回到上一个 checkpoint。
   格式版本比引擎能读取的更新时报告 [`PF-CKPT-0003`](../reference/errors#pf-ckpt-0003)。
 - 支持原子改名的存储先写 `_metadata.tmp` 再改名；对象存储先写 `_metadata`，再写一个空的 `_COMPLETED`。只有带完成标记的 checkpoint 才算完成。
+- `schema_registry_snapshot`（字段 11，从一开始就为它保留）为每张源表和目标表记录一个 `TableSchemaVersion`：节点、方向（`source` 或 `sink`）、表的限定名、
+  它在元数据库 `schema_registry` 中的版本，以及指纹，即只含列名、类型和主键的 `TableEntry` 的 SHA-256（十六进制）。完整的 Schema 只保存在元数据库中。
+  从没有该字段的 checkpoint 启动的运行不检查 Schema。
 - `CheckpointMetadata` 与 RPC 消息一样只增不改，由同一个快照测试检查。每个已发布格式版本的样本保存在
   `pipeforge-engine/protocol-compat/checkpoint/` 中，必须一直可以读取。
 

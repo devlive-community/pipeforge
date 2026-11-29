@@ -115,6 +115,7 @@ describe("createClient", () => {
     await client.resumeRun("r1", 4);
     await client.savepointRun("r1");
     await client.listRunCheckpoints("r1");
+    await client.listRunSchemas("r1");
     await client.listRunAttempts("r1");
     expect(calls.map((c) => `${c.method} ${c.url} ${c.body}`)).toEqual([
       'POST http://pf.test/api/v1/runs/r1/pause {"name":"before-upgrade"}',
@@ -122,6 +123,7 @@ describe("createClient", () => {
       'POST http://pf.test/api/v1/runs/r1/resume {"parallelism":4}',
       "POST http://pf.test/api/v1/runs/r1/savepoint {}",
       "GET http://pf.test/api/v1/runs/r1/checkpoints ",
+      "GET http://pf.test/api/v1/runs/r1/schemas ",
       "GET http://pf.test/api/v1/runs/r1/attempts ",
     ]);
   });

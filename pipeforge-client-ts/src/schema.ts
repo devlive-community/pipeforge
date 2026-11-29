@@ -533,6 +533,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/runs/{id}/schemas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the table schemas of a run
+         * @description The schema of every source and sink table as the run started with it, from the schema registry of the job: node, side, table, the version in the registry, its fingerprint, when and by which run the version was registered, columns, primary key and partition keys. A run that finds a table as its last version has it registers no new one. Empty for a run on a master without a metastore, and for a run that has not started.
+         */
+        get: operations["listRunSchemas"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/runs/{id}/splits": {
         parameters: {
             query?: never;
@@ -1131,6 +1151,12 @@ export interface components {
         SavepointRequest: {
             name?: string;
         };
+        SchemaColumn: {
+            comment?: string;
+            name?: string;
+            nullable?: boolean;
+            type?: string;
+        };
         Slot: {
             allocated?: boolean;
             /** Format: int32 */
@@ -1173,6 +1199,21 @@ export interface components {
             id?: string;
             partitionKeys?: string[];
             primaryKey?: string[];
+        };
+        TableSchema: {
+            columns?: components["schemas"]["SchemaColumn"][];
+            comment?: string;
+            fingerprint?: string;
+            node?: string;
+            partitionKeys?: string[];
+            primaryKey?: string[];
+            /** Format: date-time */
+            registeredAt?: string;
+            registeredBy?: string;
+            side?: string;
+            table?: string;
+            /** Format: int32 */
+            version?: number;
         };
         Task: {
             /** Format: int32 */
@@ -2606,6 +2647,55 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Checkpoint"];
+                };
+            };
+            /** @description The request is invalid (PF-CONF-0007) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorInfo"];
+                };
+            };
+            /** @description The job, expression or plugin options are invalid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorInfo"];
+                };
+            };
+            /** @description Internal error (PF-SYS-0001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorInfo"];
+                };
+            };
+        };
+    };
+    listRunSchemas: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TableSchema"][];
                 };
             };
             /** @description The request is invalid (PF-CONF-0007) */

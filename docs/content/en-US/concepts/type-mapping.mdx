@@ -149,6 +149,38 @@ column; planning warns about it, naming the column.
 - `warn` and `allow` list every affected column among the warnings of the plan.
 - The time zone of `TIMESTAMP_LTZ` is the job's, the same in every task and on every worker.
 
+### Schema registry
+
+When a run starts on a master with a [metastore](../operations/metastore), the master registers the
+schema of every source and sink table in the job's schema registry. Each table has versions: a run
+that finds a table as its last version uses that version, and one that finds it changed adds the
+next. A table's fingerprint is the SHA-256 of its column names, their types with nullability and
+its primary key; names, comments and options do not count.
+
+Every [checkpoint](./checkpoint) records the version and fingerprint of each table. A run that
+starts from a checkpoint or savepoint compares its source tables with them, and fails with
+`PF-SCHEMA-0001` when one changed or is no longer read: this version detects schema changes but does
+not evolve them. A checkpoint written before the registry has no versions; a run starting from it
+checks nothing and logs a warning.
+
+```bash
+curl -s localhost:8080/api/v1/runs/<run>/schemas
+```
+
+```json
+[
+  {
+    "node": "src", "side": "SOURCE", "table": "shop.orders", "version": 2,
+    "fingerprint": "9f2c…", "registeredAt": "2026-11-29T08:00:00.123Z", "registeredBy": "<run>",
+    "columns": [
+      { "name": "id", "type": "INT64", "nullable": false, "comment": null },
+      { "name": "amount", "type": "DECIMAL(12, 2)", "nullable": true, "comment": null }
+    ],
+    "primaryKey": ["id"], "partitionKeys": [], "comment": null
+  }
+]
+```
+
 ## Observability
 
 - `pipeforge explain` lists the warnings of `warn` and `allow` with every affected column, and the
@@ -172,6 +204,7 @@ row.
 | `PF-TYPE-0001` a type does not convert | Convert the column before the sink, hint a type that can hold it, or `type.lossy: allow` |
 | `PF-TYPE-0003` an invalid hint | Write a logical type with conditions: `STRING(<=255)`, `DECIMAL(38,*)` |
 | `PF-TYPE-0004` a zero date | Set `type.zero-date` to `null` or `epoch` |
+| `PF-SCHEMA-0001` a table changed since the checkpoint | Change the table back to the schema the checkpoint recorded (`GET /api/v1/runs/{id}/schemas` of the run that took it), or start the run from the beginning |
 
 ## Limitations
 
@@ -181,6 +214,8 @@ row.
 - The JDBC sinks check the type options and hints while planning; the native types they choose
   are used once the sinks create tables, which comes with save modes.
 - Type hints do not change tables that exist; use schema evolution or DDL for that.
+- The schema registry detects changed source tables when a run starts from a checkpoint; it does not
+  evolve schemas, and a run without a metastore registers its tables in the master's memory only.
 
 ## Version history
 

@@ -48,7 +48,9 @@ without its query string, so a password written in the URL does not appear in it
 ## The master
 
 With a [checkpoint storage](./checkpoint-storage) (`checkpoint.dir`), the master records the
-checkpoints of runs in the same metastore, so it connects to it too, in `conf/master.yaml`:
+checkpoints of runs and the schemas of their tables (the
+[schema registry](../concepts/type-mapping#schema-registry)) in the same metastore, so it connects to
+it too, in `conf/master.yaml`:
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -57,8 +59,8 @@ checkpoints of runs in the same metastore, so it connects to it too, in `conf/ma
 | `master.metastore.driver-dir` | empty | A directory with the JDBC driver, relative to the installation; needed for MySQL, whose driver does not ship |
 | `master.metastore.pool-size` | `4` | The connections the master keeps |
 
-The master does not migrate: it checks at its start that the metastore has the `checkpoint` table
-and refuses to start with `PF-CLUS-0013` otherwise, so start a server of the same version on the
+The master does not migrate: it checks at its start that the metastore has the `checkpoint` and
+`schema_registry` tables and refuses to start with `PF-CLUS-0013` otherwise, so start a server of the same version on the
 metastore first. With `master.metastore.url` set, the masters of a cluster also elect their
 leader in the `leader` table (see [standby masters](./deployment#standby-masters)); the master checks
 for that table too. Without it the master does not connect and leads alone.
@@ -74,6 +76,8 @@ for that table too. Without it the master does not connect and leads alone.
 | `worker` | The workers of the cluster: address, slots, labels, version, state and last heartbeat |
 | `checkpoint` | The checkpoints and savepoints of runs: number, type, status, why it was taken, when it was taken and completed, size, its directory in the [checkpoint storage](./checkpoint-storage), the error of a failed one and each task's part. The master writes it; it stays empty until runs take checkpoints |
 | `leader` | The leader lease of every cluster: the master holding it and its address, the leader epoch, how often it was renewed, when it was taken and last renewed. The masters write it; an empty holder is a lease that was given up |
+| `schema_registry` | The schema registry: the versions of every source and sink table of a job, each with the node, side, table, fingerprint, the schema as JSON, when and by which run it was registered. The master writes it when a run starts; a table that is as its last version gets no new one |
+| `job_run_schema` | The version of each table a run started with; `GET /api/v1/runs/{id}/schemas` reads it with `schema_registry` |
 | `pipeforge_schema_history` | The migrations applied (Flyway) |
 
 Times are stored in UTC.
@@ -98,6 +102,10 @@ Migrations come in two steps, so that an upgrade can be rolled back:
   schema, so going back to it needs nothing but deploying it again.
 - **Contract** scripts drop, rename or change what the previous version needs. They run only once
   the upgrade is confirmed, after which the previous version can no longer run on the metastore.
+
+For example, a master of a version before the schema registry runs on a metastore that has it and
+registers no schemas; a run of this version that starts from a checkpoint such a master wrote does
+not check the schemas of its tables and logs a warning.
 
 Back up the metastore before upgrading across major versions, which cannot be rolled back this way.
 

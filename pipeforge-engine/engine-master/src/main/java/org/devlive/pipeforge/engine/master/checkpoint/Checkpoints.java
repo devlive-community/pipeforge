@@ -11,6 +11,13 @@ import org.devlive.pipeforge.engine.api.checkpoint.CheckpointStorage;
 
 /**
  * What a master takes checkpoints with: the storage of {@code checkpoint.dir}, the metastore it
- * records them in, and a thread for slow storage work such as deleting old checkpoints.
+ * records them and the schemas of the tables in, and a thread for slow storage work such as
+ * deleting old checkpoints.
  */
-public record Checkpoints(CheckpointStorage storage, CheckpointStore store, Executor io) {}
+public record Checkpoints(CheckpointStorage storage, CheckpointStore store, Executor io, SchemaRegistry schemas) {
+
+    /** Without a metastore for schemas: the registry is kept in memory. */
+    public Checkpoints(CheckpointStorage storage, CheckpointStore store, Executor io) {
+        this(storage, store, io, SchemaRegistry.inMemory());
+    }
+}

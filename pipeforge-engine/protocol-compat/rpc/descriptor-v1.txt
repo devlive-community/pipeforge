@@ -10,6 +10,7 @@ enum pipeforge.rpc.v1.SplitState
 enum pipeforge.rpc.v1.TaskState
 field pipeforge.checkpoint.v1.CheckpointMetadata 1 job_id string
 field pipeforge.checkpoint.v1.CheckpointMetadata 10 operators repeated pipeforge.checkpoint.v1.OperatorState
+field pipeforge.checkpoint.v1.CheckpointMetadata 11 schema_registry_snapshot pipeforge.checkpoint.v1.SchemaRegistrySnapshot
 field pipeforge.checkpoint.v1.CheckpointMetadata 13 attempt int32
 field pipeforge.checkpoint.v1.CheckpointMetadata 14 job_name string
 field pipeforge.checkpoint.v1.CheckpointMetadata 2 run_id string
@@ -29,6 +30,7 @@ field pipeforge.checkpoint.v1.OperatorState 4 max_parallelism int32
 field pipeforge.checkpoint.v1.OperatorState 5 subtasks repeated pipeforge.checkpoint.v1.SubtaskState
 field pipeforge.checkpoint.v1.OperatorState 6 state_backend string
 field pipeforge.checkpoint.v1.OperatorState 7 parallelism int32
+field pipeforge.checkpoint.v1.SchemaRegistrySnapshot 1 tables repeated pipeforge.checkpoint.v1.TableSchemaVersion
 field pipeforge.checkpoint.v1.SubtaskState 1 subtask int32
 field pipeforge.checkpoint.v1.SubtaskState 2 serializer_version int32
 field pipeforge.checkpoint.v1.SubtaskState 3 inline bytes oneof location
@@ -38,6 +40,11 @@ field pipeforge.checkpoint.v1.SubtaskState 6 crc32c uint32
 field pipeforge.checkpoint.v1.SubtaskState 7 key_group_start int32
 field pipeforge.checkpoint.v1.SubtaskState 8 key_group_end int32
 field pipeforge.checkpoint.v1.SubtaskState 9 shared_files repeated string
+field pipeforge.checkpoint.v1.TableSchemaVersion 1 node_id string
+field pipeforge.checkpoint.v1.TableSchemaVersion 2 side string
+field pipeforge.checkpoint.v1.TableSchemaVersion 3 table string
+field pipeforge.checkpoint.v1.TableSchemaVersion 4 version int32
+field pipeforge.checkpoint.v1.TableSchemaVersion 5 fingerprint string
 field pipeforge.rpc.v1.AcknowledgeCheckpointRequest 1 header pipeforge.rpc.v1.Header
 field pipeforge.rpc.v1.AcknowledgeCheckpointRequest 2 task pipeforge.rpc.v1.ExecutionAttemptId
 field pipeforge.rpc.v1.AcknowledgeCheckpointRequest 3 checkpoint_id int64
@@ -499,7 +506,9 @@ file pipeforge/rpc/v1/task_executor.proto package pipeforge.rpc.v1 java org.devl
 message pipeforge.checkpoint.v1.CheckpointMetadata
 message pipeforge.checkpoint.v1.CheckpointMetadata.VariablesEntry
 message pipeforge.checkpoint.v1.OperatorState
+message pipeforge.checkpoint.v1.SchemaRegistrySnapshot
 message pipeforge.checkpoint.v1.SubtaskState
+message pipeforge.checkpoint.v1.TableSchemaVersion
 message pipeforge.rpc.v1.Ack
 message pipeforge.rpc.v1.AcknowledgeCheckpointRequest
 message pipeforge.rpc.v1.AddSplits
@@ -596,7 +605,6 @@ message pipeforge.rpc.v1.WorkerHeartbeat
 message pipeforge.rpc.v1.WorkerInfo
 message pipeforge.rpc.v1.WorkerInfo.LabelsEntry
 message pipeforge.rpc.v1.WorkerRequest
-reserved pipeforge.checkpoint.v1.CheckpointMetadata 11-11
 reserved pipeforge.checkpoint.v1.CheckpointMetadata 12-12
 rpc pipeforge.rpc.v1.BlobService.GetBlob pipeforge.rpc.v1.BlobRequest -> stream pipeforge.rpc.v1.BlobChunk
 rpc pipeforge.rpc.v1.DispatcherService.Analyze pipeforge.rpc.v1.JobRequest -> pipeforge.rpc.v1.ExplainResult

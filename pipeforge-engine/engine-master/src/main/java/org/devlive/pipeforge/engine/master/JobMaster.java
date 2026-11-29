@@ -204,6 +204,8 @@ public final class JobMaster {
 
     /** The restore point the run started from, once read; {@code null} without one. */
     private org.devlive.pipeforge.engine.master.checkpoint.@Nullable RestorePoint restored;
+    /** The schema registry versions of the tables of the run; every checkpoint records them. */
+    private List<org.devlive.pipeforge.engine.master.checkpoint.SchemaRegistry.Version> schemas = List.of();
 
     /** The storage and the metastore of checkpoints, or {@code null} on a master without them. */
     private final org.devlive.pipeforge.engine.master.checkpoint.@Nullable Checkpoints checkpointing;
@@ -506,7 +508,13 @@ public final class JobMaster {
             checkpoints = new org.devlive.pipeforge.engine.master.checkpoint.CheckpointCoordinator(
                     plan.checkpoint(),
                     new org.devlive.pipeforge.engine.master.checkpoint.CheckpointCoordinator.Run(
-                            id.value(), plan.name(), 1, plan.variables(), DispatcherService.engineVersion(), nodes),
+                            id.value(),
+                            plan.name(),
+                            1,
+                            plan.variables(),
+                            DispatcherService.engineVersion(),
+                            nodes,
+                            schemas),
                     context,
                     restored == null ? 0 : restored.checkpointId());
         } catch (PipeForgeException e) {
@@ -561,6 +569,7 @@ public final class JobMaster {
         PlannedNode node = sourceVertex.head();
         try {
             restored = readRestorePoint();
+            registerSchemas();
             SourceFactory factory = (SourceFactory) node.component().factory();
             Source<SourceSplit, ?> created = (Source<SourceSplit, ?>)
                     onEnumerator("create the source", () -> factory.createSource(context(node)));
@@ -1185,6 +1194,53 @@ public final class JobMaster {
             byNode.computeIfAbsent(handle.nodeId(), n -> new ArrayList<>()).add(handle);
         }
         return new TaskDeployment.Restore(latest.checkpointId(), byNode, latest.directory());
+    }
+
+    /**
+     * Registers the source and sink tables of the run in the schema registry, and checks that the
+     * source tables are those the restore point was taken with (unified schema design, section 6).
+     *
+     * @throws PipeForgeException {@code PF-SCHEMA-0001} when a source table changed since the point
+     */
+    private void registerSchemas() {
+        var services = checkpointing;
+        if (services == null) {
+            return;
+        }
+        List<org.devlive.pipeforge.engine.master.checkpoint.SchemaRegistry.Entry> tables = new ArrayList<>();
+        for (PlannedNode node : plan.nodes()) {
+            switch (node.kind()) {
+                case SOURCE -> node.outputTables()
+                        .forEach(
+                                t -> tables.add(new org.devlive.pipeforge.engine.master.checkpoint.SchemaRegistry.Entry(
+                                        node.id(),
+                                        org.devlive.pipeforge.engine.master.checkpoint.SchemaRegistry.Side.SOURCE,
+                                        t)));
+                case SINK -> node.inputTables()
+                        .forEach(
+                                t -> tables.add(new org.devlive.pipeforge.engine.master.checkpoint.SchemaRegistry.Entry(
+                                        node.id(),
+                                        org.devlive.pipeforge.engine.master.checkpoint.SchemaRegistry.Side.SINK,
+                                        t)));
+                default -> {}
+            }
+        }
+        schemas = services.schemas().register(plan.name(), id.value(), tables, java.time.Instant.now());
+        LOG.info("Job {} ({}) registered the schemas of {} table(s)", plan.name(), id, schemas.size());
+        var point = restored;
+        if (point == null) {
+            return;
+        }
+        if (point.schemas() == null) {
+            LOG.warn(
+                    "Job {} ({}) starts from {}, which was taken before the schema registry; the schemas of its"
+                            + " source tables are not checked",
+                    plan.name(),
+                    id,
+                    point.directory());
+            return;
+        }
+        point.checkSchemas(schemas);
     }
 
     /** Reads and checks the restore point the run starts from; {@code null} without one. */

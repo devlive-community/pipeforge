@@ -182,6 +182,10 @@ public final class ErrorCode {
     public static final ErrorCode ZERO_DATE = define("PF-TYPE-0004", "ZERO_DATE", "column");
     public static final ErrorCode VALUE_LOSSY = define("PF-TYPE-0005", "VALUE_LOSSY", "column", "type", "reason");
 
+    // Schemas
+    public static final ErrorCode SCHEMA_CHANGED =
+            define("PF-SCHEMA-0001", "SCHEMA_CHANGED", "table", "node", "checkpoint", "reason");
+
     // Internal
     public static final ErrorCode INTERNAL = define("PF-SYS-0001", "INTERNAL", "detail");
 

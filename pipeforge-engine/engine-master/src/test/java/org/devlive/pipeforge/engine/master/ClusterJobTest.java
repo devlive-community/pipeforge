@@ -9,6 +9,7 @@ package org.devlive.pipeforge.engine.master;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -1281,6 +1282,110 @@ class ClusterJobTest {
         JobResult notThere = end(missing.handle());
         assertThat(notThere.error().code()).isEqualTo(ErrorCode.STATE_CORRUPTED);
         awaitSlotsBack();
+    }
+
+    @Test
+    void aRunStartedFromAPointAfterItsSourceTableChangedIsRefused(
+            @org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
+        String probe = Probe.create();
+        var storage = new org.devlive.pipeforge.engine.api.checkpoint.FileSystemCheckpointStorage(dir);
+        var store = new org.devlive.pipeforge.engine.master.checkpoint.MemoryCheckpointStore();
+        var schemas = org.devlive.pipeforge.engine.master.checkpoint.SchemaRegistry.inMemory();
+        var checkpointing =
+                new org.devlive.pipeforge.engine.master.checkpoint.Checkpoints(storage, store, Runnable::run, schemas);
+        JobPlan plan =
+                withCheckpoints(TestConnectors.job(probe, "endless: true", null, "", 3), Duration.ofHours(1), 3, 2);
+        JobMaster first = start(plan, Duration.ofSeconds(5), SubmitOptions.defaults(), checkpointing);
+        while (first.handle().status() != JobStatus.RUNNING
+                || first.tasks().stream().anyMatch(t -> t.state() != TaskState.RUNNING)) {
+            Thread.sleep(5);
+        }
+        var savepoint = first.triggerSavepoint(null).get(20, TimeUnit.SECONDS);
+        first.cancel();
+        end(first.handle());
+        awaitSlotsBack();
+        var recorded = org.devlive.pipeforge.engine.master.checkpoint.RestorePoint.read(storage, savepoint.directory())
+                .schemas();
+        assertThat(recorded)
+                .as("the savepoint records the version of every source and sink table")
+                .extracting(
+                        org.devlive.pipeforge.engine.master.checkpoint.SchemaRegistry.Version::nodeId,
+                        v -> v.side().wire(),
+                        org.devlive.pipeforge.engine.master.checkpoint.SchemaRegistry.Version::table,
+                        org.devlive.pipeforge.engine.master.checkpoint.SchemaRegistry.Version::version)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple("src", "source", "demo.numbers", 1),
+                        org.assertj.core.groups.Tuple.tuple("out", "sink", "demo.numbers", 1));
+
+        JobMaster changed = start(
+                withSourceColumn(
+                        plan,
+                        org.devlive.pipeforge.api.table.Column.of(
+                                "note", org.devlive.pipeforge.api.type.DataTypes.STRING())),
+                Duration.ofSeconds(5),
+                SubmitOptions.defaults(),
+                checkpointing,
+                new org.devlive.pipeforge.engine.master.checkpoint.RestorePoint.Settings(
+                        savepoint.directory(), false, false));
+        JobResult refused = end(changed.handle());
+        assertThat(refused.status()).isEqualTo(JobStatus.FAILED);
+        assertThat(refused.error().code()).isEqualTo(ErrorCode.SCHEMA_CHANGED);
+        assertThat(refused.error().getMessage())
+                .contains("Table demo.numbers of node 'src' changed since checkpoint")
+                .contains("differ from version 1 of the schema registry")
+                .contains("now version 2");
+        awaitSlotsBack();
+    }
+
+    /** {@code plan} whose source reads one more column. */
+    static JobPlan withSourceColumn(JobPlan plan, org.devlive.pipeforge.api.table.Column column) {
+        List<org.devlive.pipeforge.core.plan.PlannedNode> nodes = new ArrayList<>();
+        for (var node : plan.nodes()) {
+            if (node.kind() != org.devlive.pipeforge.core.job.NodeKind.SOURCE) {
+                nodes.add(node);
+                continue;
+            }
+            List<org.devlive.pipeforge.api.table.CatalogTable> tables = new ArrayList<>();
+            for (var table : node.outputTables()) {
+                List<org.devlive.pipeforge.api.table.Column> columns = new ArrayList<>(table.columns());
+                columns.add(column);
+                tables.add(table.withColumns(columns));
+            }
+            nodes.add(new org.devlive.pipeforge.core.plan.PlannedNode(
+                    node.id(),
+                    node.kind(),
+                    node.type(),
+                    node.plugin(),
+                    node.inputs(),
+                    node.inputsImplied(),
+                    node.parallelism(),
+                    node.boundedness(),
+                    node.config(),
+                    node.options(),
+                    node.inputTables(),
+                    tables,
+                    node.component(),
+                    node.partitions(),
+                    node.chain()));
+        }
+        return new JobPlan(
+                plan.name(),
+                plan.description(),
+                plan.engine(),
+                plan.mode(),
+                plan.modeDerived(),
+                plan.delivery(),
+                plan.parallelism(),
+                plan.timeZone(),
+                plan.variables(),
+                nodes,
+                plan.warnings(),
+                plan.dirty(),
+                plan.limit(),
+                plan.checkpoint(),
+                plan.restart(),
+                plan.retry(),
+                plan.timeout());
     }
 
     @Test

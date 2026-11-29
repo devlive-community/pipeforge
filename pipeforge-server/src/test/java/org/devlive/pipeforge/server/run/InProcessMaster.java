@@ -106,7 +106,8 @@ final class InProcessMaster implements AutoCloseable {
             dispatcher.withCheckpoints(new org.devlive.pipeforge.engine.master.checkpoint.Checkpoints(
                     storage,
                     new org.devlive.pipeforge.engine.master.checkpoint.JdbcCheckpointStore(metastore, "metastore"),
-                    Runnable::run));
+                    Runnable::run,
+                    new org.devlive.pipeforge.engine.master.checkpoint.JdbcSchemaRegistry(metastore, "metastore")));
         }
         try {
             server = InProcessServerBuilder.forName(name)

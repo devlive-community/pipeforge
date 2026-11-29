@@ -43,6 +43,8 @@ export type LeakedClassLoader = Schemas["LeakedClassLoader"];
 export type RunDiskUsage = Schemas["RunDiskUsage"];
 export type RunCheckpoint = Schemas["Checkpoint"];
 export type CheckpointTask = Schemas["CheckpointTask"];
+export type TableSchema = Schemas["TableSchema"];
+export type SchemaColumn = Schemas["SchemaColumn"];
 export type RunAttempt = Schemas["AttemptView"];
 export type PreviewRequest = Schemas["PreviewRequest"];
 export type PreviewResult = Schemas["PreviewResult"];
@@ -218,6 +220,10 @@ export function createClient(options: ClientOptions = {}) {
     listRunCheckpoints: (id: string) =>
       unwrap(
         raw.GET("/api/v1/runs/{id}/checkpoints", { params: { path: { id } } }),
+      ),
+    listRunSchemas: (id: string) =>
+      unwrap(
+        raw.GET("/api/v1/runs/{id}/schemas", { params: { path: { id } } }),
       ),
     listRunAttempts: (id: string) =>
       unwrap(

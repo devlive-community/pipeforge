@@ -128,14 +128,35 @@ public final class CheckpointCoordinator {
     /** A node of the job, as {@code _metadata} describes it. */
     public record Node(String id, String kind, String plugin, int parallelism) {}
 
-    /** What the run is. */
+    /**
+     * What the run is.
+     *
+     * @param schemas the schema registry versions of its tables, which every {@code _metadata} records
+     */
     public record Run(
             String runId,
             String jobName,
             int attempt,
             Map<String, String> variables,
             String engineVersion,
-            List<Node> nodes) {}
+            List<Node> nodes,
+            List<SchemaRegistry.Version> schemas) {
+
+        public Run {
+            schemas = List.copyOf(schemas);
+        }
+
+        /** A run without registered schemas. */
+        public Run(
+                String runId,
+                String jobName,
+                int attempt,
+                Map<String, String> variables,
+                String engineVersion,
+                List<Node> nodes) {
+            this(runId, jobName, attempt, variables, engineVersion, nodes, List.of());
+        }
+    }
 
     /**
      * Where the coordinator runs.
@@ -618,6 +639,18 @@ public final class CheckpointCoordinator {
                 .putAllVariables(run.variables())
                 .setAttempt(run.attempt())
                 .setJobName(run.jobName());
+        if (!run.schemas().isEmpty()) {
+            var snapshot = org.devlive.pipeforge.engine.rpc.checkpoint.proto.SchemaRegistrySnapshot.newBuilder();
+            for (SchemaRegistry.Version version : run.schemas()) {
+                snapshot.addTables(org.devlive.pipeforge.engine.rpc.checkpoint.proto.TableSchemaVersion.newBuilder()
+                        .setNodeId(version.nodeId())
+                        .setSide(version.side().wire())
+                        .setTable(version.table())
+                        .setVersion(version.version())
+                        .setFingerprint(version.fingerprint()));
+            }
+            metadata.setSchemaRegistrySnapshot(snapshot);
+        }
         long size = operators(checkpoint, metadata);
         copyStaged(checkpoint);
         byte[] bytes = CheckpointFiles.writeMetadata(metadata.build());

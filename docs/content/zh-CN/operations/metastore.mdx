@@ -44,7 +44,7 @@ pipeforge:
 
 ## Master
 
-配置了 [Checkpoint 存储](./checkpoint-storage)（`checkpoint.dir`）时，Master 会把运行的 checkpoint 记录在同一个元数据库中，
+配置了 [Checkpoint 存储](./checkpoint-storage)（`checkpoint.dir`）时，Master 会把运行的 checkpoint 和表的 Schema（[Schema 注册表](../concepts/type-mapping#schema-注册表)）记录在同一个元数据库中，
 因此它也要连接元数据库，配置在 `conf/master.yaml` 中：
 
 | 配置项 | 默认值 | 含义 |
@@ -54,7 +54,7 @@ pipeforge:
 | `master.metastore.driver-dir` | 空 | 存放 JDBC 驱动的目录，相对于安装目录；MySQL 的驱动不随发行版提供，需要它 |
 | `master.metastore.pool-size` | `4` | Master 保持的连接数 |
 
-Master 不执行迁移：它在启动时检查元数据库中是否有 `checkpoint` 表，没有时以 `PF-CLUS-0013` 拒绝启动，因此请先在这个元数据库上启动一个同版本的 Server。
+Master 不执行迁移：它在启动时检查元数据库中是否有 `checkpoint` 和 `schema_registry` 表，没有时以 `PF-CLUS-0013` 拒绝启动，因此请先在这个元数据库上启动一个同版本的 Server。
 设置了 `master.metastore.url` 时，同一个集群的 Master 还在 `leader` 表中选出主 Master（见[备 Master](./deployment#备-master)），
 Master 启动时也会检查这张表。没有设置时，Master 不连接元数据库，单独运行。
 
@@ -69,6 +69,8 @@ Master 启动时也会检查这张表。没有设置时，Master 不连接元数
 | `worker` | 集群中的 Worker：地址、Slot 数、标签、版本、状态和最近一次心跳 |
 | `checkpoint` | 运行的 checkpoint 和 savepoint：编号、类型、状态、触发原因、触发与完成时间、大小、在 [Checkpoint 存储](./checkpoint-storage)中的目录、失败时的错误以及每个 Task 的部分。由 Master 写入；运行开始做 checkpoint 之前它是空的 |
 | `leader` | 每个集群的主 Master 租约：持有它的 Master 及其地址、leader epoch、续约次数、获得与最近续约的时间。由 Master 写入；持有者为空表示租约已被交出 |
+| `schema_registry` | Schema 注册表：作业中每张源表和目标表的各个版本，每个版本带节点、方向、表、指纹、JSON 形式的 Schema，以及由哪次运行在何时登记。运行开始时由 Master 写入；表与最新版本一致时不登记新版本 |
+| `job_run_schema` | 每次运行开始时各张表的版本；`GET /api/v1/runs/{id}/schemas` 结合 `schema_registry` 读取它 |
 | `pipeforge_schema_history` | 已执行的迁移（Flyway） |
 
 时间均以 UTC 保存。
@@ -87,6 +89,8 @@ Master 启动时也会检查这张表。没有设置时，Master 不连接元数
 - **扩展**脚本只做增加：新表、可空列（或带默认值的列）和索引，其他语句会被构建拒绝。新版本的服务端在启动时执行它们。旧版本会忽略自己不认识的部分，在扩展后的表结构上继续工作，
   因此回退只需要重新部署旧版本。
 - **收缩**脚本删除、改名或修改旧版本需要的内容。只有在确认升级之后才会执行，此后旧版本不能再使用这个元数据库。
+
+例如，没有 Schema 注册表的旧版本 Master 可以在已有注册表的元数据库上运行，只是不登记 Schema；当前版本的运行从这样的 Master 写下的 checkpoint 启动时，不检查表的 Schema，只记录一条警告。
 
 跨主版本升级无法用这种方式回退，升级前请备份元数据库。
 

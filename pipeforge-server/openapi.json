@@ -1878,6 +1878,71 @@
         }
       }
     },
+    "/api/v1/runs/{id}/schemas" : {
+      "get" : {
+        "description" : "The schema of every source and sink table as the run started with it, from the schema registry of the job: node, side, table, the version in the registry, its fingerprint, when and by which run the version was registered, columns, primary key and partition keys. A run that finds a table as its last version has it registers no new one. Empty for a run on a master without a metastore, and for a run that has not started.",
+        "operationId" : "listRunSchemas",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/TableSchema"
+                  }
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorInfo"
+                }
+              }
+            },
+            "description" : "The request is invalid (PF-CONF-0007)"
+          },
+          "422" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorInfo"
+                }
+              }
+            },
+            "description" : "The job, expression or plugin options are invalid"
+          },
+          "500" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorInfo"
+                }
+              }
+            },
+            "description" : "Internal error (PF-SYS-0001)"
+          }
+        },
+        "summary" : "List the table schemas of a run",
+        "tags" : [ "runs" ],
+        "x-zh-CN" : {
+          "description" : "运行开始时每张源表和目标表的 Schema，来自作业的 Schema 注册表：节点、方向、表、注册表中的版本、指纹、该版本由哪次运行在何时登记、列、主键和分区列。表与最新版本一致时不登记新版本。Master 没有元数据库或运行尚未开始时为空。",
+          "summary" : "列出运行的表 Schema"
+        }
+      }
+    },
     "/api/v1/runs/{id}/splits" : {
       "get" : {
         "description" : "Every split the source assigned, with its reader and whether the reader finished; empty once the master no longer has the run.",
@@ -3496,6 +3561,23 @@
           }
         }
       },
+      "SchemaColumn" : {
+        "type" : "object",
+        "properties" : {
+          "comment" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "nullable" : {
+            "type" : "boolean"
+          },
+          "type" : {
+            "type" : "string"
+          }
+        }
+      },
       "Slot" : {
         "type" : "object",
         "properties" : {
@@ -3606,6 +3688,55 @@
             "items" : {
               "type" : "string"
             }
+          }
+        }
+      },
+      "TableSchema" : {
+        "type" : "object",
+        "properties" : {
+          "columns" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/SchemaColumn"
+            }
+          },
+          "comment" : {
+            "type" : "string"
+          },
+          "fingerprint" : {
+            "type" : "string"
+          },
+          "node" : {
+            "type" : "string"
+          },
+          "partitionKeys" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "primaryKey" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "registeredAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "registeredBy" : {
+            "type" : "string"
+          },
+          "side" : {
+            "type" : "string"
+          },
+          "table" : {
+            "type" : "string"
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int32"
           }
         }
       },

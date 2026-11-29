@@ -77,6 +77,16 @@ public class RunService {
     }
 
     /**
+     * The schemas of the tables a run started with.
+     *
+     * @throws PipeForgeException {@code PF-CONF-0010} for an unknown run
+     */
+    public java.util.List<Runs.TableSchema> schemas(String id) {
+        run(id);
+        return runs.schemas(id);
+    }
+
+    /**
      * The attempts of a run, oldest first, with what each did as its last metrics sample has it.
      *
      * @throws PipeForgeException {@code PF-CONF-0010} for an unknown run

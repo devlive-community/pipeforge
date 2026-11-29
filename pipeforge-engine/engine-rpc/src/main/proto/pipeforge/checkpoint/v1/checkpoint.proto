@@ -26,9 +26,24 @@ message CheckpointMetadata {
   string dsl_version = 8;
   map<string, string> variables = 9;       // the variables of the run
   repeated OperatorState operators = 10;
-  reserved 11, 12;                         // schema_registry_snapshot (M3), job_state (M7)
+  SchemaRegistrySnapshot schema_registry_snapshot = 11;  // the schema version of each table (M3)
+  reserved 12;                             // job_state (M7)
   int32 attempt = 13;                      // the attempt of the run
   string job_name = 14;                    // checked when a run starts from a savepoint
+}
+
+// The schema registry versions a checkpoint was taken with; the schemas themselves are in the
+// schema_registry table of the metastore.
+message SchemaRegistrySnapshot {
+  repeated TableSchemaVersion tables = 1;
+}
+
+message TableSchemaVersion {
+  string node_id = 1;
+  string side = 2;                         // source / sink
+  string table = 3;                        // the qualified name of the table
+  int32 version = 4;                       // its version in schema_registry
+  string fingerprint = 5;                  // SHA-256 (hex) of the normalized TableEntry
 }
 
 message OperatorState {

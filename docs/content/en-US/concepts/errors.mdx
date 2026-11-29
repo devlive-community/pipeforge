@@ -29,6 +29,7 @@ default kind:
 | `META` | Metadata: missing tables or columns, failed DDL | fatal |
 | `DATA` | Data: conversion failures, constraint violations, malformed records | data |
 | `TYPE` | Types: logical types without a native type, columns that do not fit their target type, invalid type hints ([type mapping](./type-mapping)) | fatal; per value, data |
+| `SCHEMA` | Schemas: a source table changed since the checkpoint a run starts from ([schema registry](./type-mapping#schema-registry)) | fatal |
 | `SRC` / `SINK` | Source and sink runtime errors | depends on the error |
 | `CKPT` | Checkpoints and state | depends on the error |
 | `RES` / `CLUS` | Resources and cluster | transient |

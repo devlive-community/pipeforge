@@ -29,6 +29,8 @@ public enum ErrorCategory {
      * written to, invalid type hints; found while planning, some per value while running.
      */
     TYPE(ErrorKind.FATAL),
+    /** Schemas: a table changed since the checkpoint a run starts from. */
+    SCHEMA(ErrorKind.FATAL),
     /** Source runtime errors. */
     SRC(ErrorKind.FATAL),
     /** Sink runtime errors. */

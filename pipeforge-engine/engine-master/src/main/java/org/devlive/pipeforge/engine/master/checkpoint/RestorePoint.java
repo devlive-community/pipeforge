@@ -33,6 +33,8 @@ import org.jspecify.annotations.Nullable;
  * @param states the states of each node's subtasks: node, then subtask, then its handles
  * @param parallelism the parallelism each node had
  * @param committables what the sinks prepared for it, committed again when a run starts from it
+ * @param schemas the schema registry versions it was taken with; {@code null} for a point written
+ *     before the registry (field 11 of {@code _metadata})
  */
 public record RestorePoint(
         String directory,
@@ -41,7 +43,8 @@ public record RestorePoint(
         Map<String, SerializedValue> enumerators,
         Map<String, Map<Integer, List<StateHandle>>> states,
         Map<String, Integer> parallelism,
-        List<SerializedValue> committables) {
+        List<SerializedValue> committables,
+        @Nullable List<SchemaRegistry.Version> schemas) {
 
     /** The options a run gives with its restore point. */
     public record Settings(String path, boolean allowNonRestoredState, boolean allowOtherJob) {
@@ -110,7 +113,20 @@ public record RestorePoint(
                 }
             }
         }
-        return new RestorePoint(directory, id, metadata.getJobName(), enumerators, states, parallelism, committables);
+        List<SchemaRegistry.Version> schemas = null;
+        if (metadata.hasSchemaRegistrySnapshot()) {
+            schemas = new ArrayList<>();
+            for (var table : metadata.getSchemaRegistrySnapshot().getTablesList()) {
+                schemas.add(new SchemaRegistry.Version(
+                        table.getNodeId(),
+                        SchemaRegistry.Side.ofWire(table.getSide()),
+                        table.getTable(),
+                        table.getVersion(),
+                        table.getFingerprint()));
+            }
+        }
+        return new RestorePoint(
+                directory, id, metadata.getJobName(), enumerators, states, parallelism, committables, schemas);
     }
 
     private static byte[] body(
@@ -156,6 +172,53 @@ public record RestorePoint(
                 continue;
             }
         }
+    }
+
+    /**
+     * Checks that the source tables a run found are those this point was taken with (unified schema
+     * design, section 6): the same structure, by fingerprint. Sink tables and nodes the point does
+     * not know are not checked; a point without schemas is not checked at all.
+     *
+     * @param tables the source tables of the run, as it registered them
+     * @throws PipeForgeException {@code PF-SCHEMA-0001} for the first table that changed or is gone
+     */
+    public void checkSchemas(List<SchemaRegistry.Version> tables) {
+        if (schemas == null) {
+            return;
+        }
+        Map<String, SchemaRegistry.Version> now = new java.util.HashMap<>();
+        Set<String> nodes = new java.util.HashSet<>();
+        for (SchemaRegistry.Version table : tables) {
+            if (table.side() == SchemaRegistry.Side.SOURCE) {
+                now.put(table.nodeId() + "\0" + table.table(), table);
+                nodes.add(table.nodeId());
+            }
+        }
+        for (SchemaRegistry.Version then : schemas) {
+            if (then.side() != SchemaRegistry.Side.SOURCE || !nodes.contains(then.nodeId())) {
+                continue;
+            }
+            SchemaRegistry.Version found = now.get(then.nodeId() + "\0" + then.table());
+            if (found == null) {
+                throw schemaChanged(then, "the source no longer reads it");
+            }
+            if (!found.fingerprint().equals(then.fingerprint())) {
+                throw schemaChanged(
+                        then,
+                        "its columns, types or primary key differ from version " + then.version()
+                                + " of the schema registry, which the checkpoint recorded; the table is now"
+                                + " version " + found.version());
+            }
+        }
+    }
+
+    private PipeForgeException schemaChanged(SchemaRegistry.Version table, String reason) {
+        return PipeForgeException.of(ErrorCode.SCHEMA_CHANGED)
+                .param("table", table.table())
+                .param("node", table.nodeId())
+                .param("checkpoint", directory)
+                .param("reason", reason)
+                .build();
     }
 
     /** Whether {@code node} had another parallelism than {@code now}: its states are spread anew. */

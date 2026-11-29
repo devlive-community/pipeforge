@@ -126,7 +126,10 @@ class ProtoSnapshotTest {
             "reserved pipeforge.rpc.v1.TaskDeployment 9-9",
             "field pipeforge.rpc.v1.TaskDeployment 9 restore_state pipeforge.rpc.v1.TaskRestore",
             "reserved pipeforge.rpc.v1.TaskDeployment 10-10",
-            "field pipeforge.rpc.v1.TaskDeployment 10 restore_checkpoint_id int64");
+            "field pipeforge.rpc.v1.TaskDeployment 10 restore_checkpoint_id int64",
+            "reserved pipeforge.checkpoint.v1.CheckpointMetadata 11-11",
+            "field pipeforge.checkpoint.v1.CheckpointMetadata 11 schema_registry_snapshot"
+                    + " pipeforge.checkpoint.v1.SchemaRegistrySnapshot");
 
     private static final Pattern FIELD = Pattern.compile("field (\\S+) (\\d+) (\\S+) .*");
     private static final Pattern RESERVED = Pattern.compile("reserved (\\S+) (\\d+)-(\\d+)");

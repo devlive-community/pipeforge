@@ -303,6 +303,14 @@ class RunApiTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("QUEUE"));
         awaitStatus(id, "RUNNING");
+        String schemas = getJson("/api/v1/runs/" + id + "/schemas");
+        assertThat((List<String>) JsonPath.read(schemas, "$[*].node")).containsExactly("src", "out");
+        assertThat((List<String>) JsonPath.read(schemas, "$[*].side")).containsExactly("SOURCE", "SINK");
+        assertThat((List<Integer>) JsonPath.read(schemas, "$[*].version"))
+                .as("resuming from the savepoint finds the tables as they were")
+                .containsExactly(1, 1);
+        assertThat((List<String>) JsonPath.read(schemas, "$[*].registeredBy")).containsOnly(id);
+        assertThat((List<?>) JsonPath.read(schemas, "$[0].columns")).isNotEmpty();
         String attempts = getJson("/api/v1/runs/" + id + "/attempts");
         assertThat((List<Integer>) JsonPath.read(attempts, "$[*].attempt")).containsExactly(1);
         String detail = getJson("/api/v1/runs/" + id);
@@ -331,6 +339,7 @@ class RunApiTest {
 
         mvc.perform(post("/api/v1/runs/" + id + "/cancel")).andExpect(status().isOk());
         mvc.perform(get("/api/v1/runs/nobody/checkpoints")).andExpect(status().isNotFound());
+        mvc.perform(get("/api/v1/runs/nobody/schemas")).andExpect(status().isNotFound());
     }
 
     @Test

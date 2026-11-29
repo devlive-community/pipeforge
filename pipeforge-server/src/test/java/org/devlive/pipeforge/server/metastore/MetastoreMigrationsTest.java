@@ -46,7 +46,15 @@ class MetastoreMigrationsTest {
 
     private static final Map<MetastoreVendor, JdbcDatabaseContainer<?>> SERVERS = new ConcurrentHashMap<>();
     private static final Set<String> TABLES = Set.of(
-            "job_run", "job_run_attempt", "job_run_transition", "job_run_metrics", "worker", "checkpoint", "leader");
+            "job_run",
+            "job_run_attempt",
+            "job_run_transition",
+            "job_run_metrics",
+            "worker",
+            "checkpoint",
+            "leader",
+            "schema_registry",
+            "job_run_schema");
     private static int databases;
 
     @AfterAll
@@ -398,6 +406,109 @@ class MetastoreMigrationsTest {
             assertThat(store.list("r1")).hasSize(2);
             org.assertj.core.api.Assertions.assertThatThrownBy(() -> store.complete("r1", 9, 1, at, 1, "[]"))
                     .hasMessageContaining("the checkpoint is not recorded");
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(MetastoreVendor.class)
+    void theMasterRegistersSchemasInTheMigratedSchemaAndTheServerReadsThem(MetastoreVendor vendor) throws Exception {
+        ServerProperties.Metastore settings = fresh(vendor);
+        try (HikariDataSource dataSource = MetastoreDataSources.create(settings)) {
+            var registry = new org.devlive.pipeforge.engine.master.checkpoint.JdbcSchemaRegistry(
+                    dataSource, settings.safeUrl());
+            org.assertj.core.api.Assertions.assertThatThrownBy(registry::check)
+                    .as("before the server migrated it")
+                    .hasMessageContaining("PF-CLUS-0013")
+                    .hasMessageContaining("has no schema_registry table");
+            new MetastoreMigrations(dataSource, vendor, settings.safeUrl()).migrate();
+            registry.check();
+
+            var id = org.devlive.pipeforge.api.row.TableId.of("商店", "orders_😀");
+            var orders = org.devlive.pipeforge.api.table.CatalogTable.of(
+                            id,
+                            List.of(
+                                    org.devlive.pipeforge.api.table.Column.of(
+                                                    "id",
+                                                    org.devlive.pipeforge.api.type.DataTypes.INT64()
+                                                            .notNull())
+                                            .withComment("编号"),
+                                    org.devlive.pipeforge.api.table.Column.of(
+                                            "amount", org.devlive.pipeforge.api.type.DataTypes.DECIMAL(10, 2))))
+                    .withPrimaryKey("id");
+            var source = new org.devlive.pipeforge.engine.master.checkpoint.SchemaRegistry.Entry(
+                    "src", org.devlive.pipeforge.engine.master.checkpoint.SchemaRegistry.Side.SOURCE, orders);
+            var sink = new org.devlive.pipeforge.engine.master.checkpoint.SchemaRegistry.Entry(
+                    "out", org.devlive.pipeforge.engine.master.checkpoint.SchemaRegistry.Side.SINK, orders);
+            Instant at = Instant.parse("2026-11-29T08:00:00.123Z");
+            assertThat(registry.register("订单 😀", "r1", List.of(sink, source), at))
+                    .extracting(org.devlive.pipeforge.engine.master.checkpoint.SchemaRegistry.Version::version)
+                    .containsExactly(1, 1);
+            assertThat(registry.register("订单 😀", "r2", List.of(source, sink), at.plusSeconds(60)))
+                    .as("unchanged tables keep their version")
+                    .extracting(org.devlive.pipeforge.engine.master.checkpoint.SchemaRegistry.Version::version)
+                    .containsExactly(1, 1);
+            var widened = new org.devlive.pipeforge.engine.master.checkpoint.SchemaRegistry.Entry(
+                    "src",
+                    org.devlive.pipeforge.engine.master.checkpoint.SchemaRegistry.Side.SOURCE,
+                    orders.withColumns(List.of(
+                            orders.columns().get(0),
+                            org.devlive.pipeforge.api.table.Column.of(
+                                    "amount", org.devlive.pipeforge.api.type.DataTypes.DECIMAL(12, 2)))));
+            assertThat(registry.register("订单 😀", "r3", List.of(widened, sink), at.plusSeconds(120)))
+                    .extracting(org.devlive.pipeforge.engine.master.checkpoint.SchemaRegistry.Version::version)
+                    .containsExactly(2, 1);
+            // an attempt of a run registers again; the run keeps one version of each table
+            assertThat(registry.register("订单 😀", "r3", List.of(widened, sink), at.plusSeconds(180)))
+                    .extracting(org.devlive.pipeforge.engine.master.checkpoint.SchemaRegistry.Version::version)
+                    .containsExactly(2, 1);
+            JdbcClient jdbc = JdbcClient.create(dataSource);
+            assertThat(jdbc.sql("SELECT COUNT(*) FROM schema_registry")
+                            .query(Integer.class)
+                            .single())
+                    .isEqualTo(3);
+            assertThat(jdbc.sql("SELECT COUNT(*) FROM job_run_schema")
+                            .query(Integer.class)
+                            .single())
+                    .isEqualTo(6);
+
+            var runs = new org.devlive.pipeforge.server.run.RunRepository(
+                    dataSource,
+                    new org.springframework.transaction.support.TransactionTemplate(
+                            new org.springframework.jdbc.datasource.DataSourceTransactionManager(dataSource)));
+            var first = runs.schemas("r1");
+            assertThat(first)
+                    .extracting(
+                            org.devlive.pipeforge.server.run.Runs.TableSchema::node,
+                            org.devlive.pipeforge.server.run.Runs.TableSchema::side,
+                            org.devlive.pipeforge.server.run.Runs.TableSchema::version)
+                    .containsExactly(
+                            org.assertj.core.groups.Tuple.tuple("src", "SOURCE", 1),
+                            org.assertj.core.groups.Tuple.tuple("out", "SINK", 1));
+            var registered = first.get(0);
+            assertThat(registered.table()).isEqualTo("商店.orders_😀");
+            assertThat(registered.registeredBy()).isEqualTo("r1");
+            assertThat(registered.registeredAt()).isEqualTo(at);
+            assertThat(registered.fingerprint())
+                    .isEqualTo(org.devlive.pipeforge.engine.master.checkpoint.TableSchemas.fingerprint(orders));
+            assertThat(registered.columns())
+                    .containsExactly(
+                            new org.devlive.pipeforge.server.run.Runs.SchemaColumn("id", "INT64", false, "编号"),
+                            new org.devlive.pipeforge.server.run.Runs.SchemaColumn(
+                                    "amount", "DECIMAL(10, 2)", true, null));
+            assertThat(registered.primaryKey()).containsExactly("id");
+            assertThat(runs.schemas("r2"))
+                    .as("the versions r1 registered")
+                    .extracting(org.devlive.pipeforge.server.run.Runs.TableSchema::registeredBy)
+                    .containsExactly("r1", "r1");
+            assertThat(runs.schemas("r3"))
+                    .filteredOn(t -> t.side().equals("SOURCE"))
+                    .singleElement()
+                    .satisfies(t -> {
+                        assertThat(t.version()).isEqualTo(2);
+                        assertThat(t.registeredBy()).isEqualTo("r3");
+                        assertThat(t.columns().get(1).type()).isEqualTo("DECIMAL(12, 2)");
+                    });
+            assertThat(runs.schemas("nobody")).isEmpty();
         }
     }
 

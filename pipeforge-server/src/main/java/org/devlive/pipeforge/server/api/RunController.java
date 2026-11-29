@@ -331,6 +331,30 @@ public class RunController {
         return service.checkpoints(id);
     }
 
+    @GetMapping("/{id}/schemas")
+    @Operation(
+            operationId = "listRunSchemas",
+            summary = "List the table schemas of a run",
+            description =
+                    "The schema of every source and sink table as the run started with it, from the schema registry of the"
+                            + " job: node, side, table, the version in the registry, its fingerprint, when and by which run"
+                            + " the version was registered, columns, primary key and partition keys. A run that finds a table"
+                            + " as its last version has it registers no new one. Empty for a run on a master without a"
+                            + " metastore, and for a run that has not started.",
+            extensions =
+                    @Extension(
+                            name = Docs.ZH,
+                            properties = {
+                                @ExtensionProperty(name = "summary", value = "列出运行的表 Schema"),
+                                @ExtensionProperty(
+                                        name = "description",
+                                        value =
+                                                "运行开始时每张源表和目标表的 Schema，来自作业的 Schema 注册表：节点、方向、表、注册表中的版本、指纹、该版本由哪次运行在何时登记、列、主键和分区列。表与最新版本一致时不登记新版本。Master 没有元数据库或运行尚未开始时为空。")
+                            }))
+    public List<Runs.TableSchema> schemas(@PathVariable String id) {
+        return service.schemas(id);
+    }
+
     @GetMapping("/{id}/attempts")
     @Operation(
             operationId = "listRunAttempts",

@@ -255,6 +255,47 @@ public class RunRepository {
                 .list();
     }
 
+    /**
+     * The schemas of the tables a run started with, sources first, then by node and table; empty
+     * for a run that registered none.
+     */
+    public List<Runs.TableSchema> schemas(String runId) {
+        List<Runs.TableSchema> schemas = new java.util.ArrayList<>(
+                jdbc.sql("SELECT r.node_id, r.side, r.table_name, r.version, r.fingerprint, r.applied_at, r.run_id,"
+                                + " r.schema_json FROM job_run_schema s JOIN schema_registry r"
+                                + " ON r.table_key = s.table_key AND r.version = s.version WHERE s.run_id = ?")
+                        .param(runId)
+                        .query((rs, row) -> {
+                            StoredSchema schema = TASKS.readValue(rs.getString("schema_json"), StoredSchema.class);
+                            return new Runs.TableSchema(
+                                    rs.getString("node_id"),
+                                    rs.getString("side").toUpperCase(java.util.Locale.ROOT),
+                                    rs.getString("table_name"),
+                                    rs.getInt("version"),
+                                    rs.getString("fingerprint"),
+                                    instant(rs.getObject("applied_at", LocalDateTime.class)),
+                                    rs.getString("run_id"),
+                                    schema.columns() == null ? List.of() : schema.columns(),
+                                    schema.primaryKey() == null ? List.of() : schema.primaryKey(),
+                                    schema.partitionKeys() == null ? List.of() : schema.partitionKeys(),
+                                    schema.comment());
+                        })
+                        .list());
+        schemas.sort(java.util.Comparator.<Runs.TableSchema>comparingInt(
+                        s -> s.side().equals("SOURCE") ? 0 : 1)
+                .thenComparing(Runs.TableSchema::node)
+                .thenComparing(Runs.TableSchema::table));
+        return schemas;
+    }
+
+    /** A schema as the master writes it into {@code schema_registry.schema_json}. */
+    private record StoredSchema(
+            @Nullable String table,
+            @Nullable List<Runs.SchemaColumn> columns,
+            @Nullable List<String> primaryKey,
+            @Nullable List<String> partitionKeys,
+            @Nullable String comment) {}
+
     private static final tools.jackson.databind.json.JsonMapper TASKS =
             tools.jackson.databind.json.JsonMapper.builder().build();
 

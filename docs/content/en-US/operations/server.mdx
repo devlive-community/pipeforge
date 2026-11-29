@@ -166,6 +166,7 @@ For runs whose jobs take [checkpoints](../concepts/checkpoint):
 | `POST /api/v1/runs/{id}/savepoint` | Takes a savepoint of a running run, named by `{"name": ...}` or a time stamp, and answers with it once it completed; the run goes on. Savepoints are kept until deleted by hand |
 | `POST /api/v1/runs/{id}/pause` | Stops a running run with a savepoint (HTTP 202): it moves to `PAUSING` at once and to `PAUSED` once its sinks committed, holding no slots. When the savepoint fails the run reads on and moves back to `RUNNING` |
 | `POST /api/v1/runs/{id}/resume` | Starts a paused run again from the savepoint it was paused at, in the same attempt; it moves to `QUEUE` |
+| `GET /api/v1/runs/{id}/schemas` | The schema of every source and sink table as the run started with it, sources first: node, side, table, its version in the job's [schema registry](../concepts/type-mapping#schema-registry), fingerprint, when and by which run the version was registered, columns, primary key and partition keys |
 | `GET /api/v1/runs/{id}/attempts` | The attempts of the run, oldest first: start, end, error, the checkpoint each started from, the rows it read, wrote and found dirty as its last metrics sample has them, and when the next one starts while the run waits in `RETRY_WAIT` |
 
 A run that is not running answers a savepoint or a pause with HTTP 400, and only a paused run can be

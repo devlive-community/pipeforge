@@ -137,6 +137,32 @@ sink:
 - `warn` 和 `allow` 会在计划的告警中列出每一个受影响的列。
 - `TIMESTAMP_LTZ` 的时区是作业的时区，在每个 Task、每个 Worker 上都相同。
 
+### Schema 注册表
+
+Master 配置了[元数据库](../operations/metastore)时，运行开始时会把每张源表和目标表的 Schema 登记到作业的 Schema 注册表中。每张表有多个版本：
+表与最新版本一致时沿用该版本，发生变化时登记下一个版本。表的指纹是列名、带可空性的类型和主键的 SHA-256，表名、注释和选项不计入。
+
+每个 [checkpoint](./checkpoint) 都记录每张表的版本与指纹。运行从 checkpoint 或 savepoint 启动时，会把源表与这些记录比较，某张表发生变化或不再被读取时以
+`PF-SCHEMA-0001` 失败：当前版本只检测 Schema 变化，不做演进。注册表出现之前写下的 checkpoint 没有版本记录，从它启动的运行不做检查，只记录一条警告。
+
+```bash
+curl -s localhost:8080/api/v1/runs/<run>/schemas
+```
+
+```json
+[
+  {
+    "node": "src", "side": "SOURCE", "table": "shop.orders", "version": 2,
+    "fingerprint": "9f2c…", "registeredAt": "2026-11-29T08:00:00.123Z", "registeredBy": "<run>",
+    "columns": [
+      { "name": "id", "type": "INT64", "nullable": false, "comment": null },
+      { "name": "amount", "type": "DECIMAL(12, 2)", "nullable": true, "comment": null }
+    ],
+    "primaryKey": ["id"], "partitionKeys": [], "comment": null
+  }
+]
+```
+
 ## 可观测性
 
 - `pipeforge explain` 列出 `warn` 和 `allow` 产生的告警及每一个受影响的列，以及带错误码、列和目标类型的类型错误。
@@ -155,12 +181,14 @@ sink:
 | `PF-TYPE-0001` 类型无法转换 | 在 Sink 之前转换该列，提示一个能容纳它的类型，或设置 `type.lossy: allow` |
 | `PF-TYPE-0003` 提示无效 | 写一个带条件的逻辑类型：`STRING(<=255)`、`DECIMAL(38,*)` |
 | `PF-TYPE-0004` 零日期 | 把 `type.zero-date` 设为 `null` 或 `epoch` |
+| `PF-SCHEMA-0001` 表在 checkpoint 之后发生了变化 | 把表改回 checkpoint 记录的 Schema（见做这个 checkpoint 的运行的 `GET /api/v1/runs/{id}/schemas`），或者从头开始运行 |
 
 ## 限制
 
 - JDBC 连接器（通用 JDBC、MySQL、PostgreSQL）通过这些转换器读写取值，插件页中展示各自的映射表；选项只对在插件页中列出它们的连接器生效。
 - JDBC Sink 在规划时检查类型选项和提示；它们选出的原生类型要等到 Sink 能够建表（随保存模式提供）后才会用到。
 - 类型提示不会修改已有的表；需要时使用 Schema 演进或 DDL。
+- Schema 注册表只在运行从 checkpoint 启动时检测源表的变化，不做演进；Master 没有元数据库时，表只登记在 Master 的内存中。
 
 ## 版本
 

@@ -76,7 +76,9 @@ its states, and first commits again what the sinks prepared for that point, whic
 as committed already. The job must be the one that took it, unless another job is allowed
 (`allow_other_job`); every node with state must still exist, unless states may be left out
 (`allow_non_restored_state`). States are matched to the job's nodes by their IDs, so keep the IDs
-of nodes with state stable; a node the point does not know starts without state. Restarted tasks restore
+of nodes with state stable; a node the point does not know starts without state. Every source table
+must have the schema the point recorded, or the run fails with `PF-SCHEMA-0001` (see the
+[schema registry](./type-mapping#schema-registry)). Restarted tasks restore
 that point until the run completes a checkpoint of its own, and its checkpoints are numbered after
 it.
 

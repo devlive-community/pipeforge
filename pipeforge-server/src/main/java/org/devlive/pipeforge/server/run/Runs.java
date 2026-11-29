@@ -98,6 +98,44 @@ public final class Runs {
             List<CheckpointTask> tasks) {}
 
     /**
+     * The schema of a table as a run started with it: a version of the table in the schema registry
+     * of the job.
+     *
+     * @param node the node that reads or writes the table
+     * @param side {@code SOURCE} for a table the node reads, {@code SINK} for one it writes
+     * @param table the qualified name of the table
+     * @param version the version in the registry; a run that finds a table as its last version has
+     *     it registers no new one
+     * @param fingerprint the SHA-256 of the column names, types with their nullability and the primary
+     *     key, in hex; the checkpoints of the run record it
+     * @param registeredAt when the version was registered
+     * @param registeredBy the run that registered the version
+     * @param primaryKey the columns of the primary key
+     * @param partitionKeys the partition columns
+     * @param comment the table's comment
+     */
+    public record TableSchema(
+            String node,
+            String side,
+            String table,
+            int version,
+            String fingerprint,
+            Instant registeredAt,
+            String registeredBy,
+            List<SchemaColumn> columns,
+            List<String> primaryKey,
+            List<String> partitionKeys,
+            @Nullable String comment) {}
+
+    /**
+     * A column of a registered schema.
+     *
+     * @param type the logical type, without {@code NOT NULL}
+     * @param nullable whether the column may be null
+     */
+    public record SchemaColumn(String name, String type, boolean nullable, @Nullable String comment) {}
+
+    /**
      * A task's part of a checkpoint.
      *
      * @param task the execution attempt of the task, {@code run/vertex/subtask/attempt}

@@ -21,6 +21,9 @@ data: api
 | 503 | `PF-CLUS-0015`: the server has no master; `PF-CLUS-0008`: the master cannot be reached |
 | 500 | `PF-SYS-0001`: an internal error |
 
+- The endpoints of a run (`/api/v1/runs/{id}/…`) answer `PF-CONF-0010` for an unknown run, and an
+  empty list for one that has nothing yet, such as the checkpoints or table schemas of a run that
+  has not started.
 - The OpenAPI document is served at `/api/v1/openapi.json`. The TypeScript client
   `@pipeforge/client`, which the Web UI uses, is generated from it and has a helper for every
   operation, named after its operation id (`validateJob`, `getJobSchema`, …).

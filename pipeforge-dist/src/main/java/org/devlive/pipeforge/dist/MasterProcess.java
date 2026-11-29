@@ -117,16 +117,18 @@ public final class MasterProcess implements AutoCloseable {
                 Clock.systemUTC(),
                 1000);
         if (checkpoints != null && metastore != null) {
-            var store = new org.devlive.pipeforge.engine.master.checkpoint.JdbcCheckpointStore(
-                    metastore, MasterMetastore.safeUrl(config.string(Settings.MASTER_METASTORE_URL)));
+            String safeUrl = MasterMetastore.safeUrl(config.string(Settings.MASTER_METASTORE_URL));
+            var store = new org.devlive.pipeforge.engine.master.checkpoint.JdbcCheckpointStore(metastore, safeUrl);
+            var schemas = new org.devlive.pipeforge.engine.master.checkpoint.JdbcSchemaRegistry(metastore, safeUrl);
             try {
                 store.check();
+                schemas.check();
             } catch (RuntimeException e) {
                 close();
                 throw e;
             }
-            dispatcher.withCheckpoints(
-                    new org.devlive.pipeforge.engine.master.checkpoint.Checkpoints(checkpoints, store, checkpointIo));
+            dispatcher.withCheckpoints(new org.devlive.pipeforge.engine.master.checkpoint.Checkpoints(
+                    checkpoints, store, checkpointIo, schemas));
         }
         String host = config.optional(Settings.MASTER_HOST).orElseGet(WorkerProcess::hostName);
         boolean elects = metastore != null;

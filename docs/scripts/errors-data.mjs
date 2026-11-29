@@ -21,6 +21,7 @@ const CATEGORY_ORDER = [
   "META",
   "DATA",
   "TYPE",
+  "SCHEMA",
   "SRC",
   "SINK",
   "CKPT",
