@@ -1,0 +1,148 @@
+---
+title: 类型映射
+description: 各系统的原生类型如何映射为逻辑类型并映射回去，通用规则、类型提示，以及 type.lossy、type.zero-date、type.string-length-unit 选项。
+order: 22
+template: feature
+---
+
+## 概述
+
+各个系统对类型的命名各不相同：MySQL 的 `BIGINT UNSIGNED`、PostgreSQL 的 `timestamptz(6)`、Oracle 的 `NUMBER(10)`
+没有共同的名字。PipeForge 读取时把每种原生类型映射为[逻辑类型](./data-model)，写入或建表时再把逻辑类型映射为原生类型。
+连接器之间从不直接互相转换：n 个系统只需要 2n 套映射，而不是 n² 套。
+
+```text
+源端原生类型 ──(源端转换器)──► 逻辑类型 ──(目标端转换器)──► 目标端原生类型
+MySQL BIGINT UNSIGNED         DECIMAL(20, 0)                Doris LARGEINT
+PG timestamptz(6)             TIMESTAMP_LTZ(6)              StarRocks DATETIME
+Oracle NUMBER(10)             INT64                         ClickHouse Int64
+```
+
+## 原理
+
+每个连接器或方言的插件中都有一个**类型转换器**。它把原生列映射为逻辑列，把逻辑列映射为原生列（先应用作业的[类型提示](#类型提示)），
+并在 Reader 或 Writer 启动时为每一列生成值转换器，使每行每列只需一次调用。以下通用规则对所有转换器都成立：
+
+| 问题 | 规则 |
+|---|---|
+| 无符号整数 | 提升为下一级的有符号类型；`BIGINT UNSIGNED` 读为 `DECIMAL(20, 0)` |
+| 放不进目标的 `DECIMAL` 或字符串 | `type.lossy`：`fail`（默认）、`warn`（四舍五入或截断并告警）或 `allow`（以 `STRING` 写入） |
+| 秒的小数位 | 保留源端精度；目标端位数更少时截断并告警，与 `type.lossy` 无关 |
+| 时区 | `TIMESTAMP` 从不转换；`TIMESTAMP_LTZ` 在读写时都按作业的 `env.timezone` 换算 |
+| 字符串长度 | 逻辑长度按字符计；按字节计长的目标（`type.string-length-unit: byte`）会预留字符集最宽字符所需的空间 |
+| 零日期 `0000-00-00` | `type.zero-date`：`null`（默认）、`fail`（坏行）或 `epoch`（1970-01-01） |
+| 未知的原生类型 | 读为 `STRING` 或 `BYTES`，并在 Schema 中标记 `unsupported-native-type` |
+| `JSON` | 目标端有 JSON 类型时原样写入，否则写为字符串 |
+
+一种逻辑类型的值能否放进另一种，决定了 `type.lossy` 作用于哪些列：
+
+| 从 → 到 | 结果 |
+|---|---|
+| 较窄的整数、`DECIMAL` 或字符串放进更宽的 | 放得下 |
+| 整数放进整数位足够的 `DECIMAL` | 放得下 |
+| `INT8` 到 `INT32` 放进 `FLOAT64` | 放得下；`INT64` 放进 `FLOAT64` 会丢失位数 |
+| `DECIMAL` 放进更少的整数位或小数位、较长的字符串放进较短的 | 有损：由 `type.lossy` 决定 |
+| 秒的小数位从多到少 | 截断并告警 |
+| 任意标量放进不限长的 `STRING` | 放得下；放进限长的为有损 |
+| `STRING` 转数值、`STRING` 转 `JSON`、`BOOLEAN` 转数值 | 无法转换：`PF-TYPE-0001`，除非 `type.lossy: allow` |
+
+## 快速上手
+
+自动建表的 Sink 保持默认值即可：放不下的值会在计划阶段让作业失败，并指出列和放不下的原因。
+
+```yaml
+sink:
+  - id: dst
+    type: doris
+    type:
+      lossy: warn
+```
+
+## 配置
+
+| 选项 | 取值 | 默认值 | 适用于 |
+|---|---|---|---|
+| `type.lossy` | `fail`、`warn`、`allow` | `fail` | 映射类型的 Sink |
+| `type.string-length-unit` | `char`、`byte` | `char` | 映射类型的 Sink |
+| `type.zero-date` | `null`、`fail`、`epoch` | `null` | 会读到零日期的 Source |
+| `type-hints.columns` | 按 `database.table.column` 指定原生类型 | — | 映射类型的 Sink |
+| `type-hints.rules` | `{ logical, native }` 列表 | — | 映射类型的 Sink |
+
+连接器在插件页中列出它支持的选项。
+
+### 类型提示
+
+类型提示让作业覆盖连接器的默认映射，用于自动建表和已有表的类型检查：
+
+```yaml
+sink:
+  - id: dst
+    type: doris
+    type-hints:
+      columns:                                         # 一列取最精确的提示
+        "ods_shop.ods_orders.remark": VARCHAR(2048)
+        "*.*.description": STRING                      # * 匹配一段中的任意文本
+      rules:                                           # 取第一条匹配的规则
+        - { logical: "STRING(<=255)", native: "VARCHAR(255)" }
+        - { logical: "STRING", native: "VARCHAR(65533)" }
+        - { logical: "DECIMAL(38,*)", native: "DECIMAL(38,10)" }
+        - { logical: "TIMESTAMP_LTZ(*)", native: "DATETIME(3)" }
+```
+
+| 写法 | 匹配 |
+|---|---|
+| `STRING` | 所有字符串，限长或不限长；不带条件的类型匹配同一类的所有类型 |
+| `STRING(<=255)` | 不超过 255 个字符的字符串；也可以用 `<`、`>=`、`>` 或直接写数字；不限长的字符串只匹配 `*` |
+| `DECIMAL(38,*)` | 精度为 38、任意小数位；`DECIMAL(<=18)` 同样不限小数位 |
+| `TIMESTAMP_LTZ(*)` | 任意精度 |
+
+列提示在列名之前的段数与表的限定名相同（`db.table.column`），也可以只写列名，表示所有表中的这一列。
+优先级为：该列的提示，然后是第一条与其逻辑类型匹配的规则，最后是连接器的默认映射。提示的类型放不下取值时，按 `type.lossy` 处理。
+
+## 示例
+
+### 把目标端放不下的数值写为文本
+
+```yaml
+sink:
+  - id: dst
+    type: doris
+    type:
+      lossy: allow
+```
+
+写入只能容纳 20 位整数的目标时，`DECIMAL(38, 2)` 列会建成字符串列；计划阶段会给出告警并指出该列。
+
+## 行为与语义
+
+- 类型问题在作业计划阶段、读取任何一行之前发现：错误中给出列、它的类型、目标类型和放不下的原因。
+- `warn` 和 `allow` 会在计划的告警中列出每一个受影响的列。
+- `TIMESTAMP_LTZ` 的时区是作业的时区，在每个 Task、每个 Worker 上都相同。
+
+## 可观测性
+
+- `pipeforge explain` 列出 `warn` 和 `allow` 产生的告警及每一个受影响的列，以及带错误码、列和目标类型的类型错误。
+- 从未知原生类型读取的列，在计划的 Schema 中带有选项 `unsupported-native-type`，值为原生类型。
+- `fail` 时读到的零日期，以及运行时放不下的值，都是坏行，错误码为 `PF-TYPE-0004` 和 `PF-TYPE-0005`：计入 `rowsDirty`，并出现在坏行样本中。
+
+## 性能与调优
+
+值转换器在 Reader 或 Writer 启动时按列生成一次，每行每列只调用一次。类型提示和每一列能否放下都在计划阶段决定，不增加每行的开销。
+
+## 排障
+
+| 问题 | 解决办法 |
+|---|---|
+| `PF-TYPE-0002` 列放不下 | 用类型提示选择更宽的原生类型，或把 `type.lossy` 设为 `warn` 或 `allow` |
+| `PF-TYPE-0001` 类型无法转换 | 在 Sink 之前转换该列，提示一个能容纳它的类型，或设置 `type.lossy: allow` |
+| `PF-TYPE-0003` 提示无效 | 写一个带条件的逻辑类型：`STRING(<=255)`、`DECIMAL(38,*)` |
+| `PF-TYPE-0004` 零日期 | 把 `type.zero-date` 设为 `null` 或 `epoch` |
+
+## 限制
+
+- 当前版本提供转换器 API、规则、选项和类型提示；JDBC 连接器会在之后的版本中通过它们映射类型，选项只对在插件页中列出它们的连接器生效。
+- 类型提示不会修改已有的表；需要时使用 Schema 演进或 DDL。
+
+## 版本
+
+自 0.1.0 起提供。

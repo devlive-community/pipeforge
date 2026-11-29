@@ -24,6 +24,11 @@ public enum ErrorCategory {
     META(ErrorKind.FATAL),
     /** Data: conversion failures, constraint violations, malformed records. */
     DATA(ErrorKind.DATA),
+    /**
+     * Types: logical types without a native type, columns that do not fit the type they are
+     * written to, invalid type hints; found while planning, some per value while running.
+     */
+    TYPE(ErrorKind.FATAL),
     /** Source runtime errors. */
     SRC(ErrorKind.FATAL),
     /** Sink runtime errors. */

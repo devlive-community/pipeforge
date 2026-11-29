@@ -20,6 +20,7 @@ const CATEGORY_ORDER = [
   "AUTH",
   "META",
   "DATA",
+  "TYPE",
   "SRC",
   "SINK",
   "CKPT",

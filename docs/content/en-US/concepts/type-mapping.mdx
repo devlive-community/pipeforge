@@ -1,0 +1,165 @@
+---
+title: Type mapping
+description: How the native types of each system map to logical types and back, the general rules, type hints and the type.lossy, type.zero-date and type.string-length-unit options.
+order: 22
+template: feature
+---
+
+## Overview
+
+Systems name their types differently: a MySQL `BIGINT UNSIGNED`, a PostgreSQL `timestamptz(6)` and
+an Oracle `NUMBER(10)` have no common name. PipeForge maps every native type to a
+[logical type](./data-model) when it reads, and every logical type to a native type when it
+writes or creates a table. Connectors never convert into each other directly: n systems need 2n
+mappings, not n².
+
+```text
+source native type ──(source converter)──► logical type ──(target converter)──► target native type
+MySQL BIGINT UNSIGNED                     DECIMAL(20, 0)                       Doris LARGEINT
+PG timestamptz(6)                         TIMESTAMP_LTZ(6)                     StarRocks DATETIME
+Oracle NUMBER(10)                         INT64                                ClickHouse Int64
+```
+
+## How it works
+
+Each connector or dialect has a **type converter** in its plugin. It maps a native column to a
+logical one, a logical column to a native one (after the [type hints](#type-hints) of the job), and
+makes a value converter for every column when a reader or writer starts, so that each row costs one
+call per column. The general rules below hold for every converter:
+
+| Question | Rule |
+|---|---|
+| Unsigned integers | Widened to the next signed type; `BIGINT UNSIGNED` reads as `DECIMAL(20, 0)` |
+| A `DECIMAL` or a string that does not fit the target | `type.lossy`: `fail` (default), `warn` (round or truncate and warn) or `allow` (write as `STRING`) |
+| Fractional seconds | The source precision is kept; a target with fewer digits truncates them, with a warning, whatever `type.lossy` says |
+| Time zones | `TIMESTAMP` is never converted; `TIMESTAMP_LTZ` is converted in the job's `env.timezone` when read and written |
+| String lengths | Logical lengths count characters; a target that counts bytes (`type.string-length-unit: byte`) gets room for the widest character of its character set |
+| The zero date `0000-00-00` | `type.zero-date`: `null` (default), `fail` (a bad row) or `epoch` (1970-01-01) |
+| Unknown native types | Read as `STRING` or `BYTES` and marked `unsupported-native-type` in the schema |
+| `JSON` | Written as JSON where the target has the type, as a string otherwise |
+
+Whether the values of one logical type fit another decides what `type.lossy` applies to:
+
+| From → to | Fit |
+|---|---|
+| A narrower integer, `DECIMAL` or string into a wider one | fits |
+| An integer into a `DECIMAL` with enough integer digits | fits |
+| `INT8` to `INT32` into `FLOAT64` | fits; `INT64` into `FLOAT64` loses digits |
+| A `DECIMAL` into fewer integer digits or decimals, a longer string into a shorter one | lossy: `type.lossy` decides |
+| More fractional seconds into fewer | truncated with a warning |
+| Any scalar into an unbounded `STRING` | fits; into a bounded one, lossy |
+| `STRING` into a number, `STRING` into `JSON`, `BOOLEAN` into a number | does not convert: `PF-TYPE-0001` unless `type.lossy: allow` |
+
+## Quick start
+
+A sink that creates its tables keeps the defaults: values that do not fit fail the job while it is
+planned, with the column and what does not fit.
+
+```yaml
+sink:
+  - id: dst
+    type: doris
+    type:
+      lossy: warn
+```
+
+## Configuration
+
+| Option | Values | Default | Where |
+|---|---|---|---|
+| `type.lossy` | `fail`, `warn`, `allow` | `fail` | sinks that map types |
+| `type.string-length-unit` | `char`, `byte` | `char` | sinks that map types |
+| `type.zero-date` | `null`, `fail`, `epoch` | `null` | sources that read zero dates |
+| `type-hints.columns` | native type by `database.table.column` | — | sinks that map types |
+| `type-hints.rules` | list of `{ logical, native }` | — | sinks that map types |
+
+A connector lists the options it honors on its plugin page.
+
+### Type hints
+
+Type hints choose native types over the default mapping of the connector, for tables it creates and
+for the type checks of tables that exist:
+
+```yaml
+sink:
+  - id: dst
+    type: doris
+    type-hints:
+      columns:                                         # the most exact hint of a column wins
+        "ods_shop.ods_orders.remark": VARCHAR(2048)
+        "*.*.description": STRING                      # * matches any text in a part
+      rules:                                           # the first matching rule wins
+        - { logical: "STRING(<=255)", native: "VARCHAR(255)" }
+        - { logical: "STRING", native: "VARCHAR(65533)" }
+        - { logical: "DECIMAL(38,*)", native: "DECIMAL(38,10)" }
+        - { logical: "TIMESTAMP_LTZ(*)", native: "DATETIME(3)" }
+```
+
+| Pattern | Matches |
+|---|---|
+| `STRING` | every string, bounded or not; a type without conditions matches every type of its family |
+| `STRING(<=255)` | strings of at most 255 characters; `<`, `>=`, `>` and a plain number work too; an unbounded string matches only `*` |
+| `DECIMAL(38,*)` | precision 38 with any scale; `DECIMAL(<=18)` any scale too |
+| `TIMESTAMP_LTZ(*)` | any precision |
+
+A column hint has as many parts before the column as the table's qualified name (`db.table.column`),
+or only the column for that column in every table. The order is: the column's hint, then the first
+rule whose pattern matches its logical type, then the connector's default. A hint whose type cannot
+hold the values follows `type.lossy`.
+
+## Examples
+
+### Write numbers too large for the target as text
+
+```yaml
+sink:
+  - id: dst
+    type: doris
+    type:
+      lossy: allow
+```
+
+A `DECIMAL(38, 2)` column written into a target that holds 20 integer digits is created as a string
+column; planning warns about it, naming the column.
+
+## Behavior
+
+- Type problems are found while the job is planned, before any row is read: the error names the
+  column, its type, the target type and what does not fit.
+- `warn` and `allow` list every affected column among the warnings of the plan.
+- The time zone of `TIMESTAMP_LTZ` is the job's, the same in every task and on every worker.
+
+## Observability
+
+- `pipeforge explain` lists the warnings of `warn` and `allow` with every affected column, and the
+  type errors with their code, column and target type.
+- A column read from an unknown native type carries the option `unsupported-native-type` with the
+  native type in the schema of the plan.
+- Zero dates read under `fail`, and values that do not fit while running, are bad rows with
+  `PF-TYPE-0004` and `PF-TYPE-0005`: they count in `rowsDirty` and show among the dirty samples.
+
+## Performance and tuning
+
+Value converters are made once per column when a reader or writer starts; a row costs one call per
+column. Type hints and the fit of every column are decided while planning and cost nothing per
+row.
+
+## Troubleshooting
+
+| Problem | Solution |
+|---|---|
+| `PF-TYPE-0002` a column does not fit | Choose a wider native type with a type hint, or set `type.lossy` to `warn` or `allow` |
+| `PF-TYPE-0001` a type does not convert | Convert the column before the sink, hint a type that can hold it, or `type.lossy: allow` |
+| `PF-TYPE-0003` an invalid hint | Write a logical type with conditions: `STRING(<=255)`, `DECIMAL(38,*)` |
+| `PF-TYPE-0004` a zero date | Set `type.zero-date` to `null` or `epoch` |
+
+## Limitations
+
+- This version provides the converter API, the rules, the options and the type hints; the JDBC
+  connectors map their types through them in a later version, and the options take effect for the
+  connectors that list them on their plugin pages.
+- Type hints do not change tables that exist; use schema evolution or DDL for that.
+
+## Version history
+
+Available since 0.1.0.

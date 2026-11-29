@@ -124,8 +124,9 @@ Row before = row.withKind(RowKind.UPDATE_BEFORE);   // -U shop.orders(1001, 120.
 
 ## Limitations
 
-- Large values (LOBs) as streaming references and the `type.lossy` policy arrive with the unified
-  schema milestone.
+- Large values (LOBs) as streaming references arrive with the unified schema milestone. How logical
+  types map to the native types of each system, with `type.lossy` and type hints, is described in
+  [type mapping](./type-mapping).
 - Interval types are not supported yet.
 
 ## Version history

@@ -296,6 +296,38 @@ values, such as the entries of a field mapping (`[{ from: id, to: order_id }]`),
 Validation reports missing options as `PF-CONF-0001` and invalid values (type, range, exclusive
 groups, unknown keys with a suggestion) as `PF-CONF-0002`. Sensitive options are masked in errors.
 
+## Type mapping
+
+A connector that maps types implements `TypeConverter<NativeT>` (package `api.type`) for its
+system, where `NativeT` is how the system describes a column:
+
+```java
+public interface TypeConverter<NativeT> {
+    Column toLogical(NativeT nativeColumn);                        // reading: native -> logical
+    NativeT toNative(Column logical, TypeHints hints);             // writing, creating tables
+    ValueConverter reader(Column logical, NativeT nativeColumn);   // values, made once per column
+    ValueConverter writer(Column logical, NativeT nativeColumn);
+}
+```
+
+- **Value converters** are made when a reader or writer starts, one per column, so that a row costs
+  one call per column and no type checks.
+- **Type hints** (`TypeHints.of(config)`) are the native types the job chooses: `resolve(table,
+  column)` returns the hint of the column, else the first rule whose `TypePattern` matches
+  (`STRING(<=255)`, `DECIMAL(38,*)`), with the hint that chose it.
+- **Policies.** `TypeFit.of(from, to)` says whether the values of one logical type fit another;
+  `LossyPolicy.resolve(column, from, to)` applies `type.lossy` (the type to write, a warning, or
+  `PF-TYPE-0001` / `PF-TYPE-0002`). `ZeroDatePolicy.value(column, root)` and
+  `StringLengthUnit.nativeLength(characters, maxBytesPerCharacter)` apply the other options.
+- **Options.** Declare the type options the connector honors: `TypeOptions.SINK` (`type.lossy`,
+  `type.string-length-unit`, `type-hints.columns`, `type-hints.rules`) and `TypeOptions.SOURCE`
+  (`type.zero-date`).
+- **Native types.** `NativeTypes.withNativeType` records the native type of a column in its options
+  (`native-type`); `NativeTypes.unsupported` reads a type the connector does not know as `STRING`
+  or `BYTES` and marks it `unsupported-native-type`.
+
+See [type mapping](../concepts/type-mapping) for the rules a converter follows.
+
 ## Factories
 
 Factories are found with `java.util.ServiceLoader` from the plugin's class loader. A factory has an

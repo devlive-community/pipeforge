@@ -1,0 +1,54 @@
+#
+# Copyright (c) 2026 devlive-community/pipeforge
+#
+# Licensed under the MIT License. See the LICENSE file in the
+# project root for full license text.
+#
+# Type errors: logical types without a native type, columns that do not fit, invalid type hints.
+
+- code: PF-TYPE-0001
+  name: TYPE_UNSUPPORTED
+  message:
+    en-US: "Column '{column}' of type {type} cannot be written to {target}: {reason}"
+    zh-CN: "类型为 {type} 的列 '{column}' 无法写入 {target}：{reason}"
+  hint:
+    en-US: "Map the column to a type the target supports with type-hints, convert it before the sink, or set type.lossy to allow to write it as a string."
+    zh-CN: "请用 type-hints 把该列映射为目标端支持的类型，或在 Sink 之前转换它，也可以把 type.lossy 设为 allow，以字符串写入。"
+
+- code: PF-TYPE-0002
+  name: TYPE_LOSSY
+  message:
+    en-US: "Column '{column}' of type {from} does not fit {to}: {reason}"
+    zh-CN: "类型为 {from} 的列 '{column}' 放不进 {to}：{reason}"
+  hint:
+    en-US: "Choose a wider target type with type-hints, or set type.lossy to warn to round or truncate the values, or to allow to write them as strings."
+    zh-CN: "请用 type-hints 选择更宽的目标类型，或把 type.lossy 设为 warn（四舍五入或截断并告警），或设为 allow（以字符串写入）。"
+
+- code: PF-TYPE-0003
+  name: TYPE_HINT_INVALID
+  message:
+    en-US: "Type hint '{hint}' is invalid: {reason}"
+    zh-CN: "类型提示 '{hint}' 无效：{reason}"
+  hint:
+    en-US: "Write a logical type, optionally with conditions: STRING, STRING(<=255), DECIMAL(38,*), TIMESTAMP_LTZ(*)."
+    zh-CN: "请写一个逻辑类型，可以带条件：STRING、STRING(<=255)、DECIMAL(38,*)、TIMESTAMP_LTZ(*)。"
+
+- code: PF-TYPE-0004
+  name: ZERO_DATE
+  kind: DATA
+  message:
+    en-US: "Column '{column}' holds the zero date 0000-00-00"
+    zh-CN: "列 '{column}' 的值是零日期 0000-00-00"
+  hint:
+    en-US: "Set type.zero-date to null to read it as NULL, or to epoch to read it as 1970-01-01."
+    zh-CN: "把 type.zero-date 设为 null 以读为 NULL，或设为 epoch 以读为 1970-01-01。"
+
+- code: PF-TYPE-0005
+  name: VALUE_LOSSY
+  kind: DATA
+  message:
+    en-US: "The value of column '{column}' does not fit {type}: {reason}"
+    zh-CN: "列 '{column}' 的值放不进 {type}：{reason}"
+  hint:
+    en-US: "Choose a wider target type with type-hints, or set type.lossy to warn to round or truncate such values."
+    zh-CN: "请用 type-hints 选择更宽的目标类型，或把 type.lossy 设为 warn，对这样的值四舍五入或截断。"

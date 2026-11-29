@@ -45,6 +45,18 @@
   docs: ["development/api-overview"]
 - paths: ["pipeforge-api/src/main/java/org/devlive/pipeforge/api/row/**", "pipeforge-api/src/main/java/org/devlive/pipeforge/api/type/**", "pipeforge-api/src/main/java/org/devlive/pipeforge/api/table/**"]
   docs: ["concepts/data-model"]
+- paths:
+    - "pipeforge-api/src/main/java/org/devlive/pipeforge/api/type/TypeConverter.java"
+    - "pipeforge-api/src/main/java/org/devlive/pipeforge/api/type/ValueConverter.java"
+    - "pipeforge-api/src/main/java/org/devlive/pipeforge/api/type/TypeHints.java"
+    - "pipeforge-api/src/main/java/org/devlive/pipeforge/api/type/TypePattern.java"
+    - "pipeforge-api/src/main/java/org/devlive/pipeforge/api/type/TypeFit.java"
+    - "pipeforge-api/src/main/java/org/devlive/pipeforge/api/type/TypeOptions.java"
+    - "pipeforge-api/src/main/java/org/devlive/pipeforge/api/type/LossyPolicy.java"
+    - "pipeforge-api/src/main/java/org/devlive/pipeforge/api/type/ZeroDatePolicy.java"
+    - "pipeforge-api/src/main/java/org/devlive/pipeforge/api/type/StringLengthUnit.java"
+    - "pipeforge-api/src/main/java/org/devlive/pipeforge/api/type/NativeTypes.java"
+  docs: ["concepts/type-mapping"]
 - paths: ["pipeforge-maven-plugin/**"]
   docs: ["development/plugin-packaging"]
 - paths: ["pipeforge-plugin/**"]

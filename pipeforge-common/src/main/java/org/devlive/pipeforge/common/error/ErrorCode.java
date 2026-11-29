@@ -174,6 +174,14 @@ public final class ErrorCode {
     public static final ErrorCode FAILOVER_UNAVAILABLE = define("PF-CLUS-0019", "FAILOVER_UNAVAILABLE", "master");
     public static final ErrorCode WORKER_NOT_FOUND = define("PF-CLUS-0020", "WORKER_NOT_FOUND", "worker");
 
+    // Types
+    public static final ErrorCode TYPE_UNSUPPORTED =
+            define("PF-TYPE-0001", "TYPE_UNSUPPORTED", "column", "type", "target", "reason");
+    public static final ErrorCode TYPE_LOSSY = define("PF-TYPE-0002", "TYPE_LOSSY", "column", "from", "to", "reason");
+    public static final ErrorCode TYPE_HINT_INVALID = define("PF-TYPE-0003", "TYPE_HINT_INVALID", "hint", "reason");
+    public static final ErrorCode ZERO_DATE = define("PF-TYPE-0004", "ZERO_DATE", "column");
+    public static final ErrorCode VALUE_LOSSY = define("PF-TYPE-0005", "VALUE_LOSSY", "column", "type", "reason");
+
     // Internal
     public static final ErrorCode INTERNAL = define("PF-SYS-0001", "INTERNAL", "detail");
 
