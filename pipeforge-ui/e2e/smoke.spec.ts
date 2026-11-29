@@ -106,6 +106,12 @@ test("opens a run from the list and switches to its metrics", async ({ page }) =
   await page.getByRole("button", { name: /^warehouse, sink postgresql, the bottleneck/ }).click();
   await expect(page).toHaveURL(/tab=plan&node=warehouse/);
   await expect(page.getByText("The run analysis finds this node to be the bottleneck; see below.")).toBeVisible();
+  const tasks = page.getByRole("table", { name: "Tasks of chain warehouse" });
+  await expect(tasks.getByText("worker-2")).toBeVisible();
+  const edge = page.getByRole("note", { name: "Edge enrich → warehouse: hash(order_id)" });
+  await edge.hover();
+  await expect(page.getByRole("tooltip")).toContainText("hash(order_id), as the job says");
+  await expect(page.getByRole("tooltip")).toContainText("731 MiB over the network");
 });
 
 test("reads a task's log and finds text in it", async ({ page }) => {

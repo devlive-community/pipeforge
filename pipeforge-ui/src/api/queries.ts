@@ -69,6 +69,18 @@ export function useRunMetrics(id: string, live: boolean) {
   });
 }
 
+/** The plan of a run's definition, for the partitioning of its edges; nothing without a definition. */
+export function useRunPlan(definition: string | undefined) {
+  const language = usePreferences((s) => s.language);
+  return useQuery({
+    queryKey: ["run-plan", definition, language],
+    queryFn: () => api.explainJob({ definition: definition ?? "" }),
+    enabled: Boolean(definition),
+    retry: false,
+    staleTime: Infinity,
+  });
+}
+
 export function useRunHistory(id: string, live: boolean) {
   return useQuery({
     queryKey: ["run-history", id],

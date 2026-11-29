@@ -70,7 +70,7 @@ const PAGES: Shot[] = [
   {
     name: "run-metrics",
     path: `/runs/${RUN_ID}?tab=metrics`,
-    ready: { "en-US": "warehouse", "zh-CN": "warehouse" },
+    ready: { "en-US": "orders → warehouse", "zh-CN": "orders → warehouse" },
   },
   {
     name: "run-plan",

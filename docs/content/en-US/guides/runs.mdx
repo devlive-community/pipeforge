@@ -87,12 +87,20 @@ on it:
 - the edges are as thick as the rate of the node they come from, so the busy paths stand out
 - the node the [run analysis](../concepts/plan-and-explain#run-analysis) finds to be the bottleneck
   has a warning border and mark; the conclusion, evidence and advice follow below the graph
+- an edge where rows go from one chain of tasks to another (see
+  [execution](../concepts/execution#execution-graph-and-partitioning)) carries its partitioning, such
+  as `hash(order_id)`; hover over it or focus it with the keyboard to see whether the job or the
+  planner chose it, the rate, the bytes sent over the network and how much of their time the sending
+  tasks waited for network buffers. Edges inside one chain carry nothing: their rows stay in the task
+- when the run analysis concludes `SKEW` or `NETWORK`, a note above the graph says which task or
+  edge, with a button that shows its node
 
 Choose a node to see its rows in and out, filtered and added by expansion, bad rows skipped, bytes
 in and out, and rates in and out. The chosen node is part of the address
-(`/runs/<id>?tab=plan&node=warehouse`). A node's counters add up all of its parallel subtasks.
-How busy each node is and where it waits are not measured per node yet; the overview shows the
-waits of the whole run.
+(`/runs/<id>?tab=plan&node=warehouse`). A node's counters add up all of its parallel subtasks;
+below them, the tasks of the node's chain show each subtask with its worker, rows, and the shares
+of its time it was busy and backpressured. A task that took more than twice the median rows of its
+chain is marked **skewed**, by the same rule as the run analysis.
 
 <Screenshot name="run-plan" alt="The execution plan of a run with the bottleneck marked" />
 

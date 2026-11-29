@@ -91,6 +91,7 @@ export const PLAN = {
  */
 function explain(body: string) {
   const definition = (JSON.parse(body) as { definition: string }).definition;
+  if (definition.includes("warehouse")) return runPlan();
   const plan = structuredClone(PLAN);
   const [orders, rename, print] = plan.plan.nodes;
   const input = orders?.outputTables[0];
@@ -287,6 +288,21 @@ export function runs() {
   };
 }
 
+/** The plan of the run's definition: what the run page reads the partitioning of its edges from. */
+function runPlan() {
+  return {
+    plan: {
+      ...PLAN.plan,
+      nodes: [],
+      edges: [
+        { from: "orders", to: "enrich", partition: "forward", specified: false },
+        { from: "enrich", to: "warehouse", partition: "hash(order_id)", specified: true },
+      ],
+    },
+    text: "",
+  };
+}
+
 /** The running run of {@link runs}, with its metrics, analysis and two minutes of samples. */
 export const RUN_ID = "3d0f9c1a-5b7e-4c2a-9f10-6a8e2b4c7d01";
 
@@ -307,6 +323,8 @@ function runDetail() {
       "sink:",
       "  - id: warehouse",
       "    type: postgresql",
+      "    parallelism: 2",
+      '    inputs: [{ from: enrich, partition: "hash(order_id)" }]',
       "",
     ].join("\n"),
     transitions: [],
@@ -359,6 +377,39 @@ function runMetrics() {
         rowsDirty: 0,
         bytesIn: 1_149_720_000,
         bytesOut: 0,
+      },
+    ],
+    // orders and enrich run in one chain of four tasks; the sink in a chain of two
+    subtasks: [
+      ...[1_310_000, 1_150_000, 1_202_000, 1_150_000].map((rows, subtask) => ({
+        vertex: "orders",
+        subtask,
+        worker: `worker-${(subtask % 3) + 1}`,
+        rowsIn: rows,
+        rowsOut: rows,
+        runningMs: 95_000,
+        idleMs: 3_000,
+        backpressuredMs: [21_000, 17_500, 19_000, 18_000][subtask]!,
+      })),
+      ...[2_402_000, 2_388_500].map((rows, subtask) => ({
+        vertex: "warehouse",
+        subtask,
+        worker: `worker-${subtask + 1}`,
+        rowsIn: rows,
+        rowsOut: rows,
+        runningMs: 95_000,
+        idleMs: 0,
+        backpressuredMs: 0,
+      })),
+    ],
+    edges: [
+      {
+        source: "orders",
+        target: "warehouse",
+        localBytes: 383_240_000,
+        remoteBytes: 766_480_000,
+        creditWaitMs: 4_200,
+        queuedBuffers: 6,
       },
     ],
   };

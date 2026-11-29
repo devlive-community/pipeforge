@@ -20,6 +20,7 @@ import { DEFAULT_NODE_SIZE, edgePath, layout } from "@/canvas/layout";
 import { cx } from "./cx";
 import { Icon, type IconName } from "./Icon";
 import { IconButton } from "./IconButton";
+import { Tooltip } from "./Tooltip";
 
 export interface DagNode {
   id: string;
@@ -51,6 +52,14 @@ interface GraphEditing {
   inputLabel: (id: string) => string;
 }
 
+/** What the graph shows on an edge: a short label, the tooltip text, a name for assistive technology. */
+export interface DagEdgeInfo {
+  label: string;
+  detail: string;
+  name: string;
+  emphasis?: boolean;
+}
+
 const KIND_ICONS: Record<DagNode["kind"], IconName> = { source: "source", transform: "transform", sink: "sink" };
 const EDITOR_NODE_SIZE = { width: 184, height: 82 };
 const MIN_SCALE = 0.3;
@@ -70,6 +79,7 @@ export function DagCanvas({
   labels,
   onSelect,
   edgeWidth,
+  edgeInfo,
   className,
   editor = false,
   editing,
@@ -78,6 +88,11 @@ export function DagCanvas({
   nodes: DagNode[];
   /** The width of the edge from one node to another, 1 to 8; 2 when not given. */
   edgeWidth?: (from: string, to: string) => number | undefined;
+  /**
+   * A short label shown on the edge from one node to another, the text of its tooltip and whether
+   * it needs attention; edges without one show nothing.
+   */
+  edgeInfo?: (from: string, to: string) => DagEdgeInfo | undefined;
   label: string;
   labels: { zoomIn: string; zoomOut: string; fit: string };
   onSelect?: (id: string) => void;
@@ -379,6 +394,41 @@ export function DagCanvas({
               </Fragment>
             );
           })}
+          {edgeInfo
+            ? nodes.flatMap((node) =>
+                node.inputs.map((input) => {
+                  const info = edgeInfo(input, node.id);
+                  const from = positions.get(input);
+                  const to = positions.get(node.id);
+                  if (!info || !from || !to) return null;
+                  return (
+                    <span
+                      key={`label:${input}->${node.id}`}
+                      // above the gap between the two nodes, where nothing else is drawn
+                      className="pointer-events-auto absolute z-10 -translate-x-1/2 -translate-y-full"
+                      style={{
+                        left: (from.x + nodeSize.width + to.x) / 2,
+                        top: Math.min(from.y, to.y) - 6,
+                      }}
+                    >
+                      <Tooltip content={info.detail} placement="top">
+                        <span
+                          tabIndex={0}
+                          role="note"
+                          aria-label={info.name}
+                          className={cx(
+                            "block max-w-36 truncate rounded-control border bg-surface px-1.5 py-0.5 font-mono text-xs text-fg-muted shadow-card",
+                            info.emphasis ? "border-warning text-fg" : "border-border",
+                          )}
+                        >
+                          {info.label}
+                        </span>
+                      </Tooltip>
+                    </span>
+                  );
+                }),
+              )
+            : null}
         </div>
       </div>
       <div

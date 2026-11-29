@@ -5,7 +5,7 @@
  * project root for full license text.
  */
 
-import { screen, within } from "@testing-library/react";
+import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { evidenceValue, rates, waitShare } from "@/features/run-detail/analysis";
 import { edgeWidthFor } from "@/features/run-detail/PlanTab";
@@ -218,6 +218,112 @@ describe("RunDetailPage", () => {
 
     await userEvent.click(screen.getByRole("tab", { name: "Overview" }));
     expect(router.state.location.search).toBe("");
+  });
+
+  it("labels the edges between chains and shows the tasks of a chain with the skewed one marked", async () => {
+    const requests = server({
+      [`/api/v1/runs/${ID}/metrics`]: {
+        ...METRICS,
+        subtasks: [
+          {
+            vertex: "in",
+            subtask: 0,
+            worker: "worker-a",
+            rowsIn: 9_000,
+            rowsOut: 9_000,
+            runningMs: 10_000,
+            idleMs: 0,
+            backpressuredMs: 4_000,
+          },
+          {
+            vertex: "in",
+            subtask: 1,
+            worker: "worker-b",
+            rowsIn: 1_000,
+            rowsOut: 1_000,
+            runningMs: 10_000,
+            idleMs: 8_000,
+            backpressuredMs: 0,
+          },
+          {
+            vertex: "in",
+            subtask: 2,
+            worker: "worker-c",
+            rowsIn: 1_000,
+            rowsOut: 1_000,
+            runningMs: 10_000,
+            idleMs: 8_000,
+            backpressuredMs: 0,
+          },
+          {
+            vertex: "out",
+            subtask: 0,
+            worker: "worker-a",
+            rowsIn: 11_000,
+            rowsOut: 11_000,
+            runningMs: 10_000,
+            idleMs: 0,
+            backpressuredMs: 0,
+          },
+        ],
+        edges: [
+          {
+            source: "in",
+            target: "out",
+            localBytes: 1_024,
+            remoteBytes: 3_145_728,
+            creditWaitMs: 900,
+            queuedBuffers: 2,
+          },
+        ],
+      },
+      [`/api/v1/runs/${ID}/analysis`]: {
+        ...ANALYSIS,
+        bottleneck: {
+          kind: "SKEW",
+          node: "in",
+          evidence: [
+            { metric: "subtaskRowsIn", node: "in", value: 9_000, subtask: 0, target: null },
+            { metric: "medianRowsIn", node: "in", value: 1_000, subtask: null, target: null },
+            { metric: "skewFactor", node: "in", value: 9, subtask: null, target: null },
+          ],
+          advice: [{ code: "split-evenly", text: "Let in make more and smaller splits" }],
+        },
+      },
+      "/api/v1/explain": {
+        plan: { edges: [{ from: "in", to: "out", partition: "hash(id)", specified: true }] },
+        text: "",
+      },
+    });
+    const { router } = renderApp(`/runs/${ID}?tab=plan`);
+    const graph = await screen.findByRole("group", { name: "Execution graph of the run" });
+    const edge = await within(graph).findByRole("note", { name: "Edge in → out: hash(id)" });
+    expect(requests.find((r) => r.path === "/api/v1/explain")?.body).toContain("version: 1");
+    act(() => edge.focus());
+    expect(
+      await screen.findByText(
+        "hash(id), as the job says · 2,000 rows/s · 3 MiB over the network · senders backpressured 13%",
+      ),
+    ).toBeInTheDocument();
+
+    expect(
+      screen.getByText("Task #0 of chain in took × 9 the median rows of its chain; the others wait for it."),
+    ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Show in" }));
+    expect(router.state.location.search).toBe("?tab=plan&node=in");
+    const tasks = screen.getByRole("table", { name: "Tasks of chain in" });
+    expect(within(tasks).getAllByRole("row")).toHaveLength(4);
+    const first = within(tasks).getAllByRole("row")[1]!;
+    expect(within(first).getByText("skewed")).toBeInTheDocument();
+    expect(within(first).getByText("60%")).toBeInTheDocument();
+    expect(within(tasks).getAllByText("skewed")).toHaveLength(1);
+  });
+
+  it("shows no edge labels inside one chain and none before the run reports its chains", async () => {
+    server({ [`/api/v1/runs/${ID}/metrics`]: { ...METRICS, subtasks: [], edges: [] } });
+    renderApp(`/runs/${ID}?tab=plan`);
+    const graph = await screen.findByRole("group", { name: "Execution graph of the run" });
+    expect(within(graph).queryByRole("note")).toBeNull();
   });
 
   it("explains a run without a definition", async () => {
