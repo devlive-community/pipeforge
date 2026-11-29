@@ -186,7 +186,7 @@ public final class RunAnalyzer {
     record TaskWork(int subtask, long rows, long busyMs) {}
 
     /** The time a task was busy: running, not idle and not waiting for network buffers. */
-    static long busy(SubtaskMetrics task) {
+    public static long busy(SubtaskMetrics task) {
         return Math.max(0, task.runningMs() - task.idleMs() - task.backpressuredMs());
     }
 

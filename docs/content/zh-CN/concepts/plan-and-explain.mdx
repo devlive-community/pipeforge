@@ -174,6 +174,26 @@ JSON 形式包含 `schemaVersion`（`2`）、`job`、`status`、窗口（`window
 以及 `bottleneck`：`kind`、`node`、`evidence`（指标、节点、数值，以及测得它的 `subtask` 或边的 `target`）和 `advice`（`code`、`text`）。
 建议代码保持不变，文本为英文。版本 2 增加了 `SKEW` 以及依据中的 `subtask` 和 `target`；版本 1 的分析照常读取，只是没有这些内容。
 
+`pipeforge explain --analyze <运行 ID>` 输出服务端上一次运行的分析，与 `pipeforge run analyze <运行 ID>` 相同。
+
+### 运行报告
+
+`pipeforge run report <运行 ID>` 把运行报告写成一个可以离线打开的 HTML 文件，例如附到工单上，或与调度作业的输出一起保存：
+
+```bash
+pipeforge run report 8f6c1b2e-0000-4000-8000-000000000001 -O report.html
+```
+
+报告包含运行概要（状态、时间、行数、对账结果、速率）、瓶颈及其依据和建议、各节点、每个 Task 及其 Worker 和忙碌 / 空闲 / 背压的时间占比、
+各条边的本地与远程字节数、最先的若干坏行、各次尝试、checkpoint 以及状态变化。页面没有脚本，也不加载任何外部内容：样式内联，
+使用 Web UI 的设计令牌，系统为深色时显示深色。文字使用命令的语言（`--lang`）；数字和时间在各语言中写法相同，时间为 UTC，
+因此两份报告可以逐行比较。
+
+- `--format json` 输出同样内容的 JSON：`version`（`1`）、`generatedAt`、`detail`（运行及其状态变化）、`attempts`、`checkpoints`
+  和 `analysis`（带指标的运行分析）。
+- 不写 `-O` 时报告输出到标准输出。
+- `pipeforge explain --analyze <运行 ID> --format html` 输出同样的 HTML 报告。
+
 ## 排障
 
 | 错误 | 含义 |

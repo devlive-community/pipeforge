@@ -307,6 +307,47 @@ public final class RunClusterCommands {
         }
     }
 
+    /** A report of a run as one file: an HTML page that opens offline, or JSON. */
+    @Command(name = "report", mixinStandardHelpOptions = true, sortOptions = false)
+    public static final class Report extends BaseCommand {
+
+        @Parameters(paramLabel = "<run>", descriptionKey = "run.id")
+        String id;
+
+        @Option(
+                names = "--format",
+                paramLabel = "<format>",
+                descriptionKey = "run.report.format",
+                defaultValue = "html",
+                converter = ReportFormatConverter.class)
+        org.devlive.pipeforge.cli.report.ReportFormat format = org.devlive.pipeforge.cli.report.ReportFormat.HTML;
+
+        @Option(
+                names = {"-O", "--output-file"},
+                paramLabel = "<file>",
+                descriptionKey = "run.report.file")
+        java.nio.file.@Nullable Path file;
+
+        @Override
+        protected ExitCode execute(Session session) {
+            format.write(session, id, file);
+            return ExitCode.SUCCESS;
+        }
+    }
+
+    /** Reads {@code html} or {@code json}. */
+    static final class ReportFormatConverter
+            implements picocli.CommandLine.ITypeConverter<org.devlive.pipeforge.cli.report.ReportFormat> {
+        @Override
+        public org.devlive.pipeforge.cli.report.ReportFormat convert(String value) {
+            try {
+                return org.devlive.pipeforge.cli.report.ReportFormat.parse(value);
+            } catch (IllegalArgumentException e) {
+                throw new picocli.CommandLine.TypeConversionException(e.getMessage());
+            }
+        }
+    }
+
     /** Asks a run to stop. */
     @Command(name = "cancel", mixinStandardHelpOptions = true, sortOptions = false)
     public static final class Cancel extends BaseCommand {

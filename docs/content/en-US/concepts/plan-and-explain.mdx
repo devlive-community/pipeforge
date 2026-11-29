@@ -206,6 +206,31 @@ measured) and `advice` (`code`, `text`). The codes stay the same; the text is En
 adds `SKEW` and the `subtask` and `target` of evidence; analyses of version 1 read the same, without
 them.
 
+`pipeforge explain --analyze <run>` prints the analysis of a run on the server, the same as
+`pipeforge run analyze <run>`.
+
+### Run reports
+
+`pipeforge run report <run>` writes a report of a run as one HTML file that opens offline, for
+example to attach it to a ticket or keep it with the output of a scheduled job:
+
+```bash
+pipeforge run report 8f6c1b2e-0000-4000-8000-000000000001 -O report.html
+```
+
+It holds the summary of the run (state, times, rows, the reconciliation, the rates), the bottleneck
+with its evidence and advice, the nodes, every task with its worker and the shares of its time it
+was busy, idle and backpressured, the edges with their local and remote bytes, the first bad rows,
+the attempts, the checkpoints and the state changes. The page has no scripts and loads nothing:
+its styles are inline and use the design tokens of the Web UI, light, or dark when the system is
+dark. The text is in the language of the command (`--lang`); numbers and times are written the
+same in every language and times are in UTC, so that two reports compare line by line.
+
+- `--format json` writes the same as JSON: `version` (`1`), `generatedAt`, `detail` (the run with
+  its state changes), `attempts`, `checkpoints` and `analysis` (the run analysis with its metrics).
+- Without `-O` the report goes to the standard output.
+- `pipeforge explain --analyze <run> --format html` writes the same HTML report.
+
 ## Troubleshooting
 
 | Error | Meaning |

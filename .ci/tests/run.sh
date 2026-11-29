@@ -102,6 +102,8 @@ check "example jobs select the CLI" "maven_modules=pipeforge-cli" \
     "$(modules_for "$R" examples/fake-to-console.yaml)"
 check "the dev compose file selects the CLI, the scripts nothing" "maven_modules=pipeforge-cli" \
     "$(modules_for "$R" dev/docker-compose.yaml dev/up.sh)"
+check "the design tokens select the CLI, their theme nothing" "maven_modules=pipeforge-cli" \
+    "$(modules_for "$R" pipeforge-design-tokens/src/tokens.css pipeforge-design-tokens/src/theme.css)"
 check "empty change list selects nothing" "maven_modules=" "$(modules_for "$R" "")"
 
 GITHUB_OUTPUT="$WORK/gh-output"
@@ -119,7 +121,9 @@ components_for() { # <files...> -> "name=value ..." for the components that are 
 
 echo "components.conf:"
 check "Java source runs java and docs" "java docs" "$(components_for pipeforge-api/src/main/java/A.java)"
-check "design tokens run web and docs" "web docs" "$(components_for pipeforge-design-tokens/src/tokens.css)"
+check "design tokens run java (the run reports inline them), web and docs" "java web docs" "$(components_for pipeforge-design-tokens/src/tokens.css)"
+check "the theme of the design tokens runs web and docs" "web docs" "$(components_for pipeforge-design-tokens/src/theme.css)"
+check "the token tests run web and docs" "web docs" "$(components_for pipeforge-design-tokens/test/tokens.test.js)"
 check "Web UI runs web and docs" "web docs" "$(components_for pipeforge-ui/src/app/Shell.tsx)"
 check "TypeScript client runs web and docs" "web docs" "$(components_for pipeforge-client-ts/src/index.ts)"
 check "OpenAPI document runs java, web and docs" "java web docs" "$(components_for pipeforge-server/openapi.json)"

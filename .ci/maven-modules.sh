@@ -23,7 +23,8 @@
 #   - the root POM, the wrapper, .mvn/, .java-version and shared build configuration under
 #     tools/spotbugs/ affect every module, so they select the full reactor;
 #   - files outside the modules that a module's tests read select that module: the example jobs
-#     in examples/ and the compose file of dev/ belong to pipeforge-cli;
+#     in examples/, the compose file of dev/ and the design tokens the HTML run reports inline
+#     belong to pipeforge-cli;
 #   - root-level files that are not build inputs (README, docs, CI files) select nothing.
 #
 # Compatible with bash 3.2 (macOS). Needs only sed and grep.
@@ -92,7 +93,7 @@ modules="$(reactor_modules .)"
 # Inputs outside the module directories that a module's tests read.
 test_input_owner() {
     case "$1" in
-        examples/* | dev/docker-compose.yaml) echo "pipeforge-cli" ;;
+        examples/* | dev/docker-compose.yaml | pipeforge-design-tokens/src/tokens.css) echo "pipeforge-cli" ;;
     esac
 }
 

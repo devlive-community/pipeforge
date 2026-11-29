@@ -54,6 +54,7 @@ class CliReferenceTest {
                         "run logs",
                         "run metrics",
                         "run analyze",
+                        "run report",
                         "run cancel",
                         "run pause",
                         "run resume",

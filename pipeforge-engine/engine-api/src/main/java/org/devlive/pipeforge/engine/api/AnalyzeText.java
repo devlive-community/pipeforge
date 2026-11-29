@@ -214,7 +214,7 @@ public final class AnalyzeText {
     }
 
     /** A piece of evidence as words. */
-    static String evidence(Bottleneck.Evidence evidence) {
+    public static String evidence(Bottleneck.Evidence evidence) {
         String share = String.format(Locale.ROOT, "%.0f%%", evidence.value() * 100);
         return switch (evidence.metric()) {
             case "readerWaitShare" -> "readers waited " + share + " of their time for the write queue";

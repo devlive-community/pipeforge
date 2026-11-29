@@ -560,4 +560,178 @@ class RunClusterTest {
         assertThat(invalid.exit()).isEqualTo(ExitCode.INVALID.code());
         assertThat(invalid.err()).isEqualTo("ERROR PF-PLUG-0001 The sink plugin 'console' is not installed\n");
     }
+
+    /** A run that read through two chains, with skew, an exchange over the network and a bad row. */
+    static String reportedAnalysis() {
+        JobMetrics metrics = new JobMetrics(
+                        185_500,
+                        12_000,
+                        11_999,
+                        0,
+                        0,
+                        0,
+                        0,
+                        new org.devlive.pipeforge.engine.api.Rate(0, 64.7, 120),
+                        new org.devlive.pipeforge.engine.api.Rate(0, 64.7, 118),
+                        1_000,
+                        0,
+                        6,
+                        0,
+                        List.of(
+                                new org.devlive.pipeforge.engine.api.NodeMetrics(
+                                        "src", "source", 12_000, 12_000, 0, 0, 0.4, 0, 3_145_728),
+                                new org.devlive.pipeforge.engine.api.NodeMetrics(
+                                        "out", "sink", 12_000, 11_999, 0, 0, 0.3, 3_145_728, 0, 1)),
+                        3_145_728,
+                        0,
+                        0,
+                        0,
+                        0,
+                        8,
+                        8,
+                        600_000,
+                        0,
+                        1,
+                        List.of(new org.devlive.pipeforge.core.dirty.DirtySample(
+                                "out",
+                                "crm.users",
+                                "PF-DATA-0007",
+                                "too long: <script>alert(1)</script>",
+                                "{id=7}",
+                                1)),
+                        0)
+                .withTasks(
+                        List.of(
+                                new org.devlive.pipeforge.engine.api.SubtaskMetrics(
+                                        "src", 0, "worker-a", 9_000, 9_000, 100_000, 10_000, 0),
+                                new org.devlive.pipeforge.engine.api.SubtaskMetrics(
+                                        "src", 1, "worker-b", 1_500, 1_500, 100_000, 80_000, 0),
+                                new org.devlive.pipeforge.engine.api.SubtaskMetrics(
+                                        "src", 2, "worker-c", 1_500, 1_500, 100_000, 80_000, 0),
+                                new org.devlive.pipeforge.engine.api.SubtaskMetrics(
+                                        "out", 0, "worker-a", 4_000, 4_000, 100_000, 0, 0)),
+                        List.of(new org.devlive.pipeforge.engine.api.EdgeMetrics(
+                                "src", "out", 1_048_576, 2_097_152, 1_200, 0)));
+        return RunAnalyzer.analyze("users", JobStatus.SUCCESS, List.of(metrics)).json();
+    }
+
+    void serveReportedRun() {
+        routes.put(
+                "GET /api/v1/runs/" + ID,
+                () -> "{\"run\": " + ENDED + ", \"definition\": \"version: 1\", \"transitions\": ["
+                        + "{\"to\": \"QUEUE\", \"at\": \"2026-11-17T08:00:00Z\"},"
+                        + "{\"from\": \"QUEUE\", \"to\": \"RUNNING\", \"at\": \"2026-11-17T08:00:01Z\"},"
+                        + "{\"from\": \"RUNNING\", \"to\": \"SUCCESS\", \"at\": \"2026-11-17T08:03:06.500Z\","
+                        + " \"reason\": \"all tasks finished\"}]}");
+        String analysis = reportedAnalysis();
+        routes.put("GET /api/v1/runs/" + ID + "/analysis", () -> analysis);
+        routes.put("GET /api/v1/runs/" + ID + "/checkpoints", () -> CHECKPOINTS);
+        routes.put(
+                "GET /api/v1/runs/" + ID + "/attempts",
+                () ->
+                        """
+                [{"attempt": 1, "status": "SUCCESS", "startedAt": "2026-11-17T08:00:01Z",
+                  "endedAt": "2026-11-17T08:03:06.500Z", "rowsRead": 12000, "rowsWritten": 11999, "elapsedMs": 185500}]
+                """);
+    }
+
+    /** The report without the moment it was made. */
+    static String stable(String html) {
+        return html.replaceAll("at \\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2} UTC; report", "at <now>; report")
+                .replaceAll("于 \\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2} UTC 生成", "于 <now> 生成")
+                .replaceAll("pipeforge \\S+ (at|于)", "pipeforge <version> $1");
+    }
+
+    @Test
+    void writesARunReportAsOneHtmlFileThatOpensOffline() throws Exception {
+        serveReportedRun();
+        Shell.Result report = shell.run("run", "report", ID, "-O", "reports/run.html");
+        assertThat(report.exit()).as(report.err()).isZero();
+        Path file = dir.resolve("reports/run.html");
+        assertThat(report.err()).contains("Wrote the report to " + file);
+        String html = Files.readString(file, StandardCharsets.UTF_8);
+        golden("run-report.html", stable(html));
+
+        assertThat(html)
+                .as("one file: no scripts, no links, no images, no fonts, nothing to fetch")
+                .doesNotContain("<script")
+                .doesNotContain("<link")
+                .doesNotContain("<img")
+                .doesNotContain("src=")
+                .doesNotContain("url(")
+                .doesNotContain("@import")
+                .doesNotContain("http://")
+                .doesNotContain("https://");
+        assertThat(html)
+                .as("the colors of the design tokens, dark where the system is")
+                .contains("--pf-surface: #ffffff;")
+                .contains("@media (prefers-color-scheme: dark) {")
+                .doesNotContain(".dark {");
+        assertThat(html).contains("too long: &lt;script&gt;alert(1)&lt;/script&gt;");
+        assertThat(html)
+                .contains("SKEW")
+                .contains("subtask 0 of src took 9,000 rows")
+                .contains("src → out")
+                .contains("2.0 MiB");
+
+        Shell.Result stdout = shell.run("run", "report", ID);
+        assertThat(stable(stdout.out()))
+                .as("without a file, to the standard output")
+                .isEqualTo(stable(html));
+
+        Shell.Result chinese = shell.run("--lang", "zh-CN", "run", "report", ID);
+        assertThat(chinese.out())
+                .contains("<html lang=\"zh-CN\">")
+                .contains("运行报告：users")
+                .contains("行数对账");
+    }
+
+    @Test
+    void writesARunReportAsJson() throws Exception {
+        serveReportedRun();
+        Shell.Result json = shell.run("run", "report", ID, "--format", "json");
+        assertThat(json.exit()).as(json.err()).isZero();
+        var tree = JSON.readTree(json.out());
+        assertThat(tree.path("version").asText()).isEqualTo("1");
+        assertThat(tree.path("detail").path("run").path("id").asText()).isEqualTo(ID);
+        assertThat(tree.path("attempts")).hasSize(1);
+        assertThat(tree.path("checkpoints")).hasSize(3);
+        assertThat(tree.path("analysis").path("schemaVersion").asText()).isEqualTo("2");
+        assertThat(tree.path("analysis").path("bottleneck").path("kind").asText())
+                .isEqualTo("SKEW");
+        assertThat(tree.path("analysis")
+                        .path("metrics")
+                        .path("edges")
+                        .get(0)
+                        .path("remoteBytes")
+                        .asLong())
+                .isEqualTo(2_097_152);
+
+        Shell.Result wrong = shell.run("run", "report", ID, "--format", "pdf");
+        assertThat(wrong.exit()).isEqualTo(2);
+        assertThat(wrong.err()).contains("'pdf' is not html or json");
+    }
+
+    @Test
+    void explainAnalyzesARunAsTextOrAsAnHtmlReport() throws Exception {
+        serveReportedRun();
+        Shell.Result text = shell.run("explain", "--analyze", ID);
+        assertThat(text.exit()).as(text.err()).isZero();
+        assertThat(text.out()).contains("Bottleneck  SKEW at src").contains("Edge        local");
+        Shell.Result json = shell.run("explain", "--analyze", ID, "-o", "json");
+        assertThat(JSON.readTree(json.out()).path("schemaVersion").asText()).isEqualTo("2");
+
+        Shell.Result html = shell.run("explain", "--analyze", ID, "--format", "html", "-O", "analysis.html");
+        assertThat(html.exit()).as(html.err()).isZero();
+        assertThat(stable(Files.readString(dir.resolve("analysis.html"), StandardCharsets.UTF_8)))
+                .as("the same report as run report")
+                .isEqualTo(stable(shell.run("run", "report", ID).out()));
+
+        Shell.Result wrong = shell.run("explain", "--analyze", ID, "--format", "json");
+        assertThat(wrong.exit()).isEqualTo(2);
+        assertThat(wrong.err()).contains("--format of --analyze is text or html, not 'json'");
+        Shell.Result plan = shell.run("explain", "jobs/users.yaml", "--format", "html");
+        assertThat(plan.exit()).isEqualTo(2);
+        assertThat(plan.err()).contains("--format and --output-file are for --analyze");
+    }
 }

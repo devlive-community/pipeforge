@@ -50,6 +50,7 @@ import picocli.CommandLine.Parameters;
             RunClusterCommands.Logs.class,
             RunClusterCommands.Metrics.class,
             RunClusterCommands.Analyze.class,
+            RunClusterCommands.Report.class,
             RunClusterCommands.Cancel.class,
             RunRecoveryCommands.Pause.class,
             RunRecoveryCommands.Resume.class,

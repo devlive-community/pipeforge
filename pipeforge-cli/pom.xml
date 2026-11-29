@@ -153,6 +153,15 @@
 
     <build>
         <resources>
+            <!-- the design tokens of the Web UI, inlined into the HTML run reports -->
+            <resource>
+                <directory>${project.basedir}/../pipeforge-design-tokens/src</directory>
+                <targetPath>org/devlive/pipeforge/cli/report</targetPath>
+                <filtering>false</filtering>
+                <includes>
+                    <include>tokens.css</include>
+                </includes>
+            </resource>
             <resource>
                 <directory>src/main/resources</directory>
                 <filtering>false</filtering>

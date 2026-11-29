@@ -116,21 +116,48 @@
   }, {
     "name" : "explain",
     "anchor" : "cmd-explain",
-    "synopsis" : "pipeforge explain [options] <file>",
+    "synopsis" : "pipeforge explain [options] <file|run>",
     "description" : {
-      "en-US" : "Show the plan of a job: settings, variables, nodes, options with their origin, schemas and warnings.",
-      "zh-CN" : "显示作业的计划：设置、变量、节点、带来源的选项、Schema 和警告。"
+      "en-US" : "Show the plan of a job: settings, variables, nodes, edges, options with their origin, schemas and warnings; with --analyze, the run analysis of a run.",
+      "zh-CN" : "显示作业的计划：设置、变量、节点、边、选项及其来源、Schema 和警告；使用 --analyze 时显示运行的运行分析。"
     },
     "arguments" : [ {
-      "label" : "<file>",
+      "label" : "<file|run>",
       "repeatable" : false,
       "required" : true,
       "description" : {
-        "en-US" : "The job file.",
-        "zh-CN" : "作业文件。"
+        "en-US" : "The job file; with --analyze, the ID of a run.",
+        "zh-CN" : "作业文件；使用 --analyze 时为运行 ID。"
       }
     } ],
     "options" : [ {
+      "names" : [ "--analyze" ],
+      "label" : null,
+      "default" : null,
+      "repeatable" : false,
+      "description" : {
+        "en-US" : "Show the run analysis of the run given instead of a file: rates, wait times, tasks, edges and the bottleneck.",
+        "zh-CN" : "显示参数所给运行（而不是作业文件）的运行分析：速率、等待时间、Task、边和瓶颈。"
+      }
+    }, {
+      "names" : [ "--format" ],
+      "label" : "<format>",
+      "default" : "text",
+      "repeatable" : false,
+      "description" : {
+        "en-US" : "text (default), or with --analyze html for a report that opens offline.",
+        "zh-CN" : "text（默认）；与 --analyze 一起时可以是 html，生成可以离线打开的报告。"
+      }
+    }, {
+      "names" : [ "-O", "--output-file" ],
+      "label" : "<file>",
+      "default" : null,
+      "repeatable" : false,
+      "description" : {
+        "en-US" : "With --analyze --format html, write the report into this file instead of the standard output.",
+        "zh-CN" : "与 --analyze --format html 一起使用时，把报告写入这个文件，而不是标准输出。"
+      }
+    }, {
       "names" : [ "--var" ],
       "label" : "<name=value>",
       "default" : null,
@@ -374,6 +401,42 @@
       }
     } ],
     "options" : [ ]
+  }, {
+    "name" : "run report",
+    "anchor" : "cmd-run-report",
+    "synopsis" : "pipeforge run report [options] <run>",
+    "description" : {
+      "en-US" : "Write a report of a run as one file: an HTML page that opens offline, with the summary, the bottleneck, the nodes, tasks and edges, the attempts and checkpoints, or the same as JSON.",
+      "zh-CN" : "把运行报告写成一个文件：可以离线打开的 HTML 页面，包含概要、瓶颈、节点、Task 与边、尝试和 checkpoint；或同样内容的 JSON。"
+    },
+    "arguments" : [ {
+      "label" : "<run>",
+      "repeatable" : false,
+      "required" : true,
+      "description" : {
+        "en-US" : "The ID of the run.",
+        "zh-CN" : "运行 ID。"
+      }
+    } ],
+    "options" : [ {
+      "names" : [ "--format" ],
+      "label" : "<format>",
+      "default" : "html",
+      "repeatable" : false,
+      "description" : {
+        "en-US" : "html (default) or json.",
+        "zh-CN" : "html（默认）或 json。"
+      }
+    }, {
+      "names" : [ "-O", "--output-file" ],
+      "label" : "<file>",
+      "default" : null,
+      "repeatable" : false,
+      "description" : {
+        "en-US" : "Write the report into this file instead of the standard output.",
+        "zh-CN" : "把报告写入这个文件，而不是标准输出。"
+      }
+    } ]
   }, {
     "name" : "run cancel",
     "anchor" : "cmd-run-cancel",

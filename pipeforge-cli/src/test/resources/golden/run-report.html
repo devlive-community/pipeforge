@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en-US">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Run report: users (8f6c1b2e-0000-4000-8000-000000000001)</title>
+<style>
+:root {
+  color-scheme: light;
+
+  --pf-surface: #ffffff;
+  --pf-surface-2: #f6f7f9;
+  --pf-surface-3: #eceef2;
+  --pf-overlay: rgb(15 23 42 / 0.45);
+  --pf-canvas: #f3f4f7;
+
+  --pf-fg: #111827;
+  --pf-fg-muted: #4b5563;
+  --pf-fg-subtle: #5f6672;
+  --pf-fg-inverse: #ffffff;
+
+  --pf-border: #e2e5ea;
+  --pf-border-strong: #c9ced6;
+  --pf-ring: #4f46e5;
+
+  --pf-primary: #4f46e5;
+  --pf-primary-hover: #4338ca;
+  --pf-primary-active: #3730a3;
+  --pf-primary-fg: #ffffff;
+  --pf-primary-soft: #eef2ff;
+
+  --pf-success: #15803d;
+  --pf-success-soft: #dcfce7;
+  --pf-success-fg: #ffffff;
+  --pf-warning: #b45309;
+  --pf-warning-soft: #fef3c7;
+  --pf-warning-fg: #ffffff;
+  --pf-danger: #dc2626;
+  --pf-danger-soft: #fee2e2;
+  --pf-danger-fg: #ffffff;
+  --pf-info: #0369a1;
+  --pf-info-soft: #e0f2fe;
+  --pf-info-fg: #ffffff;
+
+  --pf-state-running: #2563eb;
+  --pf-state-success: #16a34a;
+  --pf-state-failed: #dc2626;
+  --pf-state-paused: #d97706;
+  --pf-state-queued: #6b7280;
+
+  --pf-chart-1: #4f46e5;
+  --pf-chart-2: #0891b2;
+  --pf-chart-3: #16a34a;
+  --pf-chart-4: #d97706;
+  --pf-chart-5: #db2777;
+  --pf-chart-6: #7c3aed;
+  --pf-chart-7: #0d9488;
+  --pf-chart-8: #64748b;
+
+  --pf-code-bg: #f6f8fa;
+  --pf-code-fg: #1f2328;
+  --pf-syntax-comment: #57606a;
+  --pf-syntax-keyword: #a40e26;
+  --pf-syntax-string: #0a3069;
+  --pf-syntax-number: #0550ae;
+  --pf-syntax-function: #6639ba;
+  --pf-syntax-type: #953800;
+  --pf-syntax-variable: #1f2328;
+
+  --pf-radius-control: 6px;
+  --pf-radius-popover: 8px;
+  --pf-radius-card: 12px;
+
+  --pf-shadow-card: 0 1px 2px rgb(16 24 40 / 0.06), 0 1px 3px rgb(16 24 40 / 0.08);
+  --pf-shadow-popover: 0 4px 8px -2px rgb(16 24 40 / 0.1), 0 2px 4px -2px rgb(16 24 40 / 0.06);
+  --pf-shadow-modal: 0 20px 24px -4px rgb(16 24 40 / 0.12), 0 8px 8px -4px rgb(16 24 40 / 0.05);
+
+  --pf-control-sm: 28px;
+  --pf-control-md: 32px;
+  --pf-control-lg: 36px;
+
+  --pf-duration-fast: 120ms;
+  --pf-duration-normal: 200ms;
+  --pf-duration-slow: 400ms;
+  --pf-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --pf-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+@media (prefers-color-scheme: dark) {
+:root {
+  color-scheme: dark;
+
+  --pf-surface: #0f1117;
+  --pf-surface-2: #161922;
+  --pf-surface-3: #1f2330;
+  --pf-overlay: rgb(0 0 0 / 0.6);
+  --pf-canvas: #0b0d12;
+
+  --pf-fg: #e6e8ee;
+  --pf-fg-muted: #a3a9b7;
+  --pf-fg-subtle: #8a91a1;
+  --pf-fg-inverse: #0f1117;
+
+  --pf-border: #262b38;
+  --pf-border-strong: #363c4c;
+  --pf-ring: #818cf8;
+
+  --pf-primary: #818cf8;
+  --pf-primary-hover: #a5b4fc;
+  --pf-primary-active: #6366f1;
+  --pf-primary-fg: #0f1117;
+  --pf-primary-soft: #1e1b4b;
+
+  --pf-success: #22c55e;
+  --pf-success-soft: #052e16;
+  --pf-success-fg: #0f1117;
+  --pf-warning: #f59e0b;
+  --pf-warning-soft: #451a03;
+  --pf-warning-fg: #0f1117;
+  --pf-danger: #f87171;
+  --pf-danger-soft: #450a0a;
+  --pf-danger-fg: #0f1117;
+  --pf-info: #38bdf8;
+  --pf-info-soft: #082f49;
+  --pf-info-fg: #0f1117;
+
+  --pf-state-running: #60a5fa;
+  --pf-state-success: #4ade80;
+  --pf-state-failed: #f87171;
+  --pf-state-paused: #fbbf24;
+  --pf-state-queued: #9ca3af;
+
+  --pf-chart-1: #818cf8;
+  --pf-chart-2: #22d3ee;
+  --pf-chart-3: #4ade80;
+  --pf-chart-4: #fbbf24;
+  --pf-chart-5: #f472b6;
+  --pf-chart-6: #a78bfa;
+  --pf-chart-7: #2dd4bf;
+  --pf-chart-8: #94a3b8;
+
+  --pf-code-bg: #161922;
+  --pf-code-fg: #e6e8ee;
+  --pf-syntax-comment: #8b949e;
+  --pf-syntax-keyword: #ff7b72;
+  --pf-syntax-string: #a5d6ff;
+  --pf-syntax-number: #79c0ff;
+  --pf-syntax-function: #d2a8ff;
+  --pf-syntax-type: #ffa657;
+  --pf-syntax-variable: #e6e8ee;
+
+  --pf-radius-control: 6px;
+  --pf-radius-popover: 8px;
+  --pf-radius-card: 12px;
+
+  --pf-shadow-card: 0 1px 2px rgb(0 0 0 / 0.4), 0 1px 3px rgb(0 0 0 / 0.3);
+  --pf-shadow-popover: 0 4px 8px -2px rgb(0 0 0 / 0.5), 0 2px 4px -2px rgb(0 0 0 / 0.4);
+  --pf-shadow-modal: 0 20px 24px -4px rgb(0 0 0 / 0.6), 0 8px 8px -4px rgb(0 0 0 / 0.4);
+
+  --pf-control-sm: 28px;
+  --pf-control-md: 32px;
+  --pf-control-lg: 36px;
+
+  --pf-duration-fast: 120ms;
+  --pf-duration-normal: 200ms;
+  --pf-duration-slow: 400ms;
+  --pf-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --pf-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+}
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --pf-duration-fast: 0ms;
+    --pf-duration-normal: 0ms;
+    --pf-duration-slow: 0ms;
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--pf-surface-2);color:var(--pf-fg);font:14px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+main{max-width:72rem;margin:0 auto;padding:2rem 1.25rem 3rem}
+header{display:flex;flex-wrap:wrap;align-items:baseline;gap:.75rem;margin-bottom:1.25rem}
+h1{margin:0;font-size:1.5rem;letter-spacing:-.02em}
+h2{margin:0 0 .75rem;font-size:1rem}
+.muted{color:var(--pf-fg-muted)}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.85em}
+section{margin-top:1rem;padding:1rem 1.25rem;border:1px solid var(--pf-border);border-radius:var(--pf-radius-card);background:var(--pf-surface)}
+dl{display:grid;grid-template-columns:repeat(auto-fill,minmax(12rem,1fr));gap:.75rem 1.5rem;margin:0}
+dt{color:var(--pf-fg-muted);font-size:.8rem}
+dd{margin:0;font-variant-numeric:tabular-nums}
+.table{overflow-x:auto}
+table{width:100%;border-collapse:collapse}
+th,td{padding:.4rem .6rem;border-bottom:1px solid var(--pf-border);text-align:left;vertical-align:top}
+th{color:var(--pf-fg-muted);font-weight:600;font-size:.8rem}
+td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+th.n{text-align:right}
+.badge{display:inline-block;padding:.1rem .55rem;border-radius:var(--pf-radius-control);font-size:.8rem;font-weight:600;background:var(--pf-surface-3);color:var(--pf-fg)}
+.badge.ok{background:var(--pf-success-soft)}
+.badge.bad{background:var(--pf-danger-soft)}
+.badge.warn{background:var(--pf-warning-soft)}
+.badge.info{background:var(--pf-info-soft)}
+ul{margin:.25rem 0 0;padding-left:1.25rem}
+pre{margin:0;padding:.75rem;overflow-x:auto;border-radius:var(--pf-radius-control);background:var(--pf-code-bg);color:var(--pf-code-fg)}
+footer{margin-top:1.5rem;color:var(--pf-fg-subtle);font-size:.8rem}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Run report: users</h1><span class="badge ok">SUCCESS</span><span class="muted mono">8f6c1b2e-0000-4000-8000-000000000001</span></header>
+<section><h2>Summary</h2><dl><div><dt>Status</dt><dd>SUCCESS</dd></div><div><dt>Submitted</dt><dd>2026-11-17 08:00:00 UTC</dd></div><div><dt>Started</dt><dd>2026-11-17 08:00:01 UTC</dd></div><div><dt>Ended</dt><dd>2026-11-17 08:03:06 UTC</dd></div><div><dt>Duration</dt><dd>3 m 05 s</dd></div><div><dt>Tasks</dt><dd>6</dd></div><div><dt>Rows read</dt><dd>12,000</dd></div><div><dt>Rows written</dt><dd>11,999</dd></div><div><dt>Rows filtered</dt><dd>0</dd></div><div><dt>Bad rows skipped</dt><dd>1</dd></div><div><dt>Rows failed</dt><dd>0</dd></div><div><dt>Row counts</dt><dd>reconcile</dd></div><div><dt>Read rate</dt><dd>65 rows/s on average, 120 at the peak</dd></div><div><dt>Write rate</dt><dd>65 rows/s on average, 118 at the peak</dd></div><div><dt>Exchanged between tasks</dt><dd>3.0 MiB</dd></div><div><dt>Attempts</dt><dd>1</dd></div><div><dt>Checkpoints</dt><dd>3</dd></div></dl></section>
+<section><h2>Bottleneck</h2><p><span class="badge warn">SKEW</span> <span class="mono">src</span></p><ul><li>subtask 0 of src took 9,000 rows</li><li>the median task 1,500</li><li>6.0 times the median</li></ul><p class="muted">What to change</p><ul><li>Let src make more and smaller splits, so that its readers get similar shares <span class="muted mono">split-evenly</span></li></ul></section>
+<section><h2>Nodes</h2><div class="table"><table><thead><tr><th>Node</th><th>Kind</th><th class="n">Rows in</th><th class="n">Rows out</th><th class="n">Filtered</th><th class="n">Bad rows</th><th class="n">Rows/s out</th><th class="n">Busy</th><th class="n">Bytes in</th><th class="n">Bytes out</th></tr></thead><tbody><tr><td class="mono">src</td><td>source</td><td class="n">12,000</td><td class="n">12,000</td><td class="n">0</td><td class="n">0</td><td class="n">65</td><td class="n">40%</td><td class="n">0 B</td><td class="n">3.0 MiB</td></tr><tr><td class="mono">out</td><td>sink</td><td class="n">12,000</td><td class="n">11,999</td><td class="n">0</td><td class="n">1</td><td class="n">65</td><td class="n">30%</td><td class="n">3.0 MiB</td><td class="n">0 B</td></tr></tbody></table></div></section>
+<section><h2>Tasks</h2><div class="table"><table><thead><tr><th>Chain</th><th>Subtask</th><th>Worker</th><th class="n">Rows in</th><th class="n">Rows out</th><th class="n">Running</th><th class="n">Busy</th><th class="n">Idle</th><th class="n">Backpressured</th></tr></thead><tbody><tr><td class="mono">src</td><td>#0</td><td>worker-a</td><td class="n">9,000</td><td class="n">9,000</td><td class="n">1 m 40 s</td><td class="n">90%</td><td class="n">10%</td><td class="n">0%</td></tr><tr><td class="mono">src</td><td>#1</td><td>worker-b</td><td class="n">1,500</td><td class="n">1,500</td><td class="n">1 m 40 s</td><td class="n">20%</td><td class="n">80%</td><td class="n">0%</td></tr><tr><td class="mono">src</td><td>#2</td><td>worker-c</td><td class="n">1,500</td><td class="n">1,500</td><td class="n">1 m 40 s</td><td class="n">20%</td><td class="n">80%</td><td class="n">0%</td></tr><tr><td class="mono">out</td><td>#0</td><td>worker-a</td><td class="n">4,000</td><td class="n">4,000</td><td class="n">1 m 40 s</td><td class="n">100%</td><td class="n">0%</td><td class="n">0%</td></tr></tbody></table></div></section>
+<section><h2>Edges</h2><div class="table"><table><thead><tr><th>Edge</th><th class="n">Local</th><th class="n">Remote</th><th class="n">Credit wait</th><th class="n">Queued buffers</th></tr></thead><tbody><tr><td class="mono">src → out</td><td class="n">1.0 MiB</td><td class="n">2.0 MiB</td><td class="n">1.2 s</td><td class="n">0</td></tr></tbody></table></div></section>
+<section><h2>Bad rows (first ones)</h2><div class="table"><table><thead><tr><th>Node</th><th>Table</th><th>Code</th><th>Message</th><th>Row</th></tr></thead><tbody><tr><td class="mono">out</td><td>crm.users</td><td>PF-DATA-0007</td><td>too long: &lt;script&gt;alert(1)&lt;/script&gt;</td><td>{id=7}</td></tr></tbody></table></div></section>
+<section><h2>Attempts</h2><div class="table"><table><thead><tr><th>Attempt</th><th>Status</th><th>Started</th><th class="n">Duration</th><th class="n">Rows read</th><th class="n">Rows written</th><th>Error</th></tr></thead><tbody><tr><td class="mono">#1</td><td>SUCCESS</td><td>2026-11-17 08:00:01 UTC</td><td class="n">3 m 05 s</td><td class="n">12,000</td><td class="n">11,999</td><td></td></tr></tbody></table></div></section>
+<section><h2>Checkpoints</h2><div class="table"><table><thead><tr><th>Checkpoint</th><th>Type</th><th>Status</th><th>Triggered</th><th class="n">Duration</th><th class="n">Size</th></tr></thead><tbody><tr><td class="mono">9</td><td>SAVEPOINT</td><td>COMPLETED</td><td>2026-11-26 08:10:00 UTC</td><td class="n">1.3 s</td><td class="n">2.0 KiB</td></tr><tr><td class="mono">8</td><td>CHECKPOINT</td><td>FAILED</td><td>2026-11-26 08:09:00 UTC</td><td class="n">-</td><td class="n">-</td></tr><tr><td class="mono">7</td><td>SAVEPOINT</td><td>COMPLETED</td><td>2026-11-26 08:05:00 UTC</td><td class="n">400 ms</td><td class="n">1.5 KiB</td></tr></tbody></table></div></section>
+<section><h2>State changes</h2><div class="table"><table><thead><tr><th>At</th><th>State</th><th>Reason</th></tr></thead><tbody><tr><td class="mono">2026-11-17 08:00:00 UTC</td><td>QUEUE</td><td></td></tr><tr><td class="mono">2026-11-17 08:00:01 UTC</td><td>QUEUE → RUNNING</td><td></td></tr><tr><td class="mono">2026-11-17 08:03:06 UTC</td><td>RUNNING → SUCCESS</td><td>all tasks finished</td></tr></tbody></table></div></section>
+<footer>Made by pipeforge <version> at <now>; report format 1.</footer>
+</main>
+</body>
+</html>
