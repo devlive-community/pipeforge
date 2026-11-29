@@ -99,6 +99,24 @@ sink:
 列提示在列名之前的段数与表的限定名相同（`db.table.column`），也可以只写列名，表示所有表中的这一列。
 优先级为：该列的提示，然后是第一条与其逻辑类型匹配的规则，最后是连接器的默认映射。提示的类型放不下取值时，按 `type.lossy` 处理。
 
+### 合并 Schema
+
+一个节点从多个输入读取同一张表时（分库分表合并为一张表、多个 Source 汇聚到一个 Sink），计划器按列合并它们的 Schema：
+
+| 情况 | 合并结果 |
+|---|---|
+| 只有部分输入才有的列 | 保留该列，变为可空 |
+| 宽度不同的整数 | 取更宽的：`INT32` + `INT64` → `INT64` |
+| 整数与 `DECIMAL` | 能容纳两者的 `DECIMAL` |
+| `DECIMAL(p1, s1)` + `DECIMAL(p2, s2)` | `DECIMAL(max(p1 - s1, p2 - s2) + max(s1, s2), max(s1, s2))`；超过 38 位则无法合并 |
+| `STRING(n1)` + `STRING(n2)` | `STRING(max(n1, n2))`；任一方不限长时不限长 |
+| `TIMESTAMP(p1)` + `TIMESTAMP(p2)` | `TIMESTAMP(max(p1, p2))`；`TIME` 和 `TIMESTAMP_LTZ` 同理 |
+| `TIMESTAMP` + `TIMESTAMP_LTZ` | 报错：两者含义不同，需要显式转换其中一个 |
+| 无法合并的类型（`INT64` + `BYTES`） | 报错（`PF-PLAN-0002`）；`env.schema.merge-conflict: to-string` 时合并为 `STRING` 并告警 |
+
+错误中会指出节点、表、列，以及该列在每个输入中的类型。合并改变过的每一列都会记录来源（每个输入及其类型，没有该列时为 `none`），
+`explain` 会在列旁显示。
+
 ## 示例
 
 ### 把目标端放不下的数值写为文本

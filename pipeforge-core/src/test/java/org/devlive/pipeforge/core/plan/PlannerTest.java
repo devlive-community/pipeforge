@@ -7,15 +7,18 @@
 package org.devlive.pipeforge.core.plan;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.devlive.pipeforge.core.TestComponents.ORDERS;
 import static org.devlive.pipeforge.core.TestComponents.plan;
 
+import java.util.List;
 import java.util.Map;
 import org.devlive.pipeforge.api.factory.EngineKind;
 import org.devlive.pipeforge.api.option.ReadonlyConfig;
 import org.devlive.pipeforge.api.source.Boundedness;
 import org.devlive.pipeforge.api.table.CatalogTable;
 import org.devlive.pipeforge.api.table.Column;
+import org.devlive.pipeforge.api.type.DataType;
 import org.devlive.pipeforge.api.type.DataTypes;
 import org.devlive.pipeforge.common.error.ErrorCode;
 import org.devlive.pipeforge.common.error.PipeForgeException;
@@ -221,12 +224,26 @@ class PlannerTest {
         assertThat(out.inputTables()).extracting(t -> t.id().toString()).containsExactly("demo.orders", "demo.users");
         CatalogTable orders = out.inputTables().get(0);
         assertThat(orders.columns())
+                .extracting(Column::name, Column::type, Column::comment)
                 .containsExactly(
-                        Column.of("id", DataTypes.INT64().notNull()),
-                        Column.of("name", DataTypes.STRING(40)).withComment("customer name"),
-                        Column.of("amount", DataTypes.DECIMAL(10, 2)),
-                        Column.of("created_at", DataTypes.TIMESTAMP(3)),
-                        Column.of("channel", DataTypes.STRING()));
+                        org.assertj.core.groups.Tuple.tuple(
+                                "id", DataTypes.INT64().notNull(), null),
+                        org.assertj.core.groups.Tuple.tuple("name", DataTypes.STRING(40), "customer name"),
+                        org.assertj.core.groups.Tuple.tuple("amount", DataTypes.DECIMAL(10, 2), null),
+                        org.assertj.core.groups.Tuple.tuple("created_at", DataTypes.TIMESTAMP(3), null),
+                        org.assertj.core.groups.Tuple.tuple("channel", DataTypes.STRING(), null));
+        assertThat(orders.columns())
+                .as("every column the merge changed says where it came from")
+                .extracting(c -> c.options().get(SchemaMerger.MERGED_FROM))
+                .containsExactly(
+                        "a: INT64 NOT NULL; b: INT32 NOT NULL",
+                        "a: STRING(20); b: STRING(40)",
+                        "a: DECIMAL(10, 2); b: none",
+                        "a: TIMESTAMP(3); b: none",
+                        "a: none; b: STRING");
+        assertThat(out.inputTables().get(1).columns())
+                .as("a table of one input is not merged")
+                .allSatisfy(c -> assertThat(c.options()).doesNotContainKey(SchemaMerger.MERGED_FROM));
         assertThat(orders.primaryKey()).isEmpty();
         assertThat(plan.mode()).isEqualTo(JobMode.STREAMING);
     }
@@ -240,7 +257,87 @@ class PlannerTest {
                 """);
         assertThat(Errors.message(ErrorCode.SCHEMA_INCOMPATIBLE, () -> plan(yaml)))
                 .isEqualTo("Node 'out' cannot accept the schema produced by 'a, b': column 'id' of table demo.orders"
-                        + " is INT64 NOT NULL in 'a' and STRING in 'b': the types cannot be merged");
+                        + " is INT64 NOT NULL in 'a' and STRING in 'b': the types cannot be merged; convert one of"
+                        + " them, or set env schema.merge-conflict: to-string to merge them as STRING");
+    }
+
+    @Test
+    void mergeConflictToStringMergesWhatDoesNotMergeAsAStringWithAWarning() {
+        JobPlan plan = plan(
+                job(
+                        """
+                env: { schema: { merge-conflict: to-string } }
+                source: [{ id: a, type: fake }, { id: b, type: clicks }]
+                sink: [{ id: out, type: console, inputs: [a, b] }]
+                """));
+        Column id =
+                plan.node("out").orElseThrow().inputTables().get(0).column("id").orElseThrow();
+        assertThat(id.type()).isEqualTo(DataTypes.STRING());
+        assertThat(id.options()).containsEntry(SchemaMerger.MERGED_FROM, "a: INT64 NOT NULL; b: STRING");
+        assertThat(plan.warnings())
+                .containsExactly("node 'out' merges column 'id' of table demo.orders is INT64 NOT NULL in 'a' and"
+                        + " STRING in 'b' as STRING: the types cannot be merged");
+    }
+
+    @Test
+    void timestampsWithAndWithoutTimeZoneNeverMerge() {
+        DataType local = DataTypes.TIMESTAMP(3);
+        DataType zoned = DataTypes.TIMESTAMP_LTZ(3);
+        assertThatThrownBy(() -> SchemaMerger.mergeTypes(local, zoned))
+                .isInstanceOfSatisfying(SchemaMerger.Unmergeable.class, e -> assertThat(e.convertible)
+                        .isFalse())
+                .hasMessageContaining("convert one of them explicitly");
+        Map<String, List<CatalogTable>> inputs = new java.util.LinkedHashMap<>();
+        inputs.put("a", List.of(CatalogTable.of(ORDERS, List.of(Column.of("at", local)))));
+        inputs.put("b", List.of(CatalogTable.of(ORDERS, List.of(Column.of("at", zoned)))));
+        assertThat(Errors.message(
+                        ErrorCode.SCHEMA_INCOMPATIBLE,
+                        () -> SchemaMerger.merge("out", inputs, MergeConflict.TO_STRING, new java.util.ArrayList<>())))
+                .as("not even with to-string")
+                .contains("TIMESTAMP and TIMESTAMP_LTZ mean different things")
+                .doesNotContain("to-string");
+        Map<String, List<CatalogTable>> wide = new java.util.LinkedHashMap<>();
+        wide.put("a", List.of(CatalogTable.of(ORDERS, List.of(Column.of("n", DataTypes.DECIMAL(38, 0))))));
+        wide.put("b", List.of(CatalogTable.of(ORDERS, List.of(Column.of("n", DataTypes.DECIMAL(10, 10))))));
+        List<String> warnings = new java.util.ArrayList<>();
+        assertThat(SchemaMerger.merge("out", wide, MergeConflict.TO_STRING, warnings)
+                        .get(0)
+                        .column("n")
+                        .orElseThrow()
+                        .type())
+                .as("a decimal of more than 38 digits becomes a string")
+                .isEqualTo(DataTypes.STRING());
+        assertThat(warnings)
+                .singleElement(org.assertj.core.api.InstanceOfAssertFactories.STRING)
+                .contains("48 digits");
+    }
+
+    @Test
+    void threeInputsRecordEveryInputOfAColumn() {
+        Map<String, List<CatalogTable>> inputs = new java.util.LinkedHashMap<>();
+        inputs.put(
+                "a",
+                List.of(CatalogTable.of(
+                        ORDERS, List.of(Column.of("v", DataTypes.INT32().notNull())))));
+        inputs.put(
+                "b",
+                List.of(CatalogTable.of(
+                        ORDERS, List.of(Column.of("v", DataTypes.INT32().notNull())))));
+        inputs.put("c", List.of(CatalogTable.of(ORDERS, List.of(Column.of("v", DataTypes.DECIMAL(12, 2))))));
+        Column merged = SchemaMerger.merge("out", inputs).get(0).column("v").orElseThrow();
+        assertThat(merged.type()).isEqualTo(DataTypes.DECIMAL(12, 2));
+        assertThat(merged.options())
+                .containsEntry(SchemaMerger.MERGED_FROM, "a: INT32 NOT NULL; b: INT32 NOT NULL; c: DECIMAL(12, 2)");
+        Map<String, List<CatalogTable>> same = new java.util.LinkedHashMap<>();
+        same.put("a", inputs.get("a"));
+        same.put("b", inputs.get("b"));
+        assertThat(SchemaMerger.merge("out", same)
+                        .get(0)
+                        .column("v")
+                        .orElseThrow()
+                        .options())
+                .as("nothing changed, nothing recorded")
+                .isEmpty();
     }
 
     @Test

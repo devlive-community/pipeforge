@@ -29,11 +29,11 @@ Schema
       name     STRING(40)
       channel  STRING
   [out] <- demo.orders  (merged from history, live)
-      id          INT64 NOT NULL
-      name        STRING(40)      -- customer name
-      amount      DECIMAL(10, 2)
-      created_at  TIMESTAMP(3)
-      channel     STRING
+      id          INT64 NOT NULL  -- from history: INT64 NOT NULL; live: INT32 NOT NULL
+      name        STRING(40)      -- customer name; from history: STRING(20); live: STRING(40)
+      amount      DECIMAL(10, 2)  -- from history: DECIMAL(10, 2); live: none
+      created_at  TIMESTAMP(3)    -- from history: TIMESTAMP(3); live: none
+      channel     STRING          -- from history: none; live: STRING
 
 Warnings
   - env.sink.batch-size is not an option of any sink in the job

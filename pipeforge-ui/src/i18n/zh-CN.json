@@ -144,6 +144,7 @@
     "nullable": "可空",
     "yes": "是",
     "no": "否",
+    "mergedFrom": "来自 {from}",
     "primaryKey": "主键：{columns}",
     "edges": "边",
     "edge": "边",

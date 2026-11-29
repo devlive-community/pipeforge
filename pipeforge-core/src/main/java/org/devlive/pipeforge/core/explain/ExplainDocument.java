@@ -90,10 +90,22 @@ public record ExplainDocument(
         }
     }
 
-    /** A column with its logical type (without nullability) and whether it is nullable. */
+    /**
+     * A column with its logical type (without nullability) and whether it is nullable.
+     *
+     * @param mergedFrom for a column the merge of several inputs changed, every input with its type
+     *     or {@code none}: {@code history: INT64 NOT NULL; live: INT32 NOT NULL}
+     */
     public record Column(
             String name,
             String type,
             boolean nullable,
-            @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable String comment) {}
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable String comment,
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable String mergedFrom) {
+
+        /** A column no merge changed. */
+        public Column(String name, String type, boolean nullable, @Nullable String comment) {
+            this(name, type, nullable, comment, null);
+        }
+    }
 }

@@ -164,28 +164,33 @@
             {
               "name" : "id",
               "type" : "INT64",
-              "nullable" : false
+              "nullable" : false,
+              "mergedFrom" : "history: INT64 NOT NULL; live: INT32 NOT NULL"
             },
             {
               "name" : "name",
               "type" : "STRING(40)",
               "nullable" : true,
-              "comment" : "customer name"
+              "comment" : "customer name",
+              "mergedFrom" : "history: STRING(20); live: STRING(40)"
             },
             {
               "name" : "amount",
               "type" : "DECIMAL(10, 2)",
-              "nullable" : true
+              "nullable" : true,
+              "mergedFrom" : "history: DECIMAL(10, 2); live: none"
             },
             {
               "name" : "created_at",
               "type" : "TIMESTAMP(3)",
-              "nullable" : true
+              "nullable" : true,
+              "mergedFrom" : "history: TIMESTAMP(3); live: none"
             },
             {
               "name" : "channel",
               "type" : "STRING",
-              "nullable" : true
+              "nullable" : true,
+              "mergedFrom" : "history: none; live: STRING"
             }
           ],
           "primaryKey" : [ ],

@@ -2265,6 +2265,9 @@
           "comment" : {
             "type" : "string"
           },
+          "mergedFrom" : {
+            "type" : "string"
+          },
           "name" : {
             "type" : "string"
           },

@@ -434,7 +434,8 @@ public final class Planner {
         checkPartitions(node, parallelism, planned);
         Map<String, List<CatalogTable>> upstream = new LinkedHashMap<>();
         node.inputs().forEach(input -> upstream.put(input, planned.get(input).outputTables()));
-        List<CatalogTable> inputTables = SchemaMerger.merge(node.id(), upstream);
+        List<CatalogTable> inputTables =
+                SchemaMerger.merge(node.id(), upstream, setting(job, EnvOptions.SCHEMA_MERGE_CONFLICT), warnings);
         FactoryContext factoryContext = new PlanningContext(
                 node.id(),
                 config,

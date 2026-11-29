@@ -58,6 +58,13 @@ public final class EnvOptions {
             .withRange(0L, Long.MAX_VALUE)
             .withDescription("With dirty.policy skip: the job fails once it skipped more bad rows than this");
 
+    public static final Option<org.devlive.pipeforge.core.plan.MergeConflict> SCHEMA_MERGE_CONFLICT = Options.key(
+                    "schema.merge-conflict")
+            .enumType(org.devlive.pipeforge.core.plan.MergeConflict.class)
+            .defaultValue(org.devlive.pipeforge.core.plan.MergeConflict.FAIL)
+            .withDescription("When the types of a column in the inputs of a node do not merge: fail, or to-string"
+                    + " to merge them as STRING");
+
     public static final Option<Long> LIMIT_ROWS = Options.key("limit.rows-per-second")
             .longType()
             .noDefault()
@@ -246,6 +253,7 @@ public final class EnvOptions {
                     VARIABLES,
                     DIRTY_POLICY,
                     DIRTY_MAX_ROWS,
+                    SCHEMA_MERGE_CONFLICT,
                     LIMIT_ROWS,
                     LIMIT_BYTES,
                     CHECKPOINT_ENABLED,

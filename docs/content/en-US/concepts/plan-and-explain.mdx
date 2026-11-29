@@ -120,8 +120,10 @@ sink:
 
 Both sources produce `demo.orders`; the sink receives one merged table. `explain` prints it as
 `[out] <- demo.orders (merged from history, live)`: columns only one source has become nullable,
-`INT32` and `INT64` become `INT64`, and the primary key is kept only when both sources agree. The
-job is streaming, because `live` never ends.
+`INT32` and `INT64` become `INT64`, and the primary key is kept only when both sources agree. Every
+column the merge changed says where it came from, for example
+`id  INT64 NOT NULL  -- from history: INT64 NOT NULL; live: INT32 NOT NULL` (`mergedFrom` in the
+JSON output). The job is streaming, because `live` never ends.
 
 ## Behavior
 

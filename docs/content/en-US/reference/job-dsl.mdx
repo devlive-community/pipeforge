@@ -67,6 +67,7 @@ Unknown fields are errors, with a suggestion when the name is close to a known o
 | `delivery` | `at-least-once` or `exactly-once` | `at-least-once` |
 | `dirty.policy` | `fail` or `skip`, see [dirty data](../concepts/dirty-data) | `fail` |
 | `dirty.max-rows` | With `skip`: the bad rows a run may skip | no limit |
+| `schema.merge-conflict` | `fail`, or `to-string` to merge columns whose types do not merge as `STRING`, see [type mapping](../concepts/type-mapping#merging-schemas) | `fail` |
 | `limit.rows-per-second` | Rows all sources may read per second together, see [rate limits](../concepts/execution#rate-limits) | no limit |
 | `limit.bytes-per-second` | Bytes, as rows take them in memory, all sources may read per second together | no limit |
 | `checkpoint.enabled` | Take checkpoints, on a cluster with `checkpoint.dir`; see [checkpoints](../concepts/checkpoint) | `true` |
@@ -135,7 +136,8 @@ mappings and dotted keys are the same: `split: { strategy: range }` equals `spli
 ### Inputs and the shape of the graph
 
 - A node with several inputs merges them: tables with the same name are merged column by column
-  (columns that only some inputs have become nullable, numbers widen).
+  (columns that only some inputs have become nullable, numbers widen), by the rules of
+  [type mapping](../concepts/type-mapping#merging-schemas).
 - Several nodes may read the same node: the data is written to every one of them.
 - When `inputs` is omitted, the node reads the last source or transform written before it. A
   straight pipeline therefore needs no `inputs` at all:

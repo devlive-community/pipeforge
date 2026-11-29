@@ -105,7 +105,8 @@ sink:
 ```
 
 两个 Source 都输出 `demo.orders`，Sink 收到的是合并后的一张表。`explain` 显示为 `[out] <- demo.orders (merged from history, live)`：
-只有一个 Source 才有的列变为可空，`INT32` 与 `INT64` 合并为 `INT64`，只有两个 Source 的主键一致时才保留主键。由于 `live` 不会结束，作业是流处理。
+只有一个 Source 才有的列变为可空，`INT32` 与 `INT64` 合并为 `INT64`，只有两个 Source 的主键一致时才保留主键。合并改变过的每一列都会注明来源，
+例如 `id  INT64 NOT NULL  -- from history: INT64 NOT NULL; live: INT32 NOT NULL`（JSON 输出中为 `mergedFrom`）。由于 `live` 不会结束，作业是流处理。
 
 ## 行为与语义
 

@@ -23,6 +23,7 @@ import org.devlive.pipeforge.core.plan.JobPlan;
 import org.devlive.pipeforge.core.plan.OptionOrigin;
 import org.devlive.pipeforge.core.plan.PlannedNode;
 import org.devlive.pipeforge.core.plan.PlannedOption;
+import org.devlive.pipeforge.core.plan.SchemaMerger;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -147,7 +148,7 @@ public final class PlanExplainer {
                         out.append("  (merged from ")
                                 .append(String.join(", ", node.inputs()))
                                 .append(")\n");
-                        appendColumns(out, table);
+                        appendColumns(out, table, true);
                     }
                 }
                 continue;
@@ -183,12 +184,25 @@ public final class PlanExplainer {
     }
 
     private static void appendColumns(StringBuilder out, CatalogTable table) {
+        appendColumns(out, table, false);
+    }
+
+    /** The columns of a table; a merged table also says where each column the merge changed came from. */
+    private static void appendColumns(StringBuilder out, CatalogTable table, boolean merged) {
         Table columns = new Table();
         for (Column column : table.columns()) {
+            String from = merged ? column.options().get(SchemaMerger.MERGED_FROM) : null;
+            List<String> notes = new ArrayList<>();
+            if (column.comment() != null) {
+                notes.add(column.comment());
+            }
+            if (from != null) {
+                notes.add("from " + from);
+            }
             columns.row(
                     "      " + column.name(),
                     column.type().toString(),
-                    column.comment() == null ? "" : "-- " + column.comment());
+                    notes.isEmpty() ? "" : "-- " + String.join("; ", notes));
         }
         columns.appendTo(out);
     }
@@ -338,7 +352,8 @@ public final class PlanExplainer {
                     column.name(),
                     column.type().nullable().toString(),
                     column.type().isNullable(),
-                    column.comment()));
+                    column.comment(),
+                    column.options().get(SchemaMerger.MERGED_FROM)));
         }
         return new ExplainDocument.Table(table.id().toString(), columns, table.primaryKey(), table.partitionKeys());
     }

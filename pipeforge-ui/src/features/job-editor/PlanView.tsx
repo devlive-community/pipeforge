@@ -54,7 +54,18 @@ function TableSchema({ title, table }: { title: string; table: PlanTable }) {
             header: t("editor.nullable"),
             cell: (c) => (c.nullable ? t("editor.yes") : t("editor.no")),
           },
-          { key: "comment", header: "", cell: (c) => <span className="text-fg-muted">{c.comment}</span> },
+          {
+            key: "comment",
+            header: "",
+            cell: (c) => (
+              <span className="text-fg-muted">
+                {c.comment}
+                {c.mergedFrom ? (
+                  <span className="block font-mono text-xs">{t("editor.mergedFrom", { from: c.mergedFrom })}</span>
+                ) : null}
+              </span>
+            ),
+          },
         ]}
       />
     </div>

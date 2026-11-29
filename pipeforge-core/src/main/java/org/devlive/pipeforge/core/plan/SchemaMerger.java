@@ -31,21 +31,36 @@ import org.jspecify.annotations.Nullable;
  *   <li>{@code DECIMAL(p1,s1)} + {@code DECIMAL(p2,s2)} is {@code DECIMAL(max(p1-s1,p2-s2) +
  *       max(s1,s2), max(s1,s2))};
  *   <li>strings and bytes take the longer length, times and timestamps the larger precision;
- *   <li>anything else, including {@code TIMESTAMP} with {@code TIMESTAMP_LTZ}, is an error.
+ *   <li>{@code TIMESTAMP} with {@code TIMESTAMP_LTZ} is an error;
+ *   <li>anything else, and a decimal that would need more than 38 digits, is an error, or a
+ *       {@code STRING} with a warning under {@link MergeConflict#TO_STRING}.
  * </ul>
  *
- * <p>The primary key and partition keys are kept when every input agrees on them.
+ * <p>A column the merge changed (its type, or nullable because some input lacks it) records where
+ * it came from in its option {@value #MERGED_FROM}: every input with its type, or {@code none}. The
+ * primary key and partition keys are kept when every input agrees on them.
  */
-final class SchemaMerger {
+public final class SchemaMerger {
+
+    /** The column option that says where a merged column came from: {@code a: INT64; b: none}. */
+    public static final String MERGED_FROM = "merged-from";
 
     private SchemaMerger() {}
+
+    /** Merges with {@link MergeConflict#FAIL} and no warnings. */
+    static List<CatalogTable> merge(String node, Map<String, List<CatalogTable>> inputs) {
+        return merge(node, inputs, MergeConflict.FAIL, new ArrayList<>());
+    }
 
     /**
      * @param node the receiving node, for errors
      * @param inputs upstream node id to the tables it produces, in input order
+     * @param conflict what to do with types that do not merge
+     * @param warnings receives a warning for every column merged as {@code STRING}
      * @throws PipeForgeException {@link ErrorCode#SCHEMA_INCOMPATIBLE} when two schemas of a table cannot be merged
      */
-    static List<CatalogTable> merge(String node, Map<String, List<CatalogTable>> inputs) {
+    static List<CatalogTable> merge(
+            String node, Map<String, List<CatalogTable>> inputs, MergeConflict conflict, List<String> warnings) {
         Map<TableId, List<Map.Entry<String, CatalogTable>>> byTable = new LinkedHashMap<>();
         inputs.forEach((upstream, tables) -> {
             for (CatalogTable table : tables) {
@@ -57,16 +72,46 @@ final class SchemaMerger {
             CatalogTable result = versions.get(0).getValue();
             List<String> upstreams = new ArrayList<>(List.of(versions.get(0).getKey()));
             for (Map.Entry<String, CatalogTable> next : versions.subList(1, versions.size())) {
-                result = mergeTables(node, String.join(", ", upstreams), result, next.getKey(), next.getValue());
+                result = mergeTables(
+                        node, String.join(", ", upstreams), result, next.getKey(), next.getValue(), conflict, warnings);
                 upstreams.add(next.getKey());
             }
-            merged.add(result);
+            merged.add(versions.size() > 1 ? provenance(result, versions) : result);
         }
         return merged;
     }
 
+    /** Records where every column the merge changed came from. */
+    private static CatalogTable provenance(CatalogTable merged, List<Map.Entry<String, CatalogTable>> versions) {
+        List<Column> columns = new ArrayList<>();
+        for (Column column : merged.columns()) {
+            List<String> parts = new ArrayList<>();
+            boolean changed = false;
+            for (Map.Entry<String, CatalogTable> version : versions) {
+                Column original = version.getValue().column(column.name()).orElse(null);
+                parts.add(version.getKey() + ": " + (original == null ? "none" : original.type()));
+                changed |= original == null || !original.type().equals(column.type());
+            }
+            if (!changed) {
+                columns.add(column);
+                continue;
+            }
+            Map<String, String> options = new LinkedHashMap<>(column.options());
+            options.put(MERGED_FROM, String.join("; ", parts));
+            columns.add(new Column(column.name(), column.type(), column.comment(), column.defaultValue(), options));
+        }
+        return new CatalogTable(
+                merged.id(), columns, merged.primaryKey(), merged.partitionKeys(), merged.options(), merged.comment());
+    }
+
     private static CatalogTable mergeTables(
-            String node, String leftUpstream, CatalogTable left, String rightUpstream, CatalogTable right) {
+            String node,
+            String leftUpstream,
+            CatalogTable left,
+            String rightUpstream,
+            CatalogTable right,
+            MergeConflict conflict,
+            List<String> warnings) {
         if (left.equals(right)) {
             return left;
         }
@@ -80,16 +125,27 @@ final class SchemaMerger {
             DataType type;
             try {
                 type = mergeTypes(column.type(), other.type());
-            } catch (IllegalArgumentException e) {
-                throw PipeForgeException.of(ErrorCode.SCHEMA_INCOMPATIBLE)
-                        .param("node", node)
-                        .param("upstream", leftUpstream + ", " + rightUpstream)
-                        .param(
-                                "reason",
-                                "column '" + column.name() + "' of table " + left.id() + " is "
-                                        + column.type() + " in '" + leftUpstream + "' and " + other.type() + " in '"
-                                        + rightUpstream + "': " + e.getMessage())
-                        .build();
+            } catch (Unmergeable e) {
+                String where = "column '" + column.name() + "' of table " + left.id() + " is " + column.type() + " in '"
+                        + leftUpstream + "' and " + other.type() + " in '" + rightUpstream + "'";
+                if (conflict == MergeConflict.TO_STRING && e.convertible) {
+                    type = DataTypes.STRING()
+                            .withNullability(
+                                    column.type().isNullable() || other.type().isNullable());
+                    warnings.add("node '" + node + "' merges " + where + " as " + type + ": " + e.getMessage());
+                } else {
+                    throw PipeForgeException.of(ErrorCode.SCHEMA_INCOMPATIBLE)
+                            .param("node", node)
+                            .param("upstream", leftUpstream + ", " + rightUpstream)
+                            .param(
+                                    "reason",
+                                    where + ": " + e.getMessage()
+                                            + (e.convertible
+                                                    ? "; convert one of them, or set env schema.merge-conflict:"
+                                                            + " to-string to merge them as STRING"
+                                                    : ""))
+                            .build();
+                }
             }
             columns.put(column.name(), column.withType(type));
         }
@@ -107,7 +163,23 @@ final class SchemaMerger {
                 left.comment() != null ? left.comment() : right.comment());
     }
 
-    /** The type that holds the values of both, or {@link IllegalArgumentException} with the reason. */
+    /**
+     * Two types that do not merge.
+     *
+     * @param convertible whether {@link MergeConflict#TO_STRING} may merge them as a string
+     */
+    static final class Unmergeable extends IllegalArgumentException {
+        private static final long serialVersionUID = 1L;
+
+        final boolean convertible;
+
+        Unmergeable(String reason, boolean convertible) {
+            super(reason);
+            this.convertible = convertible;
+        }
+    }
+
+    /** The type that holds the values of both, or {@link Unmergeable} with the reason. */
     static DataType mergeTypes(DataType a, DataType b) {
         boolean nullable = a.isNullable() || b.isNullable();
         if (a.equalsIgnoreNullability(b)) {
@@ -124,8 +196,10 @@ final class SchemaMerger {
             int scale = Math.max(scale(a), scale(b));
             int digits = Math.max(integerDigits(a), integerDigits(b)) + scale;
             if (digits > DataTypes.MAX_DECIMAL_PRECISION) {
-                throw new IllegalArgumentException("the merged decimal would need " + digits + " digits, more than "
-                        + DataTypes.MAX_DECIMAL_PRECISION);
+                throw new Unmergeable(
+                        "the merged decimal would need " + digits + " digits, more than "
+                                + DataTypes.MAX_DECIMAL_PRECISION,
+                        true);
             }
             merged = DataTypes.DECIMAL(digits, scale);
         } else if (x == y && (x == TypeRoot.STRING || x == TypeRoot.BYTES)) {
@@ -134,10 +208,10 @@ final class SchemaMerger {
             merged = a.precision() >= b.precision() ? a : b;
         } else if ((x == TypeRoot.TIMESTAMP && y == TypeRoot.TIMESTAMP_LTZ)
                 || (x == TypeRoot.TIMESTAMP_LTZ && y == TypeRoot.TIMESTAMP)) {
-            throw new IllegalArgumentException(
-                    "TIMESTAMP and TIMESTAMP_LTZ mean different things; convert one of them explicitly");
+            throw new Unmergeable(
+                    "TIMESTAMP and TIMESTAMP_LTZ mean different things; convert one of them explicitly", false);
         } else {
-            throw new IllegalArgumentException("the types cannot be merged");
+            throw new Unmergeable("the types cannot be merged", true);
         }
         return merged.withNullability(nullable);
     }

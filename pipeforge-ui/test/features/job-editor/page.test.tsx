@@ -62,7 +62,9 @@ const PLAN = {
         inputTables: [
           {
             id: "demo.orders",
-            columns: [{ name: "id", type: "INT64", nullable: false }],
+            columns: [
+              { name: "id", type: "INT64", nullable: false, mergedFrom: "orders: INT64 NOT NULL; extra: INT32" },
+            ],
             primaryKey: [],
             partitionKeys: [],
           },
@@ -125,7 +127,8 @@ describe("JobEditorPage", () => {
     expect(within(options).getByText("fetch-size")).toBeInTheDocument();
     expect(within(options).queryByText("limit")).toBeNull();
     expect(screen.getByRole("table", { name: "orders produces demo.orders" })).toBeInTheDocument();
-    expect(screen.getByRole("table", { name: "print receives demo.orders" })).toBeInTheDocument();
+    const received = screen.getByRole("table", { name: "print receives demo.orders" });
+    expect(within(received).getByText("from orders: INT64 NOT NULL; extra: INT32")).toBeInTheDocument();
     const edges = screen.getByRole("table", { name: "Edges" });
     expect(within(edges).getByText("orders → print")).toBeInTheDocument();
     expect(within(edges).getByText("rebalance")).toBeInTheDocument();

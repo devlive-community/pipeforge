@@ -107,6 +107,26 @@ or only the column for that column in every table. The order is: the column's hi
 rule whose pattern matches its logical type, then the connector's default. A hint whose type cannot
 hold the values follows `type.lossy`.
 
+### Merging schemas
+
+When a node reads the same table from several inputs (shards merged into one table, sources
+gathered into one sink), the planner merges its schemas column by column:
+
+| Case | Merged |
+|---|---|
+| A column only some inputs have | the column, nullable |
+| Integers of different widths | the wider: `INT32` + `INT64` → `INT64` |
+| An integer and a `DECIMAL` | a `DECIMAL` that holds both |
+| `DECIMAL(p1, s1)` + `DECIMAL(p2, s2)` | `DECIMAL(max(p1 - s1, p2 - s2) + max(s1, s2), max(s1, s2))`; above 38 digits it does not merge |
+| `STRING(n1)` + `STRING(n2)` | `STRING(max(n1, n2))`; unbounded when either is |
+| `TIMESTAMP(p1)` + `TIMESTAMP(p2)` | `TIMESTAMP(max(p1, p2))`; the same for `TIME` and `TIMESTAMP_LTZ` |
+| `TIMESTAMP` + `TIMESTAMP_LTZ` | an error: they mean different things, so convert one of them explicitly |
+| Types that do not merge (`INT64` + `BYTES`) | an error (`PF-PLAN-0002`), or `STRING` with a warning under `env.schema.merge-conflict: to-string` |
+
+The error names the node, the table, the column and the type in each input. Every column the merge
+changed records where it came from, every input with its type or `none`, and `explain` shows it
+next to the column.
+
 ## Examples
 
 ### Write numbers too large for the target as text

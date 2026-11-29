@@ -680,6 +680,7 @@ export interface components {
         };
         Column: {
             comment?: string;
+            mergedFrom?: string;
             name?: string;
             nullable?: boolean;
             type?: string;

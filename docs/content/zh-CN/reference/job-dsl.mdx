@@ -66,6 +66,7 @@ sink:
 | `delivery` | `at-least-once` 或 `exactly-once` | `at-least-once` |
 | `dirty.policy` | `fail` 或 `skip`，见[脏数据](../concepts/dirty-data) | `fail` |
 | `dirty.max-rows` | `skip` 时一次运行最多可以跳过的坏行数 | 不限制 |
+| `schema.merge-conflict` | `fail`，或 `to-string`：类型无法合并的列合并为 `STRING`，见[类型映射](../concepts/type-mapping#合并-schema) | `fail` |
 | `limit.rows-per-second` | 所有 Source 合计每秒可以读取的行数，见[限流](../concepts/execution#限流) | 不限制 |
 | `limit.bytes-per-second` | 所有 Source 合计每秒可以读取的字节数，按行在内存中的大小计算 | 不限制 |
 | `checkpoint.enabled` | 是否做 checkpoint（集群设置了 `checkpoint.dir` 时），见 [Checkpoint](../concepts/checkpoint) | `true` |
@@ -128,7 +129,7 @@ sink:
 
 ### 输入与图的形状
 
-- 有多个输入的节点会合并它们：同名的表按列合并（只有部分输入才有的列变为可空，数值类型取更宽的）。
+- 有多个输入的节点会合并它们：同名的表按列合并（只有部分输入才有的列变为可空，数值类型取更宽的），规则见[类型映射](../concepts/type-mapping#合并-schema)。
 - 多个节点可以读取同一个节点：数据会写到每一个下游。
 - 省略 `inputs` 时，节点读取在它之前写下的最后一个 Source 或 Transform。因此一条直线形的流水线完全不需要写 `inputs`：
 
