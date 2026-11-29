@@ -24,6 +24,11 @@ public record Bottleneck(Kind kind, @Nullable String node, List<Evidence> eviden
     public enum Kind {
         /** The rate limit of the job holds the readers back: it works as configured. */
         THROTTLE,
+        /**
+         * One task of a chain took far more rows or time than the others of its chain: the rest
+         * waits for it.
+         */
+        SKEW,
         /** The target, or the sink writing to it, is slower than the rest. */
         TARGET,
         /** Tasks wait for network buffers while the tasks they send to are not busy. */
@@ -40,12 +45,21 @@ public record Bottleneck(Kind kind, @Nullable String node, List<Evidence> eviden
      * A metric a conclusion rests on.
      *
      * @param metric the name: a metric of the catalog, or a share such as {@code readerWaitShare}
-     * @param node the node it was measured at, or {@code null} for the job
+     * @param node the node it was measured at, or {@code null} for the job; for a chain or an
+     *     edge, the first node of the chain (where the edge starts)
      * @param value the value; shares are from 0 to 1
+     * @param subtask the task of the chain it was measured at, or {@code null}
+     * @param target where the edge it was measured at ends, or {@code null} when it is not an edge
      */
-    public record Evidence(String metric, @Nullable String node, double value) {
+    public record Evidence(
+            String metric, @Nullable String node, double value, @Nullable Integer subtask, @Nullable String target) {
         public Evidence {
             Objects.requireNonNull(metric, "metric");
+        }
+
+        /** Evidence of a node or of the job. */
+        public Evidence(String metric, @Nullable String node, double value) {
+            this(metric, node, value, null, null);
         }
     }
 

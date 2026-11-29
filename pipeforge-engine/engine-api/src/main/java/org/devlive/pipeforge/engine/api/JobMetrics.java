@@ -86,8 +86,8 @@ public record JobMetrics(
         long lastCheckpointDurationMs,
         long lastCheckpointSize,
         long checkpointFailures,
-        List<SubtaskMetrics> subtasks,
-        List<EdgeMetrics> edges) {
+        @org.jspecify.annotations.Nullable List<SubtaskMetrics> subtasks,
+        @org.jspecify.annotations.Nullable List<EdgeMetrics> edges) {
 
     /** No data yet. */
     public static final JobMetrics EMPTY = new JobMetrics(
@@ -98,8 +98,9 @@ public record JobMetrics(
         Objects.requireNonNull(writeRowsPerSecond, "writeRowsPerSecond");
         nodes = List.copyOf(nodes);
         dirtySamples = List.copyOf(dirtySamples);
-        subtasks = List.copyOf(subtasks);
-        edges = List.copyOf(edges);
+        // analyses written before tasks and edges were reported have neither
+        subtasks = subtasks == null ? List.of() : List.copyOf(subtasks);
+        edges = edges == null ? List.of() : List.copyOf(edges);
     }
 
     /** Metrics without the breakdown by task and edge. */

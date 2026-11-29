@@ -142,6 +142,19 @@ Bottleneck  TARGET at out: out busy 68%; write threads waited 1% of their time f
   → Check the write latency and the load of the target system
 ```
 
+作业的链运行在多个 Task 上时，节点之后还有两部分：每条链的行数和忙碌时间在各个 Task 之间如何分布，以及链与链之间每条边传递了多少数据：
+
+```text
+Chain  tasks  rows min / median / max  busy min / median / max
+src    4      1,000 / 1,000 / 9,000    2.0s / 2.0s / 9.0s
+
+Edge        local  remote  credit wait  queued
+src -> out  0      5,000   6.4s         7
+
+Bottleneck  SKEW at src: subtask 1 of src took 9,000 rows; the median task 1,000; 9.0 times the median
+  → Let src make more and smaller splits, so that its readers get similar shares
+```
+
 - **窗口。** 运行中的作业按最近 10 秒判断，已结束的作业按整个运行判断。节点的速率（`in r/s`）取同一个窗口。
 - **占比。** 等待时间是 Task 运行时间（`runningMs`）中的占比：Reader 等待限流配额（`throttleWaitMs`）、Reader 等待 Sink 写队列（`readerWaitMs`）、写线程等待数据
   （`writerWaitMs`）、Task 等待网络缓冲（`backpressuredMs`）。`self%` 是节点在整个运行中忙于自身工作的时间占比（见[指标](../reference/metrics)）。
@@ -150,14 +163,16 @@ Bottleneck  TARGET at out: out busy 68%; write threads waited 1% of their time f
 | 结论 | 条件 | 建议 |
 |---|---|---|
 | `THROTTLE` | Task 超过五分之一的时间在等作业的[限流](./execution#限流)配额 | `rate-limit`：限流按配置生效；如果源端和目标端能承受更多，可以调大 `env.limit` |
+| `SKEW` | 在有多个 Task 的链中，某个 Task 的行数超过该链各 Task 行数中位数的 2 倍（且至少多 1,000 行），或忙碌时间超过中位数的 2 倍（且至少多 1 秒）；忙碌指运行中、不空闲也不在等网络缓冲 | Source 为 `split-evenly`：让它生成更多、更小的分片；其他链为 `spread-input`：输入改用 `rebalance` 分区，或按取值更分散的键做 `hash`（见[分区方式](../reference/job-dsl#分区方式与算子链)） |
 | `TARGET` | Reader 超过一半的时间在等写队列；或 Task 超过一半的时间在等网络缓冲，同时某个 Sink 超过一半的时间在忙；或某个 Sink 超过一半的时间在忙、不比 Source 闲，而写线程几乎不等数据 | `sink-parallelism`：提高 Sink 的并行度或批大小；`check-target`：检查目标端的写入延迟和负载 |
-| `NETWORK` | 有行在 Task 之间传递，Task 超过一半的时间在等网络缓冲，而没有 Sink 超过一半的时间在忙 | `network-buffers`：增大 `network.buffers-per-channel` 或 `network.floating-buffers-per-gate`；`check-network`：检查 Worker 之间的网络 |
+| `NETWORK` | 有行在 Task 之间传递，Task 超过一半的时间在等网络缓冲，而没有 Sink 超过一半的时间在忙；经网络发送字节最多的边及其 credit 等待作为依据 | `network-buffers`：增大 `network.buffers-per-channel` 或 `network.floating-buffers-per-gate`；`check-network`：检查 Worker 之间的网络 |
 | `SOURCE` | 写线程超过一半的时间在等数据；或某个 Source 超过一半的时间在忙，而 Reader 和 Task 几乎不等待 | `source-parallelism`：提高 Source 的并行度或让它读取更多分片；`check-source`：检查源端的查询延迟和负载 |
 | `NONE` | 以上都不满足：没有长时间的等待 | — |
 | `UNKNOWN` | 窗口内还没有 Task 运行 | — |
 
-JSON 形式包含 `schemaVersion`（`1`）、`job`、`status`、窗口（`windowFromMs`、`windowToMs`）、带节点的 `metrics`、`rates`，
-以及 `bottleneck`：`kind`、`node`、`evidence`（指标、节点、数值）和 `advice`（`code`、`text`）。建议代码保持不变，文本为英文。
+JSON 形式包含 `schemaVersion`（`2`）、`job`、`status`、窗口（`windowFromMs`、`windowToMs`）、带节点、Task 和边的 `metrics`、`rates`，
+以及 `bottleneck`：`kind`、`node`、`evidence`（指标、节点、数值，以及测得它的 `subtask` 或边的 `target`）和 `advice`（`code`、`text`）。
+建议代码保持不变，文本为英文。版本 2 增加了 `SKEW` 以及依据中的 `subtask` 和 `target`；版本 1 的分析照常读取，只是没有这些内容。
 
 ## 排障
 

@@ -1,0 +1,15 @@
+Job orders  SUCCESS 10.0s  parallelism 4
+Rows   read 12,000  written 12,000  filtered 0  in-flight 0  failed 0   reconcile OK
+Rate   read 0 r/s (avg 0, peak 0)   write 0 r/s (avg 0, peak 0)
+Wait   reader 28.0s (target slow)  writer 0ms (source slow)  backpressured 0ms (downstream slow)
+
+Node  kind       in rows  out rows  sel.  in r/s  self%
+src   source     12,000   12,000    -     -       50%
+map   transform  12,000   12,000    1.00  1,200   5%
+out   sink       12,000   12,000    -     1,200   90%
+
+Chain  tasks  rows min / median / max  busy min / median / max
+src    4      1,000 / 1,000 / 9,000    2.0s / 2.0s / 9.0s
+
+Bottleneck  SKEW at src: subtask 1 of src took 9,000 rows; the median task 1,000; 9.0 times the median
+  → Let src make more and smaller splits, so that its readers get similar shares

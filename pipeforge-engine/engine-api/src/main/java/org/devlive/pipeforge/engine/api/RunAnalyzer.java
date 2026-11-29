@@ -21,12 +21,17 @@ import org.jspecify.annotations.Nullable;
  * <ol>
  *   <li>{@code THROTTLE}: tasks waited more than a fifth of their time for the rate limit of the
  *       job;
+ *   <li>{@code SKEW}: in a chain of several tasks, one task took more than {@value #SKEW_FACTOR}
+ *       times the median of the rows of the chain's tasks (and at least {@value #SKEW_ROWS} rows
+ *       more), or was busy more than {@value #SKEW_FACTOR} times their median busy time (and at
+ *       least {@value #SKEW_MS} ms longer); busy is running, not idle and not backpressured;
  *   <li>{@code TARGET}: readers waited more than half of their time for the write queue of the sink;
  *       or tasks waited more than half of their time for network buffers while a sink was busy more
  *       than half of its time; or a sink was busy more than half of its time, at least as busy as
  *       the sources, while write threads waited less than a fifth of theirs for rows;
  *   <li>{@code NETWORK}: rows crossed tasks and tasks waited more than half of their time for network
- *       buffers, while no sink was busy more than half of its time;
+ *       buffers, while no sink was busy more than half of its time; the edge that sent the most
+ *       bytes over the network is evidence, with its credit wait;
  *   <li>{@code SOURCE}: write threads waited more than half of their time for rows, or a source was
  *       busy more than half of its time while readers and tasks waited less than a fifth of theirs;
  *   <li>{@code NONE}: none of these.
@@ -45,6 +50,15 @@ public final class RunAnalyzer {
 
     /** A share below this is low. */
     public static final double LOW = 0.2;
+
+    /** A task with more than this times the median of its chain is skewed. */
+    public static final double SKEW_FACTOR = 2.0;
+
+    /** Fewer rows above the median than this are no skew, however large the factor. */
+    public static final long SKEW_ROWS = 1_000;
+
+    /** Less busy time above the median than this is no skew. */
+    public static final long SKEW_MS = 1_000;
 
     private RunAnalyzer() {}
 
@@ -123,11 +137,102 @@ public final class RunAnalyzer {
             return rates;
         }
 
+        /** The tasks of every chain with what they did in the window, in the order of the metrics. */
+        Map<String, List<TaskWork>> work() {
+            Map<String, SubtaskMetrics> before = new HashMap<>();
+            base.subtasks().forEach(t -> before.put(t.vertex() + "/" + t.subtask(), t));
+            Map<String, List<TaskWork>> chains = new java.util.LinkedHashMap<>();
+            for (SubtaskMetrics task : last.subtasks()) {
+                SubtaskMetrics then = before.get(task.vertex() + "/" + task.subtask());
+                long rows = task.rowsIn() - (then == null ? 0 : then.rowsIn());
+                long busy = busy(task) - (then == null ? 0 : busy(then));
+                chains.computeIfAbsent(task.vertex(), v -> new ArrayList<>())
+                        .add(new TaskWork(task.subtask(), Math.max(0, rows), Math.max(0, busy)));
+            }
+            return chains;
+        }
+
+        /** The edge that sent the most bytes over the network in the window, with its credit wait. */
+        Optional<EdgeMetrics> busiestEdge() {
+            Map<String, EdgeMetrics> before = new HashMap<>();
+            base.edges().forEach(e -> before.put(e.source() + "->" + e.target(), e));
+            EdgeMetrics best = null;
+            for (EdgeMetrics edge : last.edges()) {
+                EdgeMetrics then = before.get(edge.source() + "->" + edge.target());
+                EdgeMetrics delta = then == null
+                        ? edge
+                        : new EdgeMetrics(
+                                edge.source(),
+                                edge.target(),
+                                edge.localBytes() - then.localBytes(),
+                                edge.remoteBytes() - then.remoteBytes(),
+                                edge.creditWaitMs() - then.creditWaitMs(),
+                                edge.queuedBuffers());
+                if (delta.remoteBytes() > 0 && (best == null || delta.remoteBytes() > best.remoteBytes())) {
+                    best = delta;
+                }
+            }
+            return Optional.ofNullable(best);
+        }
+
         Optional<NodeMetrics> busiest(String kind) {
             return last.nodes().stream()
                     .filter(n -> n.kind().equals(kind))
                     .max(Comparator.comparingDouble(NodeMetrics::selfTimeRatio));
         }
+    }
+
+    /** What one task did in the window. */
+    record TaskWork(int subtask, long rows, long busyMs) {}
+
+    /** The time a task was busy: running, not idle and not waiting for network buffers. */
+    static long busy(SubtaskMetrics task) {
+        return Math.max(0, task.runningMs() - task.idleMs() - task.backpressuredMs());
+    }
+
+    /** The median of the values: the middle one, or the mean of the two in the middle. */
+    static double median(List<Long> values) {
+        long[] sorted = values.stream().mapToLong(Long::longValue).sorted().toArray();
+        int n = sorted.length;
+        if (n % 2 == 1) {
+            return sorted[n / 2];
+        }
+        return (sorted[n / 2 - 1] + sorted[n / 2]) / 2.0;
+    }
+
+    /** A skewed task: its chain, the measure, its value and the median of its chain. */
+    record Skew(String vertex, int subtask, String metric, long value, double median) {
+        double factor() {
+            return value / Math.max(1.0, median);
+        }
+    }
+
+    /** The most skewed task of the run, if any task is skewed. */
+    static Optional<Skew> skew(Map<String, List<TaskWork>> chains) {
+        Skew worst = null;
+        for (Map.Entry<String, List<TaskWork>> chain : chains.entrySet()) {
+            List<TaskWork> tasks = chain.getValue();
+            if (tasks.size() < 2) {
+                continue;
+            }
+            double rows = median(tasks.stream().map(TaskWork::rows).toList());
+            double busy = median(tasks.stream().map(TaskWork::busyMs).toList());
+            for (TaskWork task : tasks) {
+                List<Skew> found = new ArrayList<>();
+                if (task.rows() > SKEW_FACTOR * rows && task.rows() - rows >= SKEW_ROWS) {
+                    found.add(new Skew(chain.getKey(), task.subtask(), "subtaskRowsIn", task.rows(), rows));
+                }
+                if (task.busyMs() > SKEW_FACTOR * busy && task.busyMs() - busy >= SKEW_MS) {
+                    found.add(new Skew(chain.getKey(), task.subtask(), "subtaskBusyMs", task.busyMs(), busy));
+                }
+                for (Skew skew : found) {
+                    if (worst == null || skew.factor() > worst.factor()) {
+                        worst = skew;
+                    }
+                }
+            }
+        }
+        return Optional.ofNullable(worst);
     }
 
     private static Bottleneck bottleneck(Window window) {
@@ -152,6 +257,33 @@ public final class RunAnalyzer {
                             "rate-limit",
                             "The rate limit of the job (env.limit) holds the readers back; raise it if the source"
                                     + " and the target can take more")));
+        }
+
+        Optional<Skew> skew = skew(window.work());
+        if (skew.isPresent()) {
+            Skew found = skew.get();
+            boolean rows = found.metric().equals("subtaskRowsIn");
+            boolean readsSource = window.last().nodes().stream()
+                    .anyMatch(n -> n.node().equals(found.vertex()) && n.kind().equals("source"));
+            Bottleneck.Advice split = new Bottleneck.Advice(
+                    "split-evenly",
+                    "Let " + found.vertex() + " make more and smaller splits, so that its readers get similar"
+                            + " shares");
+            Bottleneck.Advice spread = new Bottleneck.Advice(
+                    "spread-input",
+                    "Spread the rows of " + found.vertex() + " evenly: partition its input by rebalance, or hash"
+                            + " by a key with more distinct values");
+            return new Bottleneck(
+                    Bottleneck.Kind.SKEW,
+                    found.vertex(),
+                    List.of(
+                            new Bottleneck.Evidence(
+                                    found.metric(), found.vertex(), found.value(), found.subtask(), null),
+                            new Bottleneck.Evidence(
+                                    rows ? "medianRowsIn" : "medianBusyMs", found.vertex(), found.median()),
+                            new Bottleneck.Evidence("skewFactor", found.vertex(), found.factor())),
+                    // a source has no input to spread; another chain gets its rows by its input
+                    List.of(readsSource ? split : spread));
         }
 
         List<Bottleneck.Evidence> shares = List.of(
@@ -196,6 +328,12 @@ public final class RunAnalyzer {
                     "exchangedBytes",
                     null,
                     window.last().exchangedBytes() - window.base().exchangedBytes()));
+            window.busiestEdge().ifPresent(edge -> {
+                evidence.add(
+                        new Bottleneck.Evidence("remoteBytes", edge.source(), edge.remoteBytes(), null, edge.target()));
+                evidence.add(new Bottleneck.Evidence(
+                        "creditWaitMs", edge.source(), edge.creditWaitMs(), null, edge.target()));
+            });
             return new Bottleneck(
                     Bottleneck.Kind.NETWORK,
                     sender == null ? null : sender.node(),

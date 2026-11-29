@@ -71,7 +71,7 @@ const METRICS = {
 };
 
 const ANALYSIS = {
-  schemaVersion: "1",
+  schemaVersion: "2",
   job: "orders-daily",
   status: "RUNNING",
   windowFromMs: 0,
@@ -136,6 +136,33 @@ describe("RunDetailPage", () => {
     expect(screen.getByText("at out")).toBeInTheDocument();
     expect(screen.getByText("Raise the parallelism of out.")).toBeInTheDocument();
     expect(screen.getByText("Something the UI does not know yet")).toBeInTheDocument();
+  });
+
+  it("shows a skewed task and the edge of a network limit as evidence", async () => {
+    server({
+      [`/api/v1/runs/${ID}/analysis`]: {
+        ...ANALYSIS,
+        bottleneck: {
+          kind: "SKEW",
+          node: "in",
+          evidence: [
+            { metric: "subtaskRowsIn", node: "in", value: 90_000, subtask: 1, target: null },
+            { metric: "medianRowsIn", node: "in", value: 30_000, subtask: null, target: null },
+            { metric: "skewFactor", node: "in", value: 3, subtask: null, target: null },
+            { metric: "remoteBytes", node: "in", value: 5_000, subtask: null, target: "out" },
+          ],
+          advice: [{ code: "split-evenly", text: "Let in make more and smaller splits" }],
+        },
+      },
+    });
+    renderApp(`/runs/${ID}`);
+    expect(await screen.findByText("One task does far more than the others of its chain")).toBeInTheDocument();
+    expect(screen.getByText("subtask 1 of in · subtaskRowsIn")).toBeInTheDocument();
+    expect(screen.getByText("× 3")).toBeInTheDocument();
+    expect(screen.getByText("in → out · remoteBytes")).toBeInTheDocument();
+    expect(
+      screen.getByText("Let in make more and smaller splits, so that its readers get similar shares."),
+    ).toBeInTheDocument();
   });
 
   it("draws the metrics over time in the metrics tab, kept in the address", async () => {

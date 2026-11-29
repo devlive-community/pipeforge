@@ -129,7 +129,7 @@ class DispatcherServiceTest {
         runs.awaitEnd("run-1");
 
         var result = stub.analyze(request("run-1"));
-        assertThat(result.getSchemaVersion()).isEqualTo("1");
+        assertThat(result.getSchemaVersion()).isEqualTo("2");
         RunAnalysis analysis = RunAnalysis.fromJson(result.getJson());
         assertThat(analysis.job()).isEqualTo("test-job");
         assertThat(analysis.status()).isEqualTo(org.devlive.pipeforge.engine.api.JobStatus.SUCCESS);

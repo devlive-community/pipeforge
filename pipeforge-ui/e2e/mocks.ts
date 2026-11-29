@@ -366,7 +366,7 @@ function runMetrics() {
 
 function runAnalysis() {
   return {
-    schemaVersion: "1",
+    schemaVersion: "2",
     job: "orders-daily",
     status: "RUNNING",
     windowFromMs: 85_000,

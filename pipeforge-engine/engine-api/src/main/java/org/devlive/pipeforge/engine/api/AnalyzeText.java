@@ -24,6 +24,12 @@ import java.util.Locale;
  * map    transform  1,000,000  1,000,000  1.00   80,645  4%
  * out    sink       1,000,000  1,000,000  -      80,645  68%
  *
+ * Chain  tasks  rows min / median / max  busy min / median / max
+ * src    4      250,000 / 250,000 / 250,000  2.9s / 3.0s / 3.1s
+ *
+ * Edge        local  remote     credit wait  queued
+ * src -> out  1,536  3,145,728  1.2s         0
+ *
  * Bottleneck  TARGET at out: readers waited 62% of their time for the write queue; out busy 68%
  *   → Raise the parallelism of out (now 4) or its batch size, if the target can take more writes
  *   → Check the write latency and the load of the target system
@@ -119,6 +125,8 @@ public final class AnalyzeText {
             }
             appendTable(out, rows);
         }
+        appendChains(out, metrics);
+        appendEdges(out, metrics);
         if (!metrics.dirtySamples().isEmpty()) {
             out.append('\n');
             out.append("Dirty rows (first ")
@@ -136,6 +144,53 @@ public final class AnalyzeText {
         out.append('\n');
         appendBottleneck(out, analysis.bottleneck());
         return out.toString();
+    }
+
+    /** Per chain of several tasks: how the rows and the busy time spread over its tasks. */
+    private static void appendChains(StringBuilder out, JobMetrics metrics) {
+        java.util.Map<String, List<SubtaskMetrics>> chains = new java.util.LinkedHashMap<>();
+        metrics.subtasks().forEach(t -> chains.computeIfAbsent(t.vertex(), v -> new ArrayList<>())
+                .add(t));
+        chains.values().removeIf(tasks -> tasks.size() < 2);
+        if (chains.isEmpty()) {
+            return;
+        }
+        out.append('\n');
+        List<String[]> rows = new ArrayList<>();
+        rows.add(new String[] {"Chain", "tasks", "rows min / median / max", "busy min / median / max"});
+        chains.forEach((vertex, tasks) -> {
+            List<Long> taken = tasks.stream().map(SubtaskMetrics::rowsIn).toList();
+            List<Long> busy = tasks.stream().map(RunAnalyzer::busy).toList();
+            rows.add(new String[] {
+                vertex,
+                String.valueOf(tasks.size()),
+                count(java.util.Collections.min(taken)) + " / " + count(Math.round(RunAnalyzer.median(taken))) + " / "
+                        + count(java.util.Collections.max(taken)),
+                duration(java.util.Collections.min(busy)) + " / " + duration(Math.round(RunAnalyzer.median(busy)))
+                        + " / " + duration(java.util.Collections.max(busy))
+            });
+        });
+        appendTable(out, rows);
+    }
+
+    /** Per edge between chains: the bytes in memory and over the network, the credit wait, the queue. */
+    private static void appendEdges(StringBuilder out, JobMetrics metrics) {
+        if (metrics.edges().isEmpty()) {
+            return;
+        }
+        out.append('\n');
+        List<String[]> rows = new ArrayList<>();
+        rows.add(new String[] {"Edge", "local", "remote", "credit wait", "queued"});
+        for (EdgeMetrics edge : metrics.edges()) {
+            rows.add(new String[] {
+                edge.source() + " -> " + edge.target(),
+                count(edge.localBytes()),
+                count(edge.remoteBytes()),
+                duration(edge.creditWaitMs()),
+                String.valueOf(edge.queuedBuffers())
+            });
+        }
+        appendTable(out, rows);
     }
 
     private static void appendBottleneck(StringBuilder out, Bottleneck bottleneck) {
@@ -168,6 +223,25 @@ public final class AnalyzeText {
             case "throttleWaitShare" -> "readers waited " + share + " of their time for the rate limit";
             case "selfTimeRatio" -> evidence.node() + " busy " + share;
             case "exchangedBytes" -> String.format(Locale.ROOT, "%,.0f bytes exchanged", evidence.value());
+            case "subtaskRowsIn" -> String.format(
+                    Locale.ROOT,
+                    "subtask %d of %s took %,.0f rows",
+                    evidence.subtask(),
+                    evidence.node(),
+                    evidence.value());
+            case "subtaskBusyMs" -> "subtask " + evidence.subtask() + " of " + evidence.node() + " was busy "
+                    + duration(Math.round(evidence.value()));
+            case "medianRowsIn" -> String.format(Locale.ROOT, "the median task %,.0f", evidence.value());
+            case "medianBusyMs" -> "the median task " + duration(Math.round(evidence.value()));
+            case "skewFactor" -> String.format(Locale.ROOT, "%.1f times the median", evidence.value());
+            case "remoteBytes" -> String.format(
+                    Locale.ROOT,
+                    "%s -> %s sent %,.0f bytes over the network",
+                    evidence.node(),
+                    evidence.target(),
+                    evidence.value());
+            case "creditWaitMs" -> evidence.node() + " -> " + evidence.target() + " waited "
+                    + duration(Math.round(evidence.value())) + " for credit";
             default -> evidence.metric() + (evidence.node() == null ? "" : " of " + evidence.node()) + " "
                     + evidence.value();
         };

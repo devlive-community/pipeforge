@@ -7,7 +7,7 @@
 
 import type { RunMetrics } from "@pipeforge/client";
 
-/** The run analysis as the server returns it (design 29, schema version 1). */
+/** The run analysis as the server returns it (design 29, schema version 2; version 1 has no skew and no subtask or target). */
 export interface RunAnalysis {
   schemaVersion: string;
   job: string;
@@ -18,12 +18,18 @@ export interface RunAnalysis {
   bottleneck: {
     kind: BottleneckKind;
     node: string | null;
-    evidence: { metric: string; node: string | null; value: number }[];
+    evidence: {
+      metric: string;
+      node: string | null;
+      value: number;
+      subtask?: number | null;
+      target?: string | null;
+    }[];
     advice: { code: string; text: string }[];
   };
 }
 
-export type BottleneckKind = "THROTTLE" | "TARGET" | "NETWORK" | "SOURCE" | "NONE" | "UNKNOWN";
+export type BottleneckKind = "THROTTLE" | "SKEW" | "TARGET" | "NETWORK" | "SOURCE" | "NONE" | "UNKNOWN";
 
 /** The advice codes the UI words itself; others are shown in the server's English. */
 export const ADVICE_CODES = [
@@ -34,6 +40,8 @@ export const ADVICE_CODES = [
   "check-network",
   "source-parallelism",
   "check-source",
+  "split-evenly",
+  "spread-input",
 ] as const;
 
 export type AdviceCode = (typeof ADVICE_CODES)[number];
@@ -42,11 +50,11 @@ export function isAdviceCode(code: string): code is AdviceCode {
   return (ADVICE_CODES as readonly string[]).includes(code);
 }
 
-/** A share (0 to 1) as a percentage, other evidence as a number. */
+/** A share (0 to 1) as a percentage, a factor as "× n", other evidence as a number. */
 export function evidenceValue(metric: string, value: number): string {
-  return metric.endsWith("Share") || metric.endsWith("Ratio")
-    ? `${Math.round(value * 100)}%`
-    : new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 }).format(value);
+  if (metric.endsWith("Share") || metric.endsWith("Ratio")) return `${Math.round(value * 100)}%`;
+  const number = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 }).format(value);
+  return metric.endsWith("Factor") ? `× ${number}` : number;
 }
 
 /** Read and write rates between consecutive samples, in rows per second. */

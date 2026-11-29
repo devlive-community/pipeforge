@@ -117,7 +117,7 @@ class ClusterIT {
         assertThat(cluster.get("/api/v1/runs/" + id + "/metrics/history").size())
                 .isGreaterThan(0);
         JsonNode analysis = cluster.get("/api/v1/runs/" + id + "/analysis");
-        assertThat(analysis.path("schemaVersion").asText()).isEqualTo("1");
+        assertThat(analysis.path("schemaVersion").asText()).isEqualTo("2");
         assertThat(analysis.path("bottleneck").path("kind").asText())
                 .isIn("THROTTLE", "TARGET", "NETWORK", "SOURCE", "NONE");
         // the list shows the run with its counts

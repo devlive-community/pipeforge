@@ -9,6 +9,15 @@ import { useT } from "@/i18n";
 import { Card } from "@/ui";
 import { evidenceValue, isAdviceCode, type RunAnalysis } from "./analysis";
 
+/** Where a piece of evidence was measured: a node, a task of a chain or an edge. */
+function where(e: RunAnalysis["bottleneck"]["evidence"][number], t: ReturnType<typeof useT>): string {
+  const node = e.node ?? "";
+  if (e.subtask !== null && e.subtask !== undefined)
+    return t("runDetail.subtaskEvidence", { node, subtask: e.subtask });
+  if (e.target) return t("runDetail.edgeEvidence", { node, target: e.target });
+  return node;
+}
+
 /** What limits a run: the conclusion, its evidence and the advice, from the run analysis. */
 export function BottleneckCard({ analysis, className }: { analysis: RunAnalysis | undefined; className?: string }) {
   const t = useT();
@@ -33,9 +42,12 @@ export function BottleneckCard({ analysis, className }: { analysis: RunAnalysis 
               <h3 className="text-xs font-medium text-fg-muted">{t("runDetail.evidence")}</h3>
               <ul className="mt-1 flex flex-wrap gap-2 text-sm">
                 {bottleneck.evidence.map((e) => (
-                  <li key={`${e.metric}/${e.node ?? ""}`} className="rounded-control bg-surface-2 px-2 py-0.5">
+                  <li
+                    key={`${e.metric}/${e.node ?? ""}/${e.subtask ?? ""}/${e.target ?? ""}`}
+                    className="rounded-control bg-surface-2 px-2 py-0.5"
+                  >
                     <span className="font-mono text-xs text-fg-muted">
-                      {e.node ? `${e.node} · ` : ""}
+                      {e.node ? `${where(e, t)} · ` : ""}
                       {e.metric}
                     </span>{" "}
                     <span className="tabular-nums text-fg">{evidenceValue(e.metric, e.value)}</span>

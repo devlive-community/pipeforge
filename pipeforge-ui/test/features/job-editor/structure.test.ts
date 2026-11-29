@@ -60,6 +60,7 @@ describe("readStructure", () => {
         "  - { id: l, type: console, inputs: { from: a, partition: broadcast } }",
       ].join("\n"),
     );
+    if (!k || !l) throw new Error("the sinks k and l are read");
     expect(k.inputs).toEqual(["a", "b"]);
     expect(k.partitions).toEqual({ b: "hash(id)" });
     expect(l.inputs).toEqual(["a"]);

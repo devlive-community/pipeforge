@@ -1,0 +1,17 @@
+Job orders  SUCCESS 10.0s  parallelism 4
+Rows   read 1,000  written 1,000  filtered 0  in-flight 0  failed 0   reconcile OK
+Rate   read 0 r/s (avg 0, peak 0)   write 0 r/s (avg 0, peak 0)
+Wait   reader 0ms (target slow)  writer 0ms (source slow)  backpressured 24.0s (downstream slow)
+
+Node  kind       in rows  out rows  sel.  in r/s  self%
+src   source     1,000    1,000     -     -       10%
+map   transform  1,000    1,000     1.00  100     5%
+out   sink       1,000    1,000     -     100     20%
+
+Edge        local  remote  credit wait  queued
+src -> map  3,000  1,000   200ms        0
+src -> out  0      5,000   6.4s         7
+
+Bottleneck  NETWORK at src: tasks waited 60% of their time for network buffers; out busy 20%; 9,000 bytes exchanged; src -> out sent 5,000 bytes over the network; src -> out waited 6.4s for credit
+  → Raise network.buffers-per-channel or network.floating-buffers-per-gate
+  → Check the network between the workers and their load

@@ -36,7 +36,11 @@ public record RunAnalysis(
         List<NodeRate> rates,
         Bottleneck bottleneck) {
 
-    public static final String SCHEMA_VERSION = "1";
+    /**
+     * Version 2 adds the {@code SKEW} conclusion and the {@code subtask} and {@code target} of
+     * evidence; the metrics carry {@code subtasks} and {@code edges}.
+     */
+    public static final String SCHEMA_VERSION = "2";
 
     private static final ObjectMapper JSON = new ObjectMapper().disable(SerializationFeature.FAIL_ON_EMPTY_BEANS);
 

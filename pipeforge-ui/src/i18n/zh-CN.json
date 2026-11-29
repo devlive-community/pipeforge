@@ -334,6 +334,7 @@
     "advice": "建议",
     "kinds": {
       "THROTTLE": "限流限制了运行",
+      "SKEW": "某个 Task 的工作量远多于同一条链的其他 Task",
       "TARGET": "目标端最慢",
       "NETWORK": "Worker 之间的网络最慢",
       "SOURCE": "源端最慢",
@@ -342,12 +343,15 @@
     },
     "kindHints": {
       "THROTTLE": "作业的限流（env.limit）按配置生效。",
+      "SKEW": "某个 Task 的行数或忙碌时间超过同一条链中位数的 2 倍，其他 Task 都在等它。",
       "TARGET": "读取器在等待已满的写队列：Sink 或它写入的系统比其他部分慢。",
       "NETWORK": "Task 在等待网络缓冲，而接收数据的 Task 并不繁忙。",
       "SOURCE": "写入器在等待数据：源端或它的读取器比其他部分慢。",
       "NONE": "运行已经达到最慢环节允许的速度。",
       "UNKNOWN": "还没有 Task 运行足够长的时间来判断。"
     },
+    "subtaskEvidence": "{node} 的子任务 {subtask}",
+    "edgeEvidence": "{node} → {target}",
     "adviceCodes": {
       "rate-limit": "如果源端和目标端还能承受，调高作业的限流（env.limit）。",
       "sink-parallelism": "调高 {node} 的并行度。",
@@ -355,7 +359,9 @@
       "network-buffers": "调大 network.buffers-per-channel 或 network.floating-buffers-per-gate。",
       "check-network": "检查 Worker 之间的网络及其负载。",
       "source-parallelism": "调高 {node} 的并行度。",
-      "check-source": "检查源系统的查询延迟和负载。"
+      "check-source": "检查源系统的查询延迟和负载。",
+      "split-evenly": "让 {node} 生成更多、更小的分片，使各个 Reader 分到的数据相近。",
+      "spread-input": "让 {node} 的数据均匀分布：输入改用 rebalance 分区，或按取值更分散的键做 hash。"
     },
     "rates": "读写速率",
     "ratesSummary": "当前读取 {read} 行/秒，写入 {write} 行/秒。",

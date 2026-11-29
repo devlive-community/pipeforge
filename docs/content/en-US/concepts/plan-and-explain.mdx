@@ -166,6 +166,20 @@ Bottleneck  TARGET at out: out busy 68%; write threads waited 1% of their time f
   → Check the write latency and the load of the target system
 ```
 
+For a job whose chains run in several tasks, two more sections follow the nodes: how the rows and
+the busy time spread over the tasks of each chain, and what each edge between chains carried:
+
+```text
+Chain  tasks  rows min / median / max  busy min / median / max
+src    4      1,000 / 1,000 / 9,000    2.0s / 2.0s / 9.0s
+
+Edge        local  remote  credit wait  queued
+src -> out  0      5,000   6.4s         7
+
+Bottleneck  SKEW at src: subtask 1 of src took 9,000 rows; the median task 1,000; 9.0 times the median
+  → Let src make more and smaller splits, so that its readers get similar shares
+```
+
 - **Window.** A running job is judged on its last 10 seconds, a job that ended on the whole run.
   The rates of the nodes (`in r/s`) are of the same window.
 - **Shares.** The waits are shares of the time tasks ran (`runningMs`): readers waiting for the rate limit (`throttleWaitMs`), readers waiting for the
@@ -178,15 +192,19 @@ Bottleneck  TARGET at out: out busy 68%; write threads waited 1% of their time f
 | Conclusion | When | Advice |
 |---|---|---|
 | `THROTTLE` | tasks wait more than a fifth of their time for the [rate limit](./execution#rate-limits) of the job | `rate-limit`: the limit works as configured; raise `env.limit` if the source and the target can take more |
+| `SKEW` | in a chain of several tasks, one task took more than twice the median rows of the chain's tasks (and at least 1,000 more), or was busy more than twice their median busy time (and at least 1 s longer); busy is running, not idle and not waiting for network buffers | `split-evenly` for a source: let it make more and smaller splits; `spread-input` for another chain: partition its input by `rebalance`, or `hash` by a key with more distinct values (see [partitioning](../reference/job-dsl#partitioning-and-chains)) |
 | `TARGET` | readers wait more than half of their time for the write queue; or tasks wait more than half of their time for network buffers while a sink is busy more than half of its time; or a sink is busy more than half of its time, at least as busy as the sources, while its write threads hardly wait for rows | `sink-parallelism`: raise the parallelism of the sink or its batch size; `check-target`: check the write latency and load of the target |
-| `NETWORK` | rows cross tasks and tasks wait more than half of their time for network buffers, while no sink is busy more than half of its time | `network-buffers`: raise `network.buffers-per-channel` or `network.floating-buffers-per-gate`; `check-network`: check the network between the workers |
+| `NETWORK` | rows cross tasks and tasks wait more than half of their time for network buffers, while no sink is busy more than half of its time; the edge that sent the most bytes over the network is evidence, with its credit wait | `network-buffers`: raise `network.buffers-per-channel` or `network.floating-buffers-per-gate`; `check-network`: check the network between the workers |
 | `SOURCE` | write threads wait more than half of their time for rows; or a source is busy more than half of its time while readers and tasks hardly wait | `source-parallelism`: raise the parallelism of the source or let it read more splits; `check-source`: check the query latency and load of the source |
 | `NONE` | none of these: nothing waits for long | — |
 | `UNKNOWN` | no task ran in the window yet | — |
 
-The JSON form holds `schemaVersion` (`1`), `job`, `status`, the window (`windowFromMs`,
-`windowToMs`), `metrics` with the nodes, `rates` and `bottleneck` with `kind`, `node`, `evidence`
-(metric, node, value) and `advice` (`code`, `text`). The codes stay the same; the text is English.
+The JSON form holds `schemaVersion` (`2`), `job`, `status`, the window (`windowFromMs`,
+`windowToMs`), `metrics` with the nodes, tasks and edges, `rates` and `bottleneck` with `kind`,
+`node`, `evidence` (metric, node, value, and the `subtask` or the `target` of an edge where it was
+measured) and `advice` (`code`, `text`). The codes stay the same; the text is English. Version 2
+adds `SKEW` and the `subtask` and `target` of evidence; analyses of version 1 read the same, without
+them.
 
 ## Troubleshooting
 
