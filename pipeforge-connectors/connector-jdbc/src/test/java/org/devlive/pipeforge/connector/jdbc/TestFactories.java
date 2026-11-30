@@ -43,6 +43,37 @@ final class TestFactories {
         }
     }
 
+    /** The sink with save modes over the base with a dialect; {@code jdbc-test}. */
+    static final class SavingSink implements SinkFactory {
+        private final JdbcDialect dialect;
+
+        SavingSink() {
+            this(H2.DIALECT);
+        }
+
+        SavingSink(JdbcDialect dialect) {
+            this.dialect = dialect;
+        }
+
+        @Override
+        public String identifier() {
+            return "jdbc-test";
+        }
+
+        @Override
+        public OptionRule optionRule() {
+            return JdbcOptions.sinkRule(
+                            JdbcOptions.SAVE_MODES.toArray(org.devlive.pipeforge.api.option.Option<?>[]::new))
+                    .build();
+        }
+
+        @Override
+        public JdbcSaveModeSink createSink(FactoryContext context) {
+            return new JdbcSaveModeSink(
+                    JdbcSinkConfig.of(context.options(), dialect, context.nodeName()), dialect, context.inputTables());
+        }
+    }
+
     static final class Sink implements SinkFactory {
         private final JdbcDialect dialect;
 

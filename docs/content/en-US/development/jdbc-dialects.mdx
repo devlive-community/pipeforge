@@ -41,6 +41,9 @@ does differently:
 | `controlledProperties()` | none | a property breaks the writer's transactions or the reads; give the reason |
 | `types(settings)` | a `JdbcTypeConverter`: the `java.sql.Types` of the standard types, `java.time` getters and setters | the database has types of its own, unsigned integers, JSON, arrays, other getters; return a subclass (see below) |
 | `minMaxQuery`, `selectQuery`, `insertStatement` | ANSI SQL | the syntax differs |
+| `createTable(definition)`, `columnDefinition(column)`, `primaryKey(columns)` | one `CREATE TABLE` with the columns (`name TYPE [NOT NULL]`) and `PRIMARY KEY`, without comments | the database writes comments, table options or more statements (see [save modes](#save-modes)) |
+| `literal(text)`, `checkTableOptions(options)` | single quotes doubled; no table options | the database escapes more, or takes `create-table-options` |
+| `dropTable`, `truncateTable`, `anyRowQuery` | `DROP TABLE`, `TRUNCATE TABLE`, `SELECT 1 FROM` | the syntax differs |
 | `prepareStreaming(connection, statement, fetchSize)` | sets the fetch size | the driver streams another way, e.g. needs a transaction or a special fetch size |
 | `classify(error)` | by SQLState class: `08` connection, `28` login, `22`/`23` data, `40001`/`40P01` transient, `42S02`/`42P01` not found | the driver reports vendor codes |
 
@@ -107,6 +110,39 @@ public final class AcmeSourceFactory implements SourceFactory {
 
 The sink is the same with `JdbcOptions.sinkRule()`, `JdbcSinkConfig` and `new JdbcSink(config,
 DIALECT, context.inputTables())`. Options a plugin adds go into `sourceRule(extra...)`.
+
+### Save modes
+
+A dialect that can create tables gets [save modes](../concepts/save-modes) from the base: its sink
+factory creates `JdbcSaveModeSink` instead of `JdbcSink` and adds `JdbcOptions.SAVE_MODES`
+(`save-mode`, `data-save-mode`, `create-table-options`, `ddl-template`) to the rule:
+
+```java
+@Override
+public OptionRule optionRule() {
+    return JdbcOptions.sinkRule(JdbcOptions.SAVE_MODES.toArray(Option<?>[]::new)).build();
+}
+
+@Override
+public JdbcSaveModeSink createSink(FactoryContext context) {
+    return new JdbcSaveModeSink(
+            JdbcSinkConfig.of(context.options(), DIALECT, context.nodeName(), context.job().timeZone()),
+            DIALECT,
+            context.inputTables());
+}
+```
+
+The sink plans a missing table from its input: every column gets the native type of
+`types(settings).toNative` after the type hints, `NOT NULL` when it does not allow NULL or is in the
+primary key, and its comment where the dialect writes comments. What does not fit under
+`type.lossy: warn` or `allow` is a warning of the plan. While planning it also refuses what the
+modes do not allow, and `run --dry-run` shows the statements. A missing table that will be created
+is not checked against the input, nor a table that `RECREATE` replaces.
+
+`ddl-template` replaces the dialect's statement; `${table}`, `${columns}`, `${primaryKey}` and
+`${comment}` become the quoted name, the column definitions, the primary key clause (or nothing)
+and the table comment as a literal. A template without `${columns}` is refused with
+`PF-CONF-0002`, and so are `create-table-options` a dialect does not take.
 
 ## Testing a dialect
 

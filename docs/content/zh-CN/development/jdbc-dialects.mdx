@@ -38,6 +38,9 @@ Sink，其他功能都可以直接使用。
 | `controlledProperties()` | 无 | 某个属性会破坏写入事务或读取；需要给出原因 |
 | `types(settings)` | `JdbcTypeConverter`：标准类型的 `java.sql.Types`，`java.time` 类型的取值与绑定 | 数据库有自己的类型、无符号整数、JSON、数组，或需要其他取值方法；返回一个子类（见下文） |
 | `minMaxQuery`、`selectQuery`、`insertStatement` | ANSI SQL | 语法不同 |
+| `createTable(definition)`、`columnDefinition(column)`、`primaryKey(columns)` | 一条 `CREATE TABLE`，包含各列（`name TYPE [NOT NULL]`）和 `PRIMARY KEY`，不带注释 | 数据库可以写注释、表选项或需要多条语句（见[写入模式](#写入模式)） |
+| `literal(text)`、`checkTableOptions(options)` | 单引号加倍；没有表选项 | 数据库需要更多转义，或接受 `create-table-options` |
+| `dropTable`、`truncateTable`、`anyRowQuery` | `DROP TABLE`、`TRUNCATE TABLE`、`SELECT 1 FROM` | 语法不同 |
 | `prepareStreaming(connection, statement, fetchSize)` | 设置 fetch size | 驱动以其他方式流式读取，例如需要事务或特殊的 fetch size |
 | `classify(error)` | 按 SQLState 类别：`08` 连接、`28` 登录、`22`/`23` 数据、`40001`/`40P01` 暂时性、`42S02`/`42P01` 不存在 | 驱动报告厂商错误码 |
 
@@ -98,6 +101,32 @@ public final class AcmeSourceFactory implements SourceFactory {
 
 Sink 的写法相同，使用 `JdbcOptions.sinkRule()`、`JdbcSinkConfig` 和 `new JdbcSink(config, DIALECT, context.inputTables())`。
 插件自己的选项通过 `sourceRule(extra...)` 加入。
+
+### 写入模式
+
+能够建表的方言由基础库获得[写入模式](../concepts/save-modes)：它的 Sink 工厂创建 `JdbcSaveModeSink` 而不是 `JdbcSink`，并把 `JdbcOptions.SAVE_MODES`
+（`save-mode`、`data-save-mode`、`create-table-options`、`ddl-template`）加入选项规则：
+
+```java
+@Override
+public OptionRule optionRule() {
+    return JdbcOptions.sinkRule(JdbcOptions.SAVE_MODES.toArray(Option<?>[]::new)).build();
+}
+
+@Override
+public JdbcSaveModeSink createSink(FactoryContext context) {
+    return new JdbcSaveModeSink(
+            JdbcSinkConfig.of(context.options(), DIALECT, context.nodeName(), context.job().timeZone()),
+            DIALECT,
+            context.inputTables());
+}
+```
+
+Sink 按输入规划不存在的表：每一列的原生类型由 `types(settings).toNative` 在类型提示之后决定；不允许 NULL 或属于主键的列加 `NOT NULL`；方言能写注释时带上列注释。
+`type.lossy: warn` 或 `allow` 下放不下的列成为计划的告警。计划阶段还会拒绝模式不允许的情况，`run --dry-run` 会显示这些语句。将要新建的表不与输入比对，`RECREATE` 将要替换的表也是如此。
+
+`ddl-template` 代替方言的语句；`${table}`、`${columns}`、`${primaryKey}`、`${comment}` 分别替换为加引号的表名、列定义、主键子句（没有时为空）和作为字面量的表注释。
+不含 `${columns}` 的模板以 `PF-CONF-0002` 拒绝，方言不接受的 `create-table-options` 也是如此。
 
 ## 测试方言
 

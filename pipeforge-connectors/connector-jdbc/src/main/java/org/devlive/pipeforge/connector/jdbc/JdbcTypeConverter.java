@@ -254,6 +254,15 @@ public class JdbcTypeConverter implements TypeConverter<JdbcColumn> {
 
     /** {@link #toNative(Column, TypeHints)} for a column of {@code table}, which column hints name. */
     public JdbcColumn toNative(@Nullable TableId table, Column logical, TypeHints hints) {
+        return toNative(table, logical, hints, new java.util.ArrayList<>());
+    }
+
+    /**
+     * {@link #toNative(TableId, Column, TypeHints)}, adding to {@code warnings} what happens to the
+     * values of a column that does not fit under {@code type.lossy: warn} or {@code allow}.
+     */
+    public JdbcColumn toNative(
+            @Nullable TableId table, Column logical, TypeHints hints, java.util.List<String> warnings) {
         DataType type = logical.type();
         String hinted = null;
         if (table != null) {
@@ -277,6 +286,8 @@ public class JdbcTypeConverter implements TypeConverter<JdbcColumn> {
                         .param("reason", "the " + dialect + " dialect has no type for it")
                         .build();
             }
+            warnings.add("column '" + logical.name() + "' of type " + type + " has no " + dialect
+                    + " type and is written as a string (type.lossy: allow)");
             return named(logical.name(), nativeOf(DataTypes.STRING()), type.isNullable());
         }
         DataType back = logical(chosen);
@@ -285,6 +296,9 @@ public class JdbcTypeConverter implements TypeConverter<JdbcColumn> {
             return named(logical.name(), chosen, type.isNullable());
         }
         LossyPolicy.Resolution resolution = settings.lossy().resolve(logical.name(), type, back);
+        if (resolution.warning() != null) {
+            warnings.add(resolution.warning());
+        }
         if (resolution.type().root() == TypeRoot.STRING && back.root() != TypeRoot.STRING) {
             chosen = nativeOf(resolution.type());
         }

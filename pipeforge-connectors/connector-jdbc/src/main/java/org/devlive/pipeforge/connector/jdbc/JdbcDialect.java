@@ -84,6 +84,62 @@ public interface JdbcDialect extends java.io.Serializable {
         statement.setFetchSize(fetchSize);
     }
 
+    /** {@code text} as an SQL string literal; ANSI doubles single quotes. */
+    default String literal(String text) {
+        return "'" + text.replace("'", "''") + "'";
+    }
+
+    /**
+     * A column as {@code CREATE TABLE} writes it; ANSI: the quoted name, the type and {@code NOT
+     * NULL} for a column that does not allow NULL.
+     */
+    default String columnDefinition(JdbcTableDefinition.ColumnDefinition column) {
+        return quote(column.name()) + " " + column.type() + (column.nullable() ? "" : " NOT NULL");
+    }
+
+    /**
+     * The statements that create a table (save modes): ANSI one {@code CREATE TABLE} with the
+     * columns and the primary key, without comments, which ANSI SQL has no syntax for.
+     */
+    default List<String> createTable(JdbcTableDefinition table) {
+        List<String> lines = new java.util.ArrayList<>();
+        table.columns().forEach(c -> lines.add("  " + columnDefinition(c)));
+        if (!table.primaryKey().isEmpty()) {
+            lines.add("  " + primaryKey(table.primaryKey()));
+        }
+        return List.of("CREATE TABLE " + quote(table.table()) + " (\n" + String.join(",\n", lines) + "\n)");
+    }
+
+    /** {@code PRIMARY KEY (columns)} with the quoted columns. */
+    default String primaryKey(List<String> columns) {
+        return "PRIMARY KEY ("
+                + String.join(", ", columns.stream().map(this::quote).toList()) + ")";
+    }
+
+    /**
+     * Checks {@code create-table-options} for this dialect; ANSI has none.
+     *
+     * @return why they cannot be used, or {@code null} when they can
+     */
+    default @Nullable String checkTableOptions(Map<String, String> options) {
+        return options.isEmpty() ? null : "the " + name() + " dialect takes no table options";
+    }
+
+    /** {@code DROP TABLE table}. */
+    default String dropTable(TableId table) {
+        return "DROP TABLE " + quote(table);
+    }
+
+    /** {@code TRUNCATE TABLE table}. */
+    default String truncateTable(TableId table) {
+        return "TRUNCATE TABLE " + quote(table);
+    }
+
+    /** A query whose result has a row when {@code table} has one; read with a maximum of one row. */
+    default String anyRowQuery(TableId table) {
+        return "SELECT 1 FROM " + quote(table);
+    }
+
     /** What an error means; ANSI looks at the SQLState. */
     JdbcErrorKind classify(SQLException error);
 }

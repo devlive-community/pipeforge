@@ -104,6 +104,27 @@ public final class JdbcOptions {
             .defaultValue(JdbcTables.PROGRESS_TABLE)
             .withDescription("The progress table, in the schema of the target table");
 
+    public static final Option<java.util.Map<String, String>> CREATE_TABLE_OPTIONS = Options.key("create-table-options")
+            .mapType()
+            .noDefault()
+            .withDescription("Table options of a table the sink creates, as the dialect names them, e.g. {engine:"
+                    + " InnoDB, row_format: DYNAMIC} for MySQL");
+
+    public static final Option<String> DDL_TEMPLATE = Options.key("ddl-template")
+            .stringType()
+            .noDefault()
+            .withDescription("The CREATE TABLE statement of a table the sink creates, instead of the dialect's:"
+                    + " ${table}, ${columns}, ${primaryKey} and ${comment} are replaced by the quoted name, the"
+                    + " column definitions, the primary key clause (or nothing) and the table comment as a"
+                    + " string literal");
+
+    /** The options of a sink that prepares its table: the save modes, table options and the template. */
+    public static final java.util.List<Option<?>> SAVE_MODES = java.util.List.of(
+            org.devlive.pipeforge.api.capability.SaveModeOptions.SAVE_MODE,
+            org.devlive.pipeforge.api.capability.SaveModeOptions.DATA_SAVE_MODE,
+            CREATE_TABLE_OPTIONS,
+            DDL_TEMPLATE);
+
     public static final Option<Integer> BATCH_SIZE = Options.key("batch-size")
             .intType()
             .defaultValue(1000)

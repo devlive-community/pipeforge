@@ -8,8 +8,12 @@ package org.devlive.pipeforge.connector.jdbc;
 
 import java.io.Serializable;
 import java.time.Duration;
+import java.util.Map;
+import org.devlive.pipeforge.api.capability.SaveModeOptions;
+import org.devlive.pipeforge.api.capability.SupportsSaveMode;
 import org.devlive.pipeforge.api.option.ReadonlyConfig;
 import org.devlive.pipeforge.api.row.TableId;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The settings of a JDBC sink node.
@@ -23,6 +27,10 @@ import org.devlive.pipeforge.api.row.TableId;
  * @param progressTableName its name, in the schema of the target table
  * @param node the node name, for errors
  * @param types the job's time zone and the type options of the node
+ * @param saveMode what to do with the target table, for a sink with save modes
+ * @param dataSaveMode what to do with its rows
+ * @param tableOptions the options of a table the sink creates
+ * @param ddlTemplate the statement that creates it instead of the dialect's, or {@code null}
  */
 public record JdbcSinkConfig(
         JdbcConnectionConfig connection,
@@ -33,8 +41,16 @@ public record JdbcSinkConfig(
         JdbcProgressMode progressTable,
         String progressTableName,
         String node,
-        JdbcTypeSettings types)
+        JdbcTypeSettings types,
+        SupportsSaveMode.SchemaSaveMode saveMode,
+        SupportsSaveMode.DataSaveMode dataSaveMode,
+        Map<String, String> tableOptions,
+        @Nullable String ddlTemplate)
         implements Serializable {
+
+    public JdbcSinkConfig {
+        tableOptions = Map.copyOf(tableOptions);
+    }
 
     /** The settings of a node of a job in UTC. */
     public static JdbcSinkConfig of(ReadonlyConfig config, JdbcDialect dialect, String node) {
@@ -52,6 +68,10 @@ public record JdbcSinkConfig(
                 config.get(JdbcOptions.PROGRESS_TABLE),
                 config.get(JdbcOptions.PROGRESS_TABLE_NAME),
                 node,
-                JdbcTypeSettings.of(config, zone));
+                JdbcTypeSettings.of(config, zone),
+                config.get(SaveModeOptions.SAVE_MODE),
+                config.get(SaveModeOptions.DATA_SAVE_MODE),
+                config.getOptional(JdbcOptions.CREATE_TABLE_OPTIONS).orElse(Map.of()),
+                config.getOptional(JdbcOptions.DDL_TEMPLATE).orElse(null));
     }
 }
