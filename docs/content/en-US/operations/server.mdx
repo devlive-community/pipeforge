@@ -4,10 +4,11 @@ description: Starting the PipeForge server, its configuration, and what its API 
 order: 10
 ---
 
-The server provides the REST API and hosts the Web UI. In this version it is **stateless**: it
-validates and explains jobs, describes the installed plugins, lists functions and error codes and
-evaluates expressions. Saving jobs, running them and keeping their history arrive with the
-metadata database in a later version; the endpoints that exist now keep their paths and fields.
+The server provides the REST API and hosts the Web UI. It validates and explains jobs (the plan,
+with the statements of [save modes](../concepts/save-modes) a run would run), describes the
+installed plugins, lists functions and error codes, evaluates expressions, submits runs to the
+master and keeps their history in the [metastore](./metastore). Saving jobs arrives in a later
+version; the endpoints that exist now keep their paths and fields.
 
 ## Starting the server
 

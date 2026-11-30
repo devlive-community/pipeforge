@@ -1,0 +1,175 @@
+---
+title: Save modes
+description: How a sink prepares its target table before the first write, with save-mode and data-save-mode, and how plans and run --dry-run show the statements it would run.
+order: 24
+template: feature
+---
+
+## Overview
+
+Before a sink writes, its target table may not exist, may hold rows from before, or may be one the
+job should not touch. Two options of the sink say what to do, and the plan shows the statements
+that will run, so nothing happens to a table that you did not see first:
+
+| Option | Values | Default |
+|---|---|---|
+| `save-mode` | `CREATE_IF_NOT_EXISTS`, `RECREATE`, `ERROR_IF_EXISTS`, `IGNORE` | `CREATE_IF_NOT_EXISTS` |
+| `data-save-mode` | `APPEND`, `TRUNCATE`, `ERROR_IF_NOT_EMPTY` | `APPEND` |
+
+Only sinks that list these options on their plugin page take them; the others write to tables that
+exist, as before.
+
+## How it works
+
+1. **Planning** asks the sink what each target table needs, without changing anything: whether the
+   table exists, which statements would create, drop or empty it, and any warning, for example a
+   type hint that cannot hold the values of its column. A mode that refuses the table fails the
+   plan right away.
+2. The plan keeps the statements: `pipeforge explain` and `pipeforge run --dry-run` print them in
+   the **Tables** section, the JSON plan has them in `saveModes` of the sink node.
+3. When a **run starts for the first time**, the job master has the sink run them, before any task
+   writes. The sink may check again what changed since planning, for example create the table only
+   if it still does not exist.
+4. A run that **starts from a checkpoint or savepoint** runs nothing: the checkpoint holds what the
+   run wrote, and `RECREATE` or `TRUNCATE` would remove it. The log says so. An attempt that starts
+   from the beginning, with no checkpoint, prepares the table again.
+
+| `save-mode` | The table does not exist | The table exists |
+|---|---|---|
+| `CREATE_IF_NOT_EXISTS` | Created from the input schema | Kept as it is |
+| `RECREATE` | Created | Dropped and created anew, empty |
+| `ERROR_IF_EXISTS` | Created | The plan fails with `PF-META-0003` |
+| `IGNORE` | The plan fails with `PF-META-0001` | Kept as it is |
+
+| `data-save-mode` | The table has rows |
+|---|---|
+| `APPEND` | They stay; the run adds its rows |
+| `TRUNCATE` | They are removed before the first write |
+| `ERROR_IF_NOT_EMPTY` | The plan fails with `PF-META-0004` |
+
+A created table takes its columns, nullability and primary key from the input schema, and its
+column types from the sink's [type mapping](./type-mapping), which `type-hints` can override.
+
+## Quick start
+
+With a sink that has save modes, here the PostgreSQL sink once it creates tables (see
+[limitations](#limitations)):
+
+```yaml
+version: 1
+name: orders-copy
+source:
+  - id: src
+    type: mysql
+    url: jdbc:mysql://db:3306/shop
+    table: orders
+sink:
+  - id: dst
+    type: postgres
+    url: jdbc:postgresql://dw:5432/dw
+    table: public.orders
+    save-mode: CREATE_IF_NOT_EXISTS
+    data-save-mode: TRUNCATE
+```
+
+```bash
+pipeforge run orders-copy.yaml --dry-run
+```
+
+```text
+Tables (prepared before the first write; not when a run starts from a checkpoint or savepoint)
+  [dst] -> public.orders  exists  save-mode=CREATE_IF_NOT_EXISTS  data-save-mode=TRUNCATE
+    truncate  TRUNCATE TABLE "public"."orders"
+```
+
+`--dry-run` plans the job and prints the plan, statements included, without running anything.
+
+## Configuration
+
+| Option | Default | Meaning |
+|---|---|---|
+| `save-mode` | `CREATE_IF_NOT_EXISTS` | What to do with the target table before the first write |
+| `data-save-mode` | `APPEND` | What to do with the rows already in the target table |
+
+The values are read without regard to case. Options a sink adds for the tables it creates, such as
+table properties or a DDL template, are on its plugin page.
+
+## Examples
+
+### Rebuild a table on every run
+
+```yaml
+sink:
+  - id: dst
+    type: postgres
+    table: public.orders_snapshot
+    save-mode: RECREATE
+```
+
+Every run that starts from the beginning drops `public.orders_snapshot`, creates it from the
+input schema and writes into the new table. A run resumed from a savepoint keeps the table and its
+rows.
+
+### Write only into a table that is empty
+
+```yaml
+sink:
+  - id: dst
+    type: postgres
+    table: public.orders
+    save-mode: IGNORE
+    data-save-mode: ERROR_IF_NOT_EMPTY
+```
+
+The table must exist and be empty, or planning fails before anything is read.
+
+## Behavior
+
+- Statements run once per run, on the master, before the tasks are deployed; a run whose
+  statements fail fails with the sink's error, for example `PF-META-0005`.
+- Refusals (`PF-META-0001`, `PF-META-0003`, `PF-META-0004`) are found while planning, so
+  `job validate`, `explain` and the job editor show them before a run starts.
+- Save modes do not change tables that exist beyond dropping or emptying them: columns are never
+  added or changed (that is schema evolution).
+- Planning reads whether the table exists and has rows; it never changes a table.
+
+## Observability
+
+- `explain` and `run --dry-run` list every target table with its modes, whether it exists, and the
+  statements that will run; `nothing to run` when there are none.
+- The JSON plan (`pipeforge explain -o json`, `POST /api/v1/explain`) has the same in `saveModes`
+  of each sink node: `table`, `saveMode`, `dataSaveMode`, `exists`, `statements` (`action`,
+  `text`) and `warnings`.
+- The master logs how many statements it ran for each sink, or that a run starting from a
+  checkpoint applied none.
+- Warnings of the sink, such as a type that loses precision in the created table, are warnings of
+  the plan.
+
+## Performance and tuning
+
+Planning asks each sink once; a sink usually needs one connection and a lookup per table. The
+statements run once per run. `TRUNCATE` and `RECREATE` are usually much faster than deleting the
+rows.
+
+## Troubleshooting
+
+| Problem | Solution |
+|---|---|
+| `PF-META-0001` with `IGNORE` | The table must exist: create it, or use `CREATE_IF_NOT_EXISTS` |
+| `PF-META-0003` | The table exists and `save-mode` is `ERROR_IF_EXISTS`: drop it, write to another table, or choose another mode |
+| `PF-META-0004` | The table has rows and `data-save-mode` is `ERROR_IF_NOT_EMPTY`: empty it, or choose `APPEND` or `TRUNCATE` |
+| `PF-META-0005` | A statement failed: check the user's privileges and the statement in `run --dry-run` |
+| The option is unknown | The sink has no save modes; see its plugin page |
+
+## Limitations
+
+- `OVERWRITE_PARTITION` comes in a later version, and `UPSERT` with the upsert writes.
+- With `on-failure: rollback`, `RECREATE` and `TRUNCATE` will go through a staging table so that
+  a failed run leaves the target as it was; until then a failed run leaves the target empty or
+  with part of the rows.
+- The MySQL and PostgreSQL sinks create tables in the next versions; until then no built-in sink
+  takes these options.
+
+## Version history
+
+Available since 0.1.0.

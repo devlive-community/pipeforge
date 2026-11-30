@@ -100,9 +100,14 @@ class ContractsTest {
         try (TestkitEngine engine = new TestkitEngine()) {
             TestTable table = TestData.rows("t", TestData.wideTable(), 5, 1);
             String in = Datasets.input(table);
-            TestRun run = engine.run(TestJob.named("fails")
+            // the output is there while planning, so nothing creates it, and gone when the sink writes
+            String out = Datasets.output();
+            var plan = TestJob.named("fails")
                     .source(TestkitConnectors.rows(), Map.of("dataset", in))
-                    .sink(TestkitConnectors.collect(), Map.of("dataset", "no-such-output")));
+                    .sink(TestkitConnectors.collect(), Map.of("dataset", out))
+                    .plan();
+            Datasets.release(out);
+            TestRun run = engine.run("fails", plan, org.devlive.pipeforge.engine.api.SubmitOptions.defaults());
 
             assertThatThrownBy(run::requireSuccess)
                     .isInstanceOf(AssertionFailedError.class)

@@ -124,6 +124,30 @@ writer that opens a transaction per checkpoint names it with `transactionId`, an
 the transactions with a higher checkpoint ID that an earlier attempt left open in its target: they
 were never committed and never will be.
 
+### Preparing target tables
+
+A sink that creates, drops or empties its target tables implements `SupportsSaveMode` and declares
+`SaveModeOptions.ALL` (`save-mode`, `data-save-mode`) in its option rule. While planning,
+`planSaveMode` says what each target table needs, one `Plan` per table: whether it exists, the
+`Statement`s to run (`CREATE`, `DROP`, `TRUNCATE` with their text) and warnings; it changes nothing,
+and refuses what the modes do not allow with `PF-META-0001`, `PF-META-0003` or `PF-META-0004`.
+When a run starts for the first time the master calls `applySaveMode` with those plans, before any
+writer starts; a run from a checkpoint or savepoint never calls it. A failing statement is
+`PF-META-0005`. See [save modes](../concepts/save-modes).
+
+```java
+@Override
+public List<Plan> planSaveMode(SchemaSaveMode schema, DataSaveMode data, List<CatalogTable> inputs,
+        SinkContext context) throws Exception {
+    boolean exists = database.exists(target);
+    List<Statement> statements = new ArrayList<>();
+    if (!exists && schema == SchemaSaveMode.CREATE_IF_NOT_EXISTS) {
+        statements.add(new Statement(Action.CREATE, ddl(inputs.get(0))));
+    }
+    return List.of(new Plan(target, exists, statements, List.of()));
+}
+```
+
 ### Progress between a source and a sink
 
 A source whose splits can resume at a position, such as the last key read, tells the engine with

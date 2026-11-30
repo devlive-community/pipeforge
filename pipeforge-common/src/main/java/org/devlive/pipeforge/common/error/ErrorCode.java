@@ -143,6 +143,9 @@ public final class ErrorCode {
     public static final ErrorCode AUTH_FAILED = define("PF-AUTH-0001", "AUTH_FAILED", "target", "user", "reason");
     public static final ErrorCode TABLE_NOT_FOUND = define("PF-META-0001", "TABLE_NOT_FOUND", "table", "target");
     public static final ErrorCode COLUMN_NOT_FOUND = define("PF-META-0002", "COLUMN_NOT_FOUND", "table", "column");
+    public static final ErrorCode TABLE_EXISTS = define("PF-META-0003", "TABLE_EXISTS", "table", "target");
+    public static final ErrorCode TABLE_NOT_EMPTY = define("PF-META-0004", "TABLE_NOT_EMPTY", "table", "target");
+    public static final ErrorCode DDL_FAILED = define("PF-META-0005", "DDL_FAILED", "table", "statement", "reason");
 
     // Cluster and processes
     public static final ErrorCode WORKER_LOST = define("PF-CLUS-0001", "WORKER_LOST", "worker", "address", "seconds");

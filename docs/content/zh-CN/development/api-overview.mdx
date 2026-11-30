@@ -101,6 +101,26 @@ Master 先用 `SinkCommitter`、再用 `GlobalCommitter` 提交这些待提交�
 `restoredCheckpointId()` 返回 Writer 恢复自哪个 checkpoint（全新启动时为 0）。每个 checkpoint 打开一个事务的 Writer 用 `transactionId`
 为它命名，并在恢复时 abort 目标中由之前的尝试留下、checkpoint 编号更大的事务：它们从未提交，也永远不会提交。
 
+### 准备目标表
+
+需要建表、删表或清空目标表的 Sink 实现 `SupportsSaveMode`，并在选项规则中声明 `SaveModeOptions.ALL`（`save-mode`、`data-save-mode`）。计划阶段 `planSaveMode`
+说明每张目标表需要做什么，每张表一个 `Plan`：表是否存在、要执行的 `Statement`（`CREATE`、`DROP`、`TRUNCATE` 及其文本）和告警；它不做任何修改，
+对模式不允许的情况以 `PF-META-0001`、`PF-META-0003` 或 `PF-META-0004` 拒绝。运行首次启动时，Master 在任何 Writer 启动之前用这些计划调用
+`applySaveMode`；从 checkpoint 或 savepoint 启动的运行不会调用它。语句执行失败为 `PF-META-0005`。见[写入模式](../concepts/save-modes)。
+
+```java
+@Override
+public List<Plan> planSaveMode(SchemaSaveMode schema, DataSaveMode data, List<CatalogTable> inputs,
+        SinkContext context) throws Exception {
+    boolean exists = database.exists(target);
+    List<Statement> statements = new ArrayList<>();
+    if (!exists && schema == SchemaSaveMode.CREATE_IF_NOT_EXISTS) {
+        statements.add(new Statement(Action.CREATE, ddl(inputs.get(0))));
+    }
+    return List.of(new Plan(target, exists, statements, List.of()));
+}
+```
+
 ### Source 与 Sink 之间的进度
 
 分片能按位置（例如最后读到的键）续传的 Source，用 `ReaderOutput.progress(splitId, position)` 告诉引擎某个分片到这个位置为止的行都已发出，

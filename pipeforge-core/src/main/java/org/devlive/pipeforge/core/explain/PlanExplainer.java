@@ -15,6 +15,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import org.devlive.pipeforge.api.capability.SaveModeOptions;
+import org.devlive.pipeforge.api.capability.SupportsSaveMode;
 import org.devlive.pipeforge.api.table.CatalogTable;
 import org.devlive.pipeforge.api.table.Column;
 import org.devlive.pipeforge.core.job.NodeKind;
@@ -29,7 +31,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * Renders a {@link JobPlan} for {@code explain}: the job settings and variables, the nodes in
  * topological order, the partitioning of every edge and whether the job wrote it, the options with their origin, the schema each node produces (with the
- * changes against its input) and the warnings. Sensitive option values are masked. The output is
+ * changes against its input), how sinks with save modes prepare their tables and the warnings. Sensitive option values are masked. The output is
  * deterministic, so it can be compared with golden files.
  */
 public final class PlanExplainer {
@@ -164,6 +166,8 @@ public final class PlanExplainer {
             }
         }
         out.append('\n');
+
+        appendSaveModes(out, plan);
 
         out.append("Warnings");
         if (plan.warnings().isEmpty()) {
@@ -336,13 +340,69 @@ public final class PlanExplainer {
                             .toList(),
                     node.inputTables().stream().map(PlanExplainer::table).toList(),
                     node.outputTables().stream().map(PlanExplainer::table).toList(),
-                    node.chain()));
+                    node.chain(),
+                    saveModes(node)));
         }
         List<ExplainDocument.Edge> edges = Edges.of(plan.nodes()).stream()
                 .map(l ->
                         new ExplainDocument.Edge(l.from(), l.to(), l.partition().toString(), l.specified()))
                 .toList();
         return new ExplainDocument(job, plan.variables(), nodes, edges, plan.warnings());
+    }
+
+    private static List<ExplainDocument.SaveMode> saveModes(PlannedNode node) {
+        List<ExplainDocument.SaveMode> modes = new ArrayList<>();
+        for (SupportsSaveMode.Plan plan : node.saveModes()) {
+            modes.add(new ExplainDocument.SaveMode(
+                    plan.table().toString(),
+                    node.config().get(SaveModeOptions.SAVE_MODE).name(),
+                    node.config().get(SaveModeOptions.DATA_SAVE_MODE).name(),
+                    plan.exists(),
+                    plan.statements().stream()
+                            .map(s -> new ExplainDocument.Statement(
+                                    s.action().name().toLowerCase(Locale.ROOT), s.text()))
+                            .toList(),
+                    plan.warnings()));
+        }
+        return modes;
+    }
+
+    /** The section of the sinks with save modes, or nothing when the plan has none. */
+    private static void appendSaveModes(StringBuilder out, JobPlan plan) {
+        List<PlannedNode> sinks =
+                plan.nodes().stream().filter(n -> !n.saveModes().isEmpty()).toList();
+        if (sinks.isEmpty()) {
+            return;
+        }
+        out.append("Tables (prepared before the first write; not when a run starts from a checkpoint or savepoint)\n");
+        for (PlannedNode node : sinks) {
+            for (ExplainDocument.SaveMode mode : saveModes(node)) {
+                out.append("  [")
+                        .append(node.id())
+                        .append("] -> ")
+                        .append(mode.table())
+                        .append(mode.exists() ? "  exists" : "  does not exist")
+                        .append("  save-mode=")
+                        .append(mode.saveMode())
+                        .append("  data-save-mode=")
+                        .append(mode.dataSaveMode())
+                        .append('\n');
+                if (mode.statements().isEmpty()) {
+                    out.append("    nothing to run\n");
+                }
+                for (ExplainDocument.Statement statement : mode.statements()) {
+                    String label = "    " + statement.action()
+                            + " ".repeat(Math.max(1, 10 - statement.action().length()));
+                    String indent = " ".repeat(label.length());
+                    String[] lines = statement.text().split("\n", -1);
+                    out.append(label).append(lines[0]).append('\n');
+                    for (int i = 1; i < lines.length; i++) {
+                        out.append(indent).append(lines[i]).append('\n');
+                    }
+                }
+            }
+        }
+        out.append('\n');
     }
 
     private static ExplainDocument.Table table(CatalogTable table) {

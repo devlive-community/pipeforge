@@ -1,0 +1,32 @@
+#
+# Copyright (c) 2026 devlive-community/pipeforge
+#
+# Licensed under the MIT License. See the LICENSE file in the
+# project root for full license text.
+#
+version: 1
+name: orders-copy
+source:
+  - id: src
+    type: events
+sink:
+  - id: new
+    type: tables
+    target: dw.orders_new
+  - id: kept
+    type: tables
+    inputs: [src]
+    target: dw.orders
+    exists: true
+    data-save-mode: TRUNCATE
+  - id: again
+    type: tables
+    inputs: [src]
+    target: dw.orders_daily
+    exists: true
+    save-mode: RECREATE
+  - id: appended
+    type: tables
+    inputs: [src]
+    target: dw.orders_all
+    exists: true

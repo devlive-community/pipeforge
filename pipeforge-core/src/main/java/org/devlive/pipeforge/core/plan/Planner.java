@@ -19,7 +19,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.devlive.pipeforge.api.capability.DeclaresProgress;
+import org.devlive.pipeforge.api.capability.SaveModeOptions;
 import org.devlive.pipeforge.api.capability.SupportsResume;
+import org.devlive.pipeforge.api.capability.SupportsSaveMode;
 import org.devlive.pipeforge.api.capability.SupportsUpsert;
 import org.devlive.pipeforge.api.expression.ExpressionCompiler;
 import org.devlive.pipeforge.api.factory.EngineKind;
@@ -446,6 +448,7 @@ public final class Planner {
 
         Boundedness boundedness = null;
         List<CatalogTable> outputTables = List.of();
+        List<SupportsSaveMode.Plan> saveModes = List.of();
         switch (node.kind()) {
             case SOURCE -> {
                 Source<?, ?> source = component.call(
@@ -472,6 +475,19 @@ public final class Planner {
                     sink.validate(inputTables, sinkContext);
                     return null;
                 });
+                if (sink instanceof SupportsSaveMode saving) {
+                    SupportsSaveMode.SchemaSaveMode schemaMode = config.get(SaveModeOptions.SAVE_MODE);
+                    SupportsSaveMode.DataSaveMode dataMode = config.get(SaveModeOptions.DATA_SAVE_MODE);
+                    List<SupportsSaveMode.Plan> prepared = component.call(
+                            "plan the save mode of " + node.id(),
+                            () -> saving.planSaveMode(schemaMode, dataMode, inputTables, sinkContext));
+                    saveModes = prepared == null ? List.of() : List.copyOf(prepared);
+                    for (SupportsSaveMode.Plan table : saveModes) {
+                        table.warnings()
+                                .forEach(w ->
+                                        warnings.add("node '" + node.id() + "', table " + table.table() + ": " + w));
+                    }
+                }
                 // the committer is read only where it matters: some sinks create theirs only to run
                 boolean exactlyOnce = (delivery == Delivery.EXACTLY_ONCE || sink instanceof DeclaresProgress)
                         && exactlyOnce(component, node.id(), sink);
@@ -508,7 +524,8 @@ public final class Planner {
                 outputTables,
                 component,
                 node.partitions(),
-                node.chain());
+                node.chain(),
+                saveModes);
     }
 
     /**

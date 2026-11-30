@@ -1,0 +1,146 @@
+---
+title: 写入模式
+description: Sink 如何用 save-mode 和 data-save-mode 在首次写入前准备目标表，以及计划和 run --dry-run 如何展示将要执行的语句。
+order: 24
+template: feature
+---
+
+## 概述
+
+Sink 写入之前，目标表可能还不存在、可能已有之前的数据，也可能是作业不应该改动的表。Sink 的两个选项决定如何处理，计划中会展示将要执行的语句，因此表的任何变化都是事先看得到的：
+
+| 选项 | 取值 | 默认值 |
+|---|---|---|
+| `save-mode` | `CREATE_IF_NOT_EXISTS`、`RECREATE`、`ERROR_IF_EXISTS`、`IGNORE` | `CREATE_IF_NOT_EXISTS` |
+| `data-save-mode` | `APPEND`、`TRUNCATE`、`ERROR_IF_NOT_EMPTY` | `APPEND` |
+
+只有在插件页中列出这两个选项的 Sink 才接受它们；其他 Sink 与之前一样写入已有的表。
+
+## 原理
+
+1. **计划阶段**询问 Sink 每张目标表需要做什么，但不做任何修改：表是否存在、建表、删表或清空表的语句，以及告警，例如类型提示放不下该列的值。拒绝该表的模式会立即让计划失败。
+2. 计划中保存这些语句：`pipeforge explain` 和 `pipeforge run --dry-run` 在 **Tables** 一节打印它们，JSON 计划中位于 Sink 节点的 `saveModes`。
+3. **运行首次启动**时，JobMaster 在任何 Task 写入之前让 Sink 执行这些语句。Sink 可以再次检查计划之后发生的变化，例如只在表仍不存在时建表。
+4. **从 checkpoint 或 savepoint 启动**的运行不执行任何语句：checkpoint 中记录着运行已经写入的数据，`RECREATE` 或 `TRUNCATE` 会把它们清掉。日志中会说明这一点。没有 checkpoint、从头开始的尝试会再次准备目标表。
+
+| `save-mode` | 表不存在 | 表已存在 |
+|---|---|---|
+| `CREATE_IF_NOT_EXISTS` | 按输入的 Schema 建表 | 保持不变 |
+| `RECREATE` | 建表 | 删除后重建，表为空 |
+| `ERROR_IF_EXISTS` | 建表 | 计划以 `PF-META-0003` 失败 |
+| `IGNORE` | 计划以 `PF-META-0001` 失败 | 保持不变 |
+
+| `data-save-mode` | 表中已有数据 |
+|---|---|
+| `APPEND` | 保留，运行追加自己的行 |
+| `TRUNCATE` | 首次写入前删除 |
+| `ERROR_IF_NOT_EMPTY` | 计划以 `PF-META-0004` 失败 |
+
+新建的表从输入的 Schema 中取得列、可空性和主键，列类型由 Sink 的[类型映射](./type-mapping)决定，可以用 `type-hints` 覆盖。
+
+## 快速上手
+
+以支持写入模式的 Sink 为例，这里是支持建表之后的 PostgreSQL Sink（见[限制](#限制)）：
+
+```yaml
+version: 1
+name: orders-copy
+source:
+  - id: src
+    type: mysql
+    url: jdbc:mysql://db:3306/shop
+    table: orders
+sink:
+  - id: dst
+    type: postgres
+    url: jdbc:postgresql://dw:5432/dw
+    table: public.orders
+    save-mode: CREATE_IF_NOT_EXISTS
+    data-save-mode: TRUNCATE
+```
+
+```bash
+pipeforge run orders-copy.yaml --dry-run
+```
+
+```text
+Tables (prepared before the first write; not when a run starts from a checkpoint or savepoint)
+  [dst] -> public.orders  exists  save-mode=CREATE_IF_NOT_EXISTS  data-save-mode=TRUNCATE
+    truncate  TRUNCATE TABLE "public"."orders"
+```
+
+`--dry-run` 规划作业并打印计划（包括这些语句），不执行任何操作。
+
+## 配置
+
+| 选项 | 默认值 | 含义 |
+|---|---|---|
+| `save-mode` | `CREATE_IF_NOT_EXISTS` | 首次写入前如何处理目标表 |
+| `data-save-mode` | `APPEND` | 如何处理目标表中已有的数据 |
+
+取值不区分大小写。Sink 为新建的表提供的选项（例如表属性或 DDL 模板）见各自的插件页。
+
+## 示例
+
+### 每次运行都重建表
+
+```yaml
+sink:
+  - id: dst
+    type: postgres
+    table: public.orders_snapshot
+    save-mode: RECREATE
+```
+
+每次从头开始的运行都会删除 `public.orders_snapshot`，按输入的 Schema 重新建表并写入新表。从 savepoint 恢复的运行保留这张表和其中的数据。
+
+### 只写入空表
+
+```yaml
+sink:
+  - id: dst
+    type: postgres
+    table: public.orders
+    save-mode: IGNORE
+    data-save-mode: ERROR_IF_NOT_EMPTY
+```
+
+表必须存在且为空，否则在读取任何数据之前计划就会失败。
+
+## 行为与语义
+
+- 语句在每次运行中执行一次，在 Master 上、部署 Task 之前执行；语句执行失败时，运行以 Sink 的错误失败，例如 `PF-META-0005`。
+- 拒绝（`PF-META-0001`、`PF-META-0003`、`PF-META-0004`）在计划阶段发现，因此 `job validate`、`explain` 和作业编辑器在运行开始之前就会显示它们。
+- 写入模式对已有的表最多只做删除或清空：不会增加或修改列（那是 Schema 演进）。
+- 计划阶段只读取表是否存在、是否有数据，从不修改表。
+
+## 可观测性
+
+- `explain` 和 `run --dry-run` 列出每张目标表的模式、表是否存在以及将要执行的语句；没有语句时显示 `nothing to run`。
+- JSON 计划（`pipeforge explain -o json`、`POST /api/v1/explain`）中每个 Sink 节点的 `saveModes` 包含相同内容：`table`、`saveMode`、`dataSaveMode`、`exists`、`statements`（`action`、`text`）和 `warnings`。
+- Master 的日志记录它为每个 Sink 执行了多少条语句，或者从 checkpoint 启动的运行没有执行任何语句。
+- Sink 的告警（例如新建的表中某个类型会丢失精度）也是计划的告警。
+
+## 性能与调优
+
+计划阶段每个 Sink 只询问一次，通常只需要一个连接和每张表一次查询。语句在每次运行中执行一次。`TRUNCATE` 和 `RECREATE` 通常比逐行删除快得多。
+
+## 排障
+
+| 问题 | 解决办法 |
+|---|---|
+| `IGNORE` 时出现 `PF-META-0001` | 表必须存在：先建表，或者改用 `CREATE_IF_NOT_EXISTS` |
+| `PF-META-0003` | 表已存在而 `save-mode` 为 `ERROR_IF_EXISTS`：删除该表、写入另一张表，或换一个模式 |
+| `PF-META-0004` | 表中已有数据而 `data-save-mode` 为 `ERROR_IF_NOT_EMPTY`：清空它，或改用 `APPEND` 或 `TRUNCATE` |
+| `PF-META-0005` | 某条语句执行失败：检查用户的权限，并在 `run --dry-run` 中查看该语句 |
+| 选项未知 | 该 Sink 不支持写入模式，见它的插件页 |
+
+## 限制
+
+- `OVERWRITE_PARTITION` 在之后的版本提供，`UPSERT` 随 upsert 写入提供。
+- 配置 `on-failure: rollback` 时，`RECREATE` 和 `TRUNCATE` 将改为通过暂存表实现，失败的运行不改变目标表；在此之前，失败的运行会让目标表为空或只有部分数据。
+- MySQL 和 PostgreSQL Sink 在接下来的版本中支持建表；在此之前没有内置 Sink 接受这两个选项。
+
+## 版本
+
+0.1.0 起提供。

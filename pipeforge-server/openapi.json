@@ -2995,6 +2995,12 @@
           "plugin" : {
             "type" : "string"
           },
+          "saveModes" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/SaveMode"
+            }
+          },
           "type" : {
             "type" : "string"
           }
@@ -3553,6 +3559,35 @@
           }
         }
       },
+      "SaveMode" : {
+        "type" : "object",
+        "properties" : {
+          "dataSaveMode" : {
+            "type" : "string"
+          },
+          "exists" : {
+            "type" : "boolean"
+          },
+          "saveMode" : {
+            "type" : "string"
+          },
+          "statements" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Statement"
+            }
+          },
+          "table" : {
+            "type" : "string"
+          },
+          "warnings" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }
+      },
       "SavepointRequest" : {
         "type" : "object",
         "properties" : {
@@ -3608,6 +3643,17 @@
           "subtask" : {
             "type" : "integer",
             "format" : "int32"
+          }
+        }
+      },
+      "Statement" : {
+        "type" : "object",
+        "properties" : {
+          "action" : {
+            "type" : "string"
+          },
+          "text" : {
+            "type" : "string"
           }
         }
       },

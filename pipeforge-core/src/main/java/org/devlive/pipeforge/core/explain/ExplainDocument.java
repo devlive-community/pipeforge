@@ -54,7 +54,11 @@ public record ExplainDocument(
             int parallelism,
             String timezone) {}
 
-    /** One node of the logical plan; {@code chain} is false when the job keeps it out of chains. */
+    /**
+     * One node of the logical plan; {@code chain} is false when the job keeps it out of chains.
+     * {@code saveModes} is what a sink with save modes runs before its first write, left out for
+     * other nodes.
+     */
     public record Node(
             String id,
             String kind,
@@ -67,15 +71,38 @@ public record ExplainDocument(
             List<Option> options,
             List<Table> inputTables,
             List<Table> outputTables,
-            boolean chain) {
+            boolean chain,
+            @JsonInclude(JsonInclude.Include.NON_EMPTY) List<SaveMode> saveModes) {
 
         public Node {
             inputs = List.copyOf(inputs);
             options = List.copyOf(options);
             inputTables = List.copyOf(inputTables);
             outputTables = List.copyOf(outputTables);
+            saveModes = List.copyOf(saveModes);
         }
     }
+
+    /**
+     * How a sink prepares one target table: the modes, whether the table exists while planning, the
+     * statements it runs when a run starts for the first time and its warnings.
+     */
+    public record SaveMode(
+            String table,
+            String saveMode,
+            String dataSaveMode,
+            boolean exists,
+            List<Statement> statements,
+            List<String> warnings) {
+
+        public SaveMode {
+            statements = List.copyOf(statements);
+            warnings = List.copyOf(warnings);
+        }
+    }
+
+    /** A statement of a save mode: {@code create}, {@code drop} or {@code truncate}, and its text. */
+    public record Statement(String action, String text) {}
 
     /** The effective value of a node option and where it comes from: node, env, cluster or default. */
     public record Option(String key, @Nullable Object value, String origin, boolean sensitive) {}

@@ -930,6 +930,7 @@ export interface components {
             /** Format: int32 */
             parallelism?: number;
             plugin?: string;
+            saveModes?: components["schemas"]["SaveMode"][];
             type?: string;
         };
         NodeMetrics: {
@@ -1148,6 +1149,14 @@ export interface components {
             /** Format: int64 */
             rowsWritten?: number;
         };
+        SaveMode: {
+            dataSaveMode?: string;
+            exists?: boolean;
+            saveMode?: string;
+            statements?: components["schemas"]["Statement"][];
+            table?: string;
+            warnings?: string[];
+        };
         SavepointRequest: {
             name?: string;
         };
@@ -1169,6 +1178,10 @@ export interface components {
             state?: string;
             /** Format: int32 */
             subtask?: number;
+        };
+        Statement: {
+            action?: string;
+            text?: string;
         };
         SubmitRequest: {
             definition: string;

@@ -149,6 +149,8 @@ public final class TestConnectors {
     /** The collect writer writes this many bytes into its work directory before its first row. */
     static final Option<Integer> DISK_BYTES =
             Options.key("disk-bytes").intType().defaultValue(0);
+    /** Whether the collect sink prepares its target with save modes, recording what it applies. */
+    static final Option<Boolean> PREPARE = Options.key("prepare").booleanType().defaultValue(false);
 
     static final Option<String> COMMIT = Options.key("commit").stringType().defaultValue("none");
     /** The collect sink fails only in this subtask; -1 in every one. */
@@ -776,18 +778,60 @@ public final class TestConnectors {
             return OptionRule.builder()
                     .required(PROBE)
                     .optional(FAIL_AT, FAIL_WITH, SLOW_MS, BLOCK, COMMIT, BAD_IDS, REPORT_IDS, FAIL_SUBTASK, FAIL_TIMES)
-                    .optional(PROGRESS, DISK_BYTES)
+                    .optional(PROGRESS, DISK_BYTES, PREPARE)
+                    .optional(org.devlive.pipeforge.api.capability.SaveModeOptions.ALL.toArray(Option<?>[]::new))
                     .build();
         }
 
         @Override
         public Sink<?, ?> createSink(FactoryContext context) {
-            return new CollectSink(context.options());
+            return context.options().get(PREPARE)
+                    ? new PreparingCollectSink(context.options())
+                    : new CollectSink(context.options());
         }
     }
 
-    static final class CollectSink
-            implements Sink<String, String>, org.devlive.pipeforge.api.capability.ErrorClassifier {
+    /**
+     * The collect sink with save modes: its target {@code demo.copy} never exists while planning,
+     * and every statement it applies is an event of the probe, {@code save mode: <action>}.
+     */
+    static final class PreparingCollectSink extends CollectSink
+            implements org.devlive.pipeforge.api.capability.SupportsSaveMode {
+        private static final long serialVersionUID = 1L;
+
+        private final transient ReadonlyConfig options;
+
+        PreparingCollectSink(ReadonlyConfig config) {
+            super(config);
+            this.options = config;
+        }
+
+        @Override
+        public List<Plan> planSaveMode(
+                SchemaSaveMode schemaSaveMode,
+                DataSaveMode dataSaveMode,
+                List<CatalogTable> inputs,
+                SinkContext context) {
+            List<Statement> statements = new ArrayList<>();
+            statements.add(new Statement(Action.CREATE, "CREATE TABLE demo.copy"));
+            if (dataSaveMode == DataSaveMode.TRUNCATE) {
+                statements.add(new Statement(Action.TRUNCATE, "TRUNCATE TABLE demo.copy"));
+            }
+            return List.of(new Plan(TableId.of("demo", "copy"), false, statements, List.of()));
+        }
+
+        @Override
+        public void applySaveMode(List<Plan> plans, SinkContext context) {
+            Probe probe = Probe.get(options.get(PROBE));
+            for (Plan plan : plans) {
+                for (Statement statement : plan.statements()) {
+                    probe.events.add("save mode: " + statement.action().name().toLowerCase(java.util.Locale.ROOT));
+                }
+            }
+        }
+    }
+
+    static class CollectSink implements Sink<String, String>, org.devlive.pipeforge.api.capability.ErrorClassifier {
         private static final long serialVersionUID = 1L;
 
         @Override

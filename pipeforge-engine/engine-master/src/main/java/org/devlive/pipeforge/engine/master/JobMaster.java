@@ -570,6 +570,7 @@ public final class JobMaster {
         try {
             restored = readRestorePoint();
             registerSchemas();
+            applySaveModes();
             SourceFactory factory = (SourceFactory) node.component().factory();
             Source<SourceSplit, ?> created = (Source<SourceSplit, ?>)
                     onEnumerator("create the source", () -> factory.createSource(context(node)));
@@ -1241,6 +1242,47 @@ public final class JobMaster {
             return;
         }
         point.checkSchemas(schemas);
+    }
+
+    /**
+     * Has the sinks with save modes prepare their target tables (parallel batch design, section 7):
+     * only when the run starts for the first time, so that a run going on from a checkpoint or
+     * savepoint never drops or empties a table it wrote to.
+     */
+    private void applySaveModes() {
+        for (PlannedNode node : plan.nodes()) {
+            if (node.saveModes().isEmpty()) {
+                continue;
+            }
+            if (restored != null) {
+                LOG.info(
+                        "Job {} ({}) starts from {}: the save modes of {} are not applied again",
+                        plan.name(),
+                        id,
+                        restored.directory(),
+                        node.id());
+                continue;
+            }
+            SinkFactory factory = (SinkFactory) node.component().factory();
+            Sink<?, ?> sink = callSink(node, "create the sink", () -> factory.createSink(context(node)));
+            if (!(sink instanceof org.devlive.pipeforge.api.capability.SupportsSaveMode saving)) {
+                continue;
+            }
+            var context = new MasterSinkContext(job, node.id(), node.component().classLoader());
+            callSink(node, "prepare the target tables", () -> {
+                saving.applySaveMode(node.saveModes(), context);
+                return null;
+            });
+            LOG.info(
+                    "Job {} ({}) prepared {} table(s) of {} with {} statement(s)",
+                    plan.name(),
+                    id,
+                    node.saveModes().size(),
+                    node.id(),
+                    node.saveModes().stream()
+                            .mapToInt(p -> p.statements().size())
+                            .sum());
+        }
     }
 
     /** Reads and checks the restore point the run starts from; {@code null} without one. */
@@ -2068,6 +2110,9 @@ public final class JobMaster {
             fail(PipeForgeException.wrap(e));
         }
     }
+
+    private record MasterSinkContext(JobContext job, String nodeName, ClassLoader classLoader)
+            implements org.devlive.pipeforge.api.sink.SinkContext {}
 
     private record MasterFactoryContext(
             String nodeName,

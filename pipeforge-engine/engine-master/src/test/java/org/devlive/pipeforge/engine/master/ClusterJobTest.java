@@ -1337,6 +1337,63 @@ class ClusterJobTest {
         awaitSlotsBack();
     }
 
+    @Test
+    void saveModesApplyWhenARunStartsAndNotWhenItGoesOnFromASavepoint(
+            @org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
+        String probe = Probe.create();
+        var storage = new org.devlive.pipeforge.engine.api.checkpoint.FileSystemCheckpointStorage(dir);
+        var store = new org.devlive.pipeforge.engine.master.checkpoint.MemoryCheckpointStore();
+        var checkpointing =
+                new org.devlive.pipeforge.engine.master.checkpoint.Checkpoints(storage, store, Runnable::run);
+        JobPlan plan = withCheckpoints(
+                TestConnectors.job(probe, "endless: true", null, "prepare: true, data-save-mode: TRUNCATE", 3),
+                Duration.ofHours(1),
+                3,
+                2);
+        java.util.function.Supplier<List<String>> events = () -> List.copyOf(Probe.get(probe).events).stream()
+                .filter(e -> e.startsWith("save mode: "))
+                .toList();
+        JobMaster first = start(plan, Duration.ofSeconds(5), SubmitOptions.defaults(), checkpointing);
+        while (first.handle().status() != JobStatus.RUNNING
+                || first.tasks().stream().anyMatch(t -> t.state() != TaskState.RUNNING)) {
+            Thread.sleep(5);
+        }
+        assertThat(events.get()).containsExactly("save mode: create", "save mode: truncate");
+        var savepoint = first.triggerSavepoint(null).get(20, TimeUnit.SECONDS);
+        first.cancel();
+        end(first.handle());
+        awaitSlotsBack();
+
+        JobMaster resumed = start(
+                plan,
+                Duration.ofSeconds(5),
+                SubmitOptions.defaults(),
+                checkpointing,
+                new org.devlive.pipeforge.engine.master.checkpoint.RestorePoint.Settings(
+                        savepoint.directory(), false, false));
+        while (resumed.handle().status() != JobStatus.RUNNING
+                || resumed.tasks().stream().anyMatch(t -> t.state() != TaskState.RUNNING)) {
+            Thread.sleep(5);
+        }
+        assertThat(events.get())
+                .as("the savepoint holds what the run wrote: nothing is truncated again")
+                .containsExactly("save mode: create", "save mode: truncate");
+        resumed.cancel();
+        end(resumed.handle());
+        awaitSlotsBack();
+
+        JobMaster again = start(plan, Duration.ofSeconds(5), SubmitOptions.defaults(), checkpointing);
+        while (again.handle().status() != JobStatus.RUNNING) {
+            Thread.sleep(5);
+        }
+        assertThat(events.get())
+                .as("a run from the beginning prepares the table again")
+                .hasSize(4);
+        again.cancel();
+        end(again.handle());
+        awaitSlotsBack();
+    }
+
     /** {@code plan} whose source reads one more column. */
     static JobPlan withSourceColumn(JobPlan plan, org.devlive.pipeforge.api.table.Column column) {
         List<org.devlive.pipeforge.core.plan.PlannedNode> nodes = new ArrayList<>();

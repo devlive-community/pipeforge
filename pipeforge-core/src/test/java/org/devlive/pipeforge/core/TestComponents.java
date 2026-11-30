@@ -144,6 +144,7 @@ public final class TestComponents {
                 .sink(sink("keyed", true, false))
                 .sink(sink("committed", false, true))
                 .sink(tracked())
+                .sink(tables())
                 .sink(new SinkFactory() {
                     @Override
                     public String identifier() {
@@ -377,6 +378,124 @@ public final class TestComponents {
                 };
             }
         };
+    }
+
+    static final Option<String> TARGET = Options.key("target").stringType().defaultValue("dw.orders");
+    static final Option<Boolean> EXISTS = Options.key("exists").booleanType().defaultValue(false);
+    static final Option<Integer> TABLE_ROWS = Options.key("rows").intType().defaultValue(0);
+
+    /**
+     * A sink with save modes whose target table exists, and has rows, as its options say; it plans
+     * ANSI-like statements and warns about strings without a length.
+     */
+    static SinkFactory tables() {
+        return new SinkFactory() {
+            @Override
+            public String identifier() {
+                return "tables";
+            }
+
+            @Override
+            public OptionRule optionRule() {
+                return OptionRule.builder()
+                        .optional(TARGET, EXISTS, TABLE_ROWS)
+                        .optional(org.devlive.pipeforge.api.capability.SaveModeOptions.ALL.toArray(Option<?>[]::new))
+                        .build();
+            }
+
+            @Override
+            public Sink<?, ?> createSink(FactoryContext context) {
+                return new TablesSink(
+                        TableId.parse(context.options().get(TARGET)),
+                        context.options().get(EXISTS),
+                        context.options().get(TABLE_ROWS));
+            }
+        };
+    }
+
+    static final class TablesSink extends TestSink implements org.devlive.pipeforge.api.capability.SupportsSaveMode {
+        private final TableId target;
+        private final boolean exists;
+        private final int rows;
+
+        TablesSink(TableId target, boolean exists, int rows) {
+            super(false);
+            this.target = target;
+            this.exists = exists;
+            this.rows = rows;
+        }
+
+        @Override
+        public List<Plan> planSaveMode(
+                SchemaSaveMode schemaSaveMode,
+                DataSaveMode dataSaveMode,
+                List<CatalogTable> inputs,
+                SinkContext context) {
+            CatalogTable input = inputs.get(0);
+            List<Statement> statements = new ArrayList<>();
+            switch (schemaSaveMode) {
+                case CREATE_IF_NOT_EXISTS -> {
+                    if (!exists) {
+                        statements.add(new Statement(Action.CREATE, create(input)));
+                    }
+                }
+                case RECREATE -> {
+                    if (exists) {
+                        statements.add(new Statement(Action.DROP, "DROP TABLE " + target));
+                    }
+                    statements.add(new Statement(Action.CREATE, create(input)));
+                }
+                case ERROR_IF_EXISTS -> {
+                    if (exists) {
+                        throw PipeForgeException.of(ErrorCode.TABLE_EXISTS)
+                                .param("table", target.toString())
+                                .param("target", "the test database")
+                                .build();
+                    }
+                    statements.add(new Statement(Action.CREATE, create(input)));
+                }
+                case IGNORE -> {
+                    if (!exists) {
+                        throw PipeForgeException.of(ErrorCode.TABLE_NOT_FOUND)
+                                .param("table", target.toString())
+                                .param("target", "the test database")
+                                .build();
+                    }
+                }
+            }
+            boolean kept = exists && schemaSaveMode != SchemaSaveMode.RECREATE;
+            if (kept && dataSaveMode == DataSaveMode.TRUNCATE) {
+                statements.add(new Statement(Action.TRUNCATE, "TRUNCATE TABLE " + target));
+            }
+            if (kept && dataSaveMode == DataSaveMode.ERROR_IF_NOT_EMPTY && rows > 0) {
+                throw PipeForgeException.of(ErrorCode.TABLE_NOT_EMPTY)
+                        .param("table", target.toString())
+                        .param("target", "the test database")
+                        .build();
+            }
+            List<String> warnings = input.columns().stream()
+                    .filter(c -> c.type().root() == org.devlive.pipeforge.api.type.TypeRoot.STRING
+                            && c.type().length() == null)
+                    .map(c -> "column '" + c.name() + "' has no length and is created as TEXT")
+                    .toList();
+            return List.of(new Plan(target, exists, statements, warnings));
+        }
+
+        private String create(CatalogTable input) {
+            List<String> lines = new ArrayList<>();
+            for (Column column : input.columns()) {
+                lines.add("  " + column.name() + " " + column.type());
+            }
+            if (!input.primaryKey().isEmpty()) {
+                lines.add("  PRIMARY KEY (" + String.join(", ", input.primaryKey()) + ")");
+            }
+            return "CREATE TABLE " + target + " (\n" + String.join(",\n", lines) + "\n)";
+        }
+
+        @Override
+        public void applySaveMode(List<Plan> plans, SinkContext context) {
+            throw new UnsupportedOperationException("only where it runs");
+        }
     }
 
     static SinkFactory sink(String identifier, boolean requiresKey, boolean committer) {

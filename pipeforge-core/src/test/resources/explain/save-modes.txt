@@ -1,0 +1,58 @@
+Job orders-copy  mode=streaming (derived)  delivery=at-least-once  engine=native  parallelism=1  timezone=Asia/Shanghai
+Variables  none
+
+Nodes (5, in topological order)
+  [src]       source  events  builtin  parallelism=1  unbounded
+  [new]       sink    tables  builtin  parallelism=1  inputs=src (implied)
+  [kept]      sink    tables  builtin  parallelism=1  inputs=src
+  [again]     sink    tables  builtin  parallelism=1  inputs=src
+  [appended]  sink    tables  builtin  parallelism=1  inputs=src
+
+Edges (partitioning)
+  src -> new       forward  auto
+  src -> kept      forward  auto
+  src -> again     forward  auto
+  src -> appended  forward  auto
+
+Options (defaults omitted)
+  [src]       none
+  [new]       target=dw.orders_new     node
+  [kept]      target=dw.orders         node
+              exists=true              node
+              data-save-mode=TRUNCATE  node
+  [again]     target=dw.orders_daily   node
+              exists=true              node
+              save-mode=RECREATE       node
+  [appended]  target=dw.orders_all     node
+              exists=true              node
+
+Schema
+  [src] -> demo.orders
+      id       INT32 NOT NULL
+      name     STRING(40)
+      channel  STRING
+
+Tables (prepared before the first write; not when a run starts from a checkpoint or savepoint)
+  [new] -> dw.orders_new  does not exist  save-mode=CREATE_IF_NOT_EXISTS  data-save-mode=APPEND
+    create    CREATE TABLE dw.orders_new (
+                id INT32 NOT NULL,
+                name STRING(40),
+                channel STRING
+              )
+  [kept] -> dw.orders  exists  save-mode=CREATE_IF_NOT_EXISTS  data-save-mode=TRUNCATE
+    truncate  TRUNCATE TABLE dw.orders
+  [again] -> dw.orders_daily  exists  save-mode=RECREATE  data-save-mode=APPEND
+    drop      DROP TABLE dw.orders_daily
+    create    CREATE TABLE dw.orders_daily (
+                id INT32 NOT NULL,
+                name STRING(40),
+                channel STRING
+              )
+  [appended] -> dw.orders_all  exists  save-mode=CREATE_IF_NOT_EXISTS  data-save-mode=APPEND
+    nothing to run
+
+Warnings
+  - node 'new', table dw.orders_new: column 'channel' has no length and is created as TEXT
+  - node 'kept', table dw.orders: column 'channel' has no length and is created as TEXT
+  - node 'again', table dw.orders_daily: column 'channel' has no length and is created as TEXT
+  - node 'appended', table dw.orders_all: column 'channel' has no length and is created as TEXT

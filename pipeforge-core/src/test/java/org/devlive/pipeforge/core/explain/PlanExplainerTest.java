@@ -37,7 +37,7 @@ class PlanExplainerTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"linear", "merge", "partitions"})
+    @ValueSource(strings = {"linear", "merge", "partitions", "save-modes"})
     void textAndJsonMatchTheGoldenFiles(String name) throws IOException {
         JobPlan plan = plan(name);
         compare(name + ".txt", PlanExplainer.explain(plan, ExplainFormat.TEXT));

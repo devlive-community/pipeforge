@@ -23,3 +23,30 @@
   hint:
     en-US: "The rows have a column the target table lacks. Add it to the table, or drop or rename it before the sink, for example with a field mapper."
     zh-CN: "行中有目标表没有的列。请在表中添加该列，或者在 Sink 之前删除或重命名它，例如使用字段映射。"
+
+- code: PF-META-0003
+  name: TABLE_EXISTS
+  message:
+    en-US: "Table {table} already exists in {target}, and save-mode is ERROR_IF_EXISTS"
+    zh-CN: "{target} 中已经存在表 {table}，而 save-mode 为 ERROR_IF_EXISTS"
+  hint:
+    en-US: "Drop the table or write to another one, or choose another save-mode: CREATE_IF_NOT_EXISTS keeps the table, RECREATE drops and creates it."
+    zh-CN: "请删除该表或写入另一张表，或者换一个 save-mode：CREATE_IF_NOT_EXISTS 保留已有的表，RECREATE 删除后重建。"
+
+- code: PF-META-0004
+  name: TABLE_NOT_EMPTY
+  message:
+    en-US: "Table {table} in {target} has rows, and data-save-mode is ERROR_IF_NOT_EMPTY"
+    zh-CN: "{target} 中的表 {table} 已有数据，而 data-save-mode 为 ERROR_IF_NOT_EMPTY"
+  hint:
+    en-US: "Empty the table or write to another one, or choose another data-save-mode: APPEND keeps the rows, TRUNCATE removes them before the first write."
+    zh-CN: "请清空该表或写入另一张表，或者换一个 data-save-mode：APPEND 保留已有的行，TRUNCATE 在首次写入前删除它们。"
+
+- code: PF-META-0005
+  name: DDL_FAILED
+  message:
+    en-US: "Preparing table {table} failed while running '{statement}': {reason}"
+    zh-CN: "准备表 {table} 时执行 '{statement}' 失败：{reason}"
+  hint:
+    en-US: "Check that the user may create, drop and truncate tables there, and that the statement suits the database; run --dry-run shows the statements without running them."
+    zh-CN: "请检查用户在该位置是否有建表、删表和清空表的权限，以及语句是否适用于该数据库；run --dry-run 可以只显示语句而不执行。"

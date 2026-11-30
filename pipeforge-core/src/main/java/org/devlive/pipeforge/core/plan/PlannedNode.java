@@ -11,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import org.devlive.pipeforge.api.capability.SupportsSaveMode;
 import org.devlive.pipeforge.api.option.ReadonlyConfig;
 import org.devlive.pipeforge.api.source.Boundedness;
 import org.devlive.pipeforge.api.table.CatalogTable;
@@ -37,6 +38,8 @@ import org.jspecify.annotations.Nullable;
  * @param partitions the partitioning written for some of the inputs, by input id; {@link Edges}
  *     chooses it for the others
  * @param chain whether the node may run in one task with its neighbours
+ * @param saveModes what a sink with save modes runs before its first write, one plan per target
+ *     table; empty for other nodes
  */
 public record PlannedNode(
         String id,
@@ -53,7 +56,8 @@ public record PlannedNode(
         List<CatalogTable> outputTables,
         Component component,
         Map<String, InputPartition> partitions,
-        boolean chain) {
+        boolean chain,
+        List<SupportsSaveMode.Plan> saveModes) {
 
     public PlannedNode {
         Objects.requireNonNull(id, "id");
@@ -62,6 +66,43 @@ public record PlannedNode(
         inputTables = List.copyOf(inputTables);
         outputTables = List.copyOf(outputTables);
         partitions = Collections.unmodifiableMap(new LinkedHashMap<>(partitions));
+        saveModes = List.copyOf(saveModes);
+    }
+
+    /** A node without save modes. */
+    public PlannedNode(
+            String id,
+            NodeKind kind,
+            String type,
+            String plugin,
+            List<String> inputs,
+            boolean inputsImplied,
+            int parallelism,
+            @Nullable Boundedness boundedness,
+            ReadonlyConfig config,
+            List<PlannedOption> options,
+            List<CatalogTable> inputTables,
+            List<CatalogTable> outputTables,
+            Component component,
+            Map<String, InputPartition> partitions,
+            boolean chain) {
+        this(
+                id,
+                kind,
+                type,
+                plugin,
+                inputs,
+                inputsImplied,
+                parallelism,
+                boundedness,
+                config,
+                options,
+                inputTables,
+                outputTables,
+                component,
+                partitions,
+                chain,
+                List.of());
     }
 
     /** A node whose inputs are partitioned by {@link Edges} and that may be chained. */

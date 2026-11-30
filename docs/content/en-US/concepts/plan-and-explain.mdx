@@ -31,7 +31,8 @@ comes from, or to find out which columns reach a sink.
    checked against the plugin's option rules. Expressions in options, such as the `expr` of a field
    mapping, are type-checked against the node's input here (`PF-PLAN-0007`).
 5. **Schemas** — in topological order, each source reports the tables it produces, each transform
-   derives its output from its merged inputs, and each sink checks what it receives.
+   derives its output from its merged inputs, and each sink checks what it receives. A sink with
+   [save modes](./save-modes) also says what it would run to prepare its target tables.
 6. **Mode and delivery** — the job is batch when every source is bounded, otherwise streaming; with
    `delivery: exactly-once` every sink must commit in two phases or write idempotently.
 
@@ -127,6 +128,9 @@ JSON output). The job is streaming, because `live` never ends.
 
 ## Behavior
 
+- **Tables** lists, for sinks with [save modes](./save-modes), every target table with its modes,
+  whether it exists and the statements that run before the first write; the JSON output has them in
+  each sink's `saveModes`. The section is left out when no sink has save modes.
 - Planning never reads data and never writes to a target; it creates each component once to ask
   for its schema and discards it.
 - The first problem stops planning and is reported with its error code; the node is named in the

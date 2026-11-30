@@ -65,6 +65,25 @@ public interface SinkUnderTest {
         return Optional.empty();
     }
 
+    /**
+     * The options that write {@code table} into a target table that does not exist yet, for the
+     * {@code schema} group: the sink creates it under the default {@code save-mode}; empty for a sink
+     * without save modes. A sink that implements {@code SupportsSaveMode} must answer, or the group
+     * fails. {@link #cleanup(TestTable, Map)} removes the table again.
+     */
+    default Optional<Map<String, Object>> optionsCreating(TestTable table) throws Exception {
+        return Optional.empty();
+    }
+
+    /**
+     * The native type of each column of the target table that {@code options} write, by column name,
+     * as the target system describes it; empty when it cannot be told. The {@code schema} group
+     * compares a created table with the write rows of the plugin's type mapping table.
+     */
+    default Optional<Map<String, String>> nativeTypes(TestTable table, Map<String, Object> options) throws Exception {
+        return Optional.empty();
+    }
+
     /** The logical types the sink supports; the {@code types} group skips the others with a reason. */
     default Set<TypeRoot> supportedTypes() {
         return EnumSet.allOf(TypeRoot.class);

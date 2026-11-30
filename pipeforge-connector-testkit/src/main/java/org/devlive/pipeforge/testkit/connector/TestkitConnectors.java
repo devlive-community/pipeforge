@@ -352,7 +352,10 @@ public final class TestkitConnectors {
 
         @Override
         public OptionRule optionRule() {
-            return OptionRule.builder().required(DATASET).build();
+            return OptionRule.builder()
+                    .required(DATASET)
+                    .optional(org.devlive.pipeforge.api.capability.SaveModeOptions.ALL.toArray(Option<?>[]::new))
+                    .build();
         }
 
         @Override
@@ -361,7 +364,12 @@ public final class TestkitConnectors {
         }
     }
 
-    private static final class CollectSink implements Sink<String, String> {
+    /**
+     * Writes into an output data set, which save modes treat as its table: it may be created,
+     * dropped and emptied.
+     */
+    private static final class CollectSink
+            implements Sink<String, String>, org.devlive.pipeforge.api.capability.SupportsSaveMode {
         private static final long serialVersionUID = 1L;
         private final String dataset;
 
@@ -375,6 +383,76 @@ public final class TestkitConnectors {
         @Override
         public SinkWriter<String, String> createWriter(WriterContext context, List<String> restored) {
             return new CollectWriter(dataset);
+        }
+
+        @Override
+        public List<Plan> planSaveMode(
+                SchemaSaveMode schemaSaveMode,
+                DataSaveMode dataSaveMode,
+                List<CatalogTable> inputs,
+                SinkContext context) {
+            if (dataset == null) {
+                // created without its options, as a stand-in for another sink: no table to prepare
+                return List.of();
+            }
+            boolean exists = Datasets.exists(dataset);
+            List<Statement> statements = new ArrayList<>();
+            switch (schemaSaveMode) {
+                case CREATE_IF_NOT_EXISTS -> {
+                    if (!exists) {
+                        statements.add(new Statement(Action.CREATE, "CREATE DATASET " + dataset));
+                    }
+                }
+                case RECREATE -> {
+                    if (exists) {
+                        statements.add(new Statement(Action.DROP, "DROP DATASET " + dataset));
+                    }
+                    statements.add(new Statement(Action.CREATE, "CREATE DATASET " + dataset));
+                }
+                case ERROR_IF_EXISTS -> {
+                    if (exists) {
+                        throw metadata(org.devlive.pipeforge.common.error.ErrorCode.TABLE_EXISTS, context);
+                    }
+                    statements.add(new Statement(Action.CREATE, "CREATE DATASET " + dataset));
+                }
+                case IGNORE -> {
+                    if (!exists) {
+                        throw metadata(org.devlive.pipeforge.common.error.ErrorCode.TABLE_NOT_FOUND, context);
+                    }
+                }
+            }
+            boolean kept = exists && schemaSaveMode != SchemaSaveMode.RECREATE;
+            if (kept && dataSaveMode == DataSaveMode.TRUNCATE) {
+                statements.add(new Statement(Action.TRUNCATE, "TRUNCATE DATASET " + dataset));
+            }
+            if (kept
+                    && dataSaveMode == DataSaveMode.ERROR_IF_NOT_EMPTY
+                    && !Datasets.written(dataset).isEmpty()) {
+                throw metadata(org.devlive.pipeforge.common.error.ErrorCode.TABLE_NOT_EMPTY, context);
+            }
+            return List.of(new Plan(org.devlive.pipeforge.api.row.TableId.of(dataset), exists, statements, List.of()));
+        }
+
+        @Override
+        public void applySaveMode(List<Plan> plans, SinkContext context) {
+            for (Plan plan : plans) {
+                for (Statement statement : plan.statements()) {
+                    switch (statement.action()) {
+                        case DROP -> Datasets.drop(dataset);
+                        case CREATE -> Datasets.create(dataset);
+                        case TRUNCATE -> Datasets.truncate(dataset);
+                    }
+                }
+            }
+        }
+
+        private org.devlive.pipeforge.common.error.PipeForgeException metadata(
+                org.devlive.pipeforge.common.error.ErrorCode code, SinkContext context) {
+            return org.devlive.pipeforge.common.error.PipeForgeException.of(code)
+                    .param("table", dataset)
+                    .param("target", "the testkit")
+                    .scope(org.devlive.pipeforge.common.error.ErrorScope.node(context.nodeName()))
+                    .build();
         }
 
         @Override

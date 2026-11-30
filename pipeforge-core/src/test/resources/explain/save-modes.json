@@ -1,0 +1,450 @@
+{
+  "job" : {
+    "name" : "orders-copy",
+    "description" : null,
+    "engine" : "native",
+    "mode" : "streaming",
+    "modeDerived" : true,
+    "delivery" : "at-least-once",
+    "parallelism" : 1,
+    "timezone" : "Asia/Shanghai"
+  },
+  "variables" : { },
+  "nodes" : [
+    {
+      "id" : "src",
+      "kind" : "source",
+      "type" : "events",
+      "plugin" : "builtin",
+      "inputs" : [ ],
+      "inputsImplied" : false,
+      "parallelism" : 1,
+      "boundedness" : "unbounded",
+      "options" : [
+        {
+          "key" : "rows",
+          "value" : 10,
+          "origin" : "default",
+          "sensitive" : false
+        },
+        {
+          "key" : "table",
+          "value" : "demo.orders",
+          "origin" : "default",
+          "sensitive" : false
+        },
+        {
+          "key" : "fetch-size",
+          "value" : 100,
+          "origin" : "default",
+          "sensitive" : false
+        }
+      ],
+      "inputTables" : [ ],
+      "outputTables" : [
+        {
+          "id" : "demo.orders",
+          "columns" : [
+            {
+              "name" : "id",
+              "type" : "INT32",
+              "nullable" : false
+            },
+            {
+              "name" : "name",
+              "type" : "STRING(40)",
+              "nullable" : true
+            },
+            {
+              "name" : "channel",
+              "type" : "STRING",
+              "nullable" : true
+            }
+          ],
+          "primaryKey" : [ ],
+          "partitionKeys" : [ ]
+        }
+      ],
+      "chain" : true
+    },
+    {
+      "id" : "new",
+      "kind" : "sink",
+      "type" : "tables",
+      "plugin" : "builtin",
+      "inputs" : [
+        "src"
+      ],
+      "inputsImplied" : true,
+      "parallelism" : 1,
+      "boundedness" : null,
+      "options" : [
+        {
+          "key" : "target",
+          "value" : "dw.orders_new",
+          "origin" : "node",
+          "sensitive" : false
+        },
+        {
+          "key" : "exists",
+          "value" : false,
+          "origin" : "default",
+          "sensitive" : false
+        },
+        {
+          "key" : "rows",
+          "value" : 0,
+          "origin" : "default",
+          "sensitive" : false
+        },
+        {
+          "key" : "save-mode",
+          "value" : "CREATE_IF_NOT_EXISTS",
+          "origin" : "default",
+          "sensitive" : false
+        },
+        {
+          "key" : "data-save-mode",
+          "value" : "APPEND",
+          "origin" : "default",
+          "sensitive" : false
+        }
+      ],
+      "inputTables" : [
+        {
+          "id" : "demo.orders",
+          "columns" : [
+            {
+              "name" : "id",
+              "type" : "INT32",
+              "nullable" : false
+            },
+            {
+              "name" : "name",
+              "type" : "STRING(40)",
+              "nullable" : true
+            },
+            {
+              "name" : "channel",
+              "type" : "STRING",
+              "nullable" : true
+            }
+          ],
+          "primaryKey" : [ ],
+          "partitionKeys" : [ ]
+        }
+      ],
+      "outputTables" : [ ],
+      "chain" : true,
+      "saveModes" : [
+        {
+          "table" : "dw.orders_new",
+          "saveMode" : "CREATE_IF_NOT_EXISTS",
+          "dataSaveMode" : "APPEND",
+          "exists" : false,
+          "statements" : [
+            {
+              "action" : "create",
+              "text" : "CREATE TABLE dw.orders_new (\n  id INT32 NOT NULL,\n  name STRING(40),\n  channel STRING\n)"
+            }
+          ],
+          "warnings" : [
+            "column 'channel' has no length and is created as TEXT"
+          ]
+        }
+      ]
+    },
+    {
+      "id" : "kept",
+      "kind" : "sink",
+      "type" : "tables",
+      "plugin" : "builtin",
+      "inputs" : [
+        "src"
+      ],
+      "inputsImplied" : false,
+      "parallelism" : 1,
+      "boundedness" : null,
+      "options" : [
+        {
+          "key" : "target",
+          "value" : "dw.orders",
+          "origin" : "node",
+          "sensitive" : false
+        },
+        {
+          "key" : "exists",
+          "value" : true,
+          "origin" : "node",
+          "sensitive" : false
+        },
+        {
+          "key" : "data-save-mode",
+          "value" : "TRUNCATE",
+          "origin" : "node",
+          "sensitive" : false
+        },
+        {
+          "key" : "rows",
+          "value" : 0,
+          "origin" : "default",
+          "sensitive" : false
+        },
+        {
+          "key" : "save-mode",
+          "value" : "CREATE_IF_NOT_EXISTS",
+          "origin" : "default",
+          "sensitive" : false
+        }
+      ],
+      "inputTables" : [
+        {
+          "id" : "demo.orders",
+          "columns" : [
+            {
+              "name" : "id",
+              "type" : "INT32",
+              "nullable" : false
+            },
+            {
+              "name" : "name",
+              "type" : "STRING(40)",
+              "nullable" : true
+            },
+            {
+              "name" : "channel",
+              "type" : "STRING",
+              "nullable" : true
+            }
+          ],
+          "primaryKey" : [ ],
+          "partitionKeys" : [ ]
+        }
+      ],
+      "outputTables" : [ ],
+      "chain" : true,
+      "saveModes" : [
+        {
+          "table" : "dw.orders",
+          "saveMode" : "CREATE_IF_NOT_EXISTS",
+          "dataSaveMode" : "TRUNCATE",
+          "exists" : true,
+          "statements" : [
+            {
+              "action" : "truncate",
+              "text" : "TRUNCATE TABLE dw.orders"
+            }
+          ],
+          "warnings" : [
+            "column 'channel' has no length and is created as TEXT"
+          ]
+        }
+      ]
+    },
+    {
+      "id" : "again",
+      "kind" : "sink",
+      "type" : "tables",
+      "plugin" : "builtin",
+      "inputs" : [
+        "src"
+      ],
+      "inputsImplied" : false,
+      "parallelism" : 1,
+      "boundedness" : null,
+      "options" : [
+        {
+          "key" : "target",
+          "value" : "dw.orders_daily",
+          "origin" : "node",
+          "sensitive" : false
+        },
+        {
+          "key" : "exists",
+          "value" : true,
+          "origin" : "node",
+          "sensitive" : false
+        },
+        {
+          "key" : "save-mode",
+          "value" : "RECREATE",
+          "origin" : "node",
+          "sensitive" : false
+        },
+        {
+          "key" : "rows",
+          "value" : 0,
+          "origin" : "default",
+          "sensitive" : false
+        },
+        {
+          "key" : "data-save-mode",
+          "value" : "APPEND",
+          "origin" : "default",
+          "sensitive" : false
+        }
+      ],
+      "inputTables" : [
+        {
+          "id" : "demo.orders",
+          "columns" : [
+            {
+              "name" : "id",
+              "type" : "INT32",
+              "nullable" : false
+            },
+            {
+              "name" : "name",
+              "type" : "STRING(40)",
+              "nullable" : true
+            },
+            {
+              "name" : "channel",
+              "type" : "STRING",
+              "nullable" : true
+            }
+          ],
+          "primaryKey" : [ ],
+          "partitionKeys" : [ ]
+        }
+      ],
+      "outputTables" : [ ],
+      "chain" : true,
+      "saveModes" : [
+        {
+          "table" : "dw.orders_daily",
+          "saveMode" : "RECREATE",
+          "dataSaveMode" : "APPEND",
+          "exists" : true,
+          "statements" : [
+            {
+              "action" : "drop",
+              "text" : "DROP TABLE dw.orders_daily"
+            },
+            {
+              "action" : "create",
+              "text" : "CREATE TABLE dw.orders_daily (\n  id INT32 NOT NULL,\n  name STRING(40),\n  channel STRING\n)"
+            }
+          ],
+          "warnings" : [
+            "column 'channel' has no length and is created as TEXT"
+          ]
+        }
+      ]
+    },
+    {
+      "id" : "appended",
+      "kind" : "sink",
+      "type" : "tables",
+      "plugin" : "builtin",
+      "inputs" : [
+        "src"
+      ],
+      "inputsImplied" : false,
+      "parallelism" : 1,
+      "boundedness" : null,
+      "options" : [
+        {
+          "key" : "target",
+          "value" : "dw.orders_all",
+          "origin" : "node",
+          "sensitive" : false
+        },
+        {
+          "key" : "exists",
+          "value" : true,
+          "origin" : "node",
+          "sensitive" : false
+        },
+        {
+          "key" : "rows",
+          "value" : 0,
+          "origin" : "default",
+          "sensitive" : false
+        },
+        {
+          "key" : "save-mode",
+          "value" : "CREATE_IF_NOT_EXISTS",
+          "origin" : "default",
+          "sensitive" : false
+        },
+        {
+          "key" : "data-save-mode",
+          "value" : "APPEND",
+          "origin" : "default",
+          "sensitive" : false
+        }
+      ],
+      "inputTables" : [
+        {
+          "id" : "demo.orders",
+          "columns" : [
+            {
+              "name" : "id",
+              "type" : "INT32",
+              "nullable" : false
+            },
+            {
+              "name" : "name",
+              "type" : "STRING(40)",
+              "nullable" : true
+            },
+            {
+              "name" : "channel",
+              "type" : "STRING",
+              "nullable" : true
+            }
+          ],
+          "primaryKey" : [ ],
+          "partitionKeys" : [ ]
+        }
+      ],
+      "outputTables" : [ ],
+      "chain" : true,
+      "saveModes" : [
+        {
+          "table" : "dw.orders_all",
+          "saveMode" : "CREATE_IF_NOT_EXISTS",
+          "dataSaveMode" : "APPEND",
+          "exists" : true,
+          "statements" : [ ],
+          "warnings" : [
+            "column 'channel' has no length and is created as TEXT"
+          ]
+        }
+      ]
+    }
+  ],
+  "edges" : [
+    {
+      "from" : "src",
+      "to" : "new",
+      "partition" : "forward",
+      "specified" : false
+    },
+    {
+      "from" : "src",
+      "to" : "kept",
+      "partition" : "forward",
+      "specified" : false
+    },
+    {
+      "from" : "src",
+      "to" : "again",
+      "partition" : "forward",
+      "specified" : false
+    },
+    {
+      "from" : "src",
+      "to" : "appended",
+      "partition" : "forward",
+      "specified" : false
+    }
+  ],
+  "warnings" : [
+    "node 'new', table dw.orders_new: column 'channel' has no length and is created as TEXT",
+    "node 'kept', table dw.orders: column 'channel' has no length and is created as TEXT",
+    "node 'again', table dw.orders_daily: column 'channel' has no length and is created as TEXT",
+    "node 'appended', table dw.orders_all: column 'channel' has no length and is created as TEXT"
+  ]
+}

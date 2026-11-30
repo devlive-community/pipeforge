@@ -44,6 +44,33 @@ public final class Datasets {
         return id;
     }
 
+    /** The id of an output data set that does not exist yet, for a sink to create. */
+    public static String reserve() {
+        return "out-" + NEXT.incrementAndGet();
+    }
+
+    /** Whether an output data set exists. */
+    public static boolean exists(String id) {
+        return OUTPUTS.containsKey(id);
+    }
+
+    /** Creates an empty output data set, unless it exists. */
+    static void create(String id) {
+        OUTPUTS.putIfAbsent(id, Collections.synchronizedList(new ArrayList<>()));
+        CHANGES.putIfAbsent(id, Collections.synchronizedList(new ArrayList<>()));
+    }
+
+    /** Removes the rows of an output data set. */
+    static void truncate(String id) {
+        sink(id).clear();
+    }
+
+    /** Removes an output data set. */
+    static void drop(String id) {
+        OUTPUTS.remove(id);
+        CHANGES.remove(id);
+    }
+
     static TestTable table(String id) {
         TestTable table = INPUTS.get(id);
         if (table == null) {

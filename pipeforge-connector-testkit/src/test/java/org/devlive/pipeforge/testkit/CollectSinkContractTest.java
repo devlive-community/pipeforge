@@ -43,6 +43,11 @@ class CollectSinkContractTest extends SinkContract {
         }
 
         @Override
+        public Optional<Map<String, Object>> optionsCreating(TestTable table) {
+            return Optional.of(Map.of("dataset", Datasets.reserve()));
+        }
+
+        @Override
         public void cleanup(TestTable table, Map<String, Object> options) {
             Datasets.release((String) options.get("dataset"));
         }

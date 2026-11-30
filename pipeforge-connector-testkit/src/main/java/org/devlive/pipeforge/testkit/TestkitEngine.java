@@ -33,19 +33,24 @@ public final class TestkitEngine implements AutoCloseable {
     }
 
     public TestRun run(TestJob job, SubmitOptions options) {
-        JobHandle handle = engine.submit(job.plan(), options);
+        return run(job.name(), job.plan(), options);
+    }
+
+    /** Runs a plan made before, for a test that changes the target between planning and running. */
+    TestRun run(String name, org.devlive.pipeforge.core.plan.JobPlan plan, SubmitOptions options) {
+        JobHandle handle = engine.submit(plan, options);
         try {
             JobResult result = handle.result().get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
-            return new TestRun(job.name(), result);
+            return new TestRun(name, result);
         } catch (TimeoutException e) {
             handle.cancel();
-            throw new AssertionFailedError("Job " + job.name() + " did not end within " + TIMEOUT, e);
+            throw new AssertionFailedError("Job " + name + " did not end within " + TIMEOUT, e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             handle.cancel();
-            throw new AssertionFailedError("Interrupted while running job " + job.name(), e);
+            throw new AssertionFailedError("Interrupted while running job " + name, e);
         } catch (ExecutionException e) {
-            throw new AssertionFailedError("Job " + job.name() + " could not run", e.getCause());
+            throw new AssertionFailedError("Job " + name + " could not run", e.getCause());
         }
     }
 

@@ -17,14 +17,15 @@ from the connector itself, so a plugin only says how to prepare data and how to 
 | `checkpoint` | Sources, sinks | A [checkpoint](../concepts/checkpoint) in the middle of the work and a restore. A source reads 2,000 rows at parallelism 1 and 3, is snapshotted after 10, 50 and 90 % of them, and every instance is dropped; new ones restored from the states must read every row exactly once in all. A sink writes half, prepares its commit, is snapshotted and committed, writes on and fails before the next checkpoint; a restored writer commits the restored checkpoint again (committing must be idempotent) and writes the rest: with a committer every row exactly once, without one at least once. States go through the plugin's serializers |
 | `state-compat` | Sources, sinks | The states written by earlier versions of the plugin stay readable: each version kept in `src/test/resources/testkit-state/<plugin>/` is read with the current serializers and restored from |
 | `multi-table` | Sources and sinks that implement `SupportsMultiTable` | One node reads or writes three tables with columns of their own and different row counts, one of them empty, at parallelism 1 and 4: every table with its schema and exactly its rows, no row in a table it does not belong to, and the row counters. A connector that implements `SupportsMultiTable` must prepare several tables, or the group fails |
+| `schema` | Sinks that implement `SupportsSaveMode` | [Save modes](../concepts/save-modes): a missing table is planned as created, then created, written and kept on the next plan, its column types as the type mapping table says when the sink can describe them; `TRUNCATE` and `RECREATE` leave only the rows of the second of two runs; `ERROR_IF_EXISTS` (`PF-META-0003`), `ERROR_IF_NOT_EMPTY` (`PF-META-0004`) and `IGNORE` of a missing table (`PF-META-0001`) fail planning. A sink that implements `SupportsSaveMode` must give `optionsCreating`, or the group fails. That a run from a checkpoint runs no statements is tested in the engine |
 | `dirty` | Sinks | The target refuses some rows (NULL in a column it requires): under `dirty.policy: skip` the sink writes all other rows and reports exactly the refused ones as bad rows, with their count at the node and samples carrying a `PF-DATA-*` code, also for 25 refused rows among 10,000 at parallelism 4; under `fail` the first one fails the job with `PF-DATA-0009`; more than `max-rows` fail it with `PF-DATA-0010` |
 | `native-config` | Sources and sinks | Native options reach the client (a setting the client rejects makes the job fail with the client's message); every key the plugin controls is refused while planning with `PF-CONF-0003`; sensitive option values do not show in `explain` or in the error. A connector whose option rule has native namespaces must give the settings to try, or the group fails |
 | `transform` | Transforms | The tables derived while planning; the rows of an empty input, 1,000 rows, 1,000 rows at parallelism 4 and two input tables, compared with the transform's model and checked against the derived schema; a schema change from the source; a failing row reported at the node with a registered code |
 
 Every job that runs also checks the [row counters](../reference/metrics): `rowsRead` or
 `rowsWritten` must match the data, and the counters must reconcile. More groups (`resume`,
-`metrics`, `stream`, `schema`, …) are added to the testkit together with the engine features they
-test; `schema` (automatic table creation) comes with the save modes.
+`metrics`, `stream`, …) are added to the testkit together with the engine features they test;
+schema evolution joins the `schema` group with its milestone.
 
 ## Set up a test
 
@@ -120,7 +121,7 @@ class ConsoleSinkContractTest extends SinkContract {
 A sink whose output cannot be read back returns `Optional.empty()`; then the testkit still checks
 that the job succeeds, `rowsWritten` and the reconciliation identity.
 
-Two more hooks turn on groups for sinks that can use them:
+More hooks turn on groups for sinks that can use them:
 
 - `options(List<TestTable> tables)`: the options of one node that writes each table to its own
   target, for a sink that implements `SupportsMultiTable`; `readBack` and `cleanup` are then called
@@ -133,6 +134,24 @@ Two more hooks turn on groups for sinks that can use them:
 public Optional<Map<String, Object>> optionsRefusingNull(TestTable table, String column) throws Exception {
     database.create(TestData.requiring(table.table(), column));
     return Optional.of(Map.of("url", database.url(), "table", "testkit.items_refusable"));
+}
+```
+
+- `optionsCreating(table)`: the options that write `table` into a target table that does not exist
+  yet, for a sink that implements `SupportsSaveMode`; `cleanup` removes the created table.
+  `nativeTypes(table, options)` may describe the created table's column types by column name, which
+  the `schema` group compares with the write rows of the plugin's
+  [type mapping table](../concepts/type-mapping):
+
+```java
+@Override
+public Optional<Map<String, Object>> optionsCreating(TestTable table) {
+    return Optional.of(Map.of("url", database.url(), "table", "testkit.items_created"));
+}
+
+@Override
+public Optional<Map<String, String>> nativeTypes(TestTable table, Map<String, Object> options) throws Exception {
+    return Optional.of(database.columnTypes((String) options.get("table")));
 }
 ```
 

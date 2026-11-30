@@ -40,6 +40,7 @@ public final class SinkGroups {
                 CheckpointGroups.sinkCheckpoint(sink),
                 CheckpointGroups.sinkStateCompat(sink),
                 MultiTableGroups.sink(sink),
+                SchemaGroup.sink(sink),
                 DirtyGroup.sink(sink),
                 NativeConfigGroup.sink(sink));
     }
