@@ -56,6 +56,18 @@ abstract class PostgresSinkContract extends SinkContract {
             }
 
             @Override
+            public Optional<Map<String, Object>> optionsCreating(TestTable table) throws Exception {
+                postgres.drop(table.table().id());
+                return Optional.of(postgres.options(table.table().id()));
+            }
+
+            @Override
+            public Optional<Map<String, String>> nativeTypes(TestTable table, Map<String, Object> options)
+                    throws Exception {
+                return Optional.of(postgres.columnTypes(table.table().id()));
+            }
+
+            @Override
             public Optional<List<Row>> readBack(TestTable table, Map<String, Object> options) throws Exception {
                 return Optional.of(postgres.rows(table.table()));
             }

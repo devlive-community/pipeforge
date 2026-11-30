@@ -1,17 +1,17 @@
 ---
 title: PostgreSQL Sink
-description: 按批次把行插入已有的 PostgreSQL 表，支持重试，并逐行定位坏行。
+description: 按批次把行插入 PostgreSQL 表，表不存在时自动创建，支持重试，并逐行定位坏行。
 order: 30
 template: plugin
 ---
 
 ## 简介
 
-PostgreSQL Sink（`type: jdbc-postgres`）通过 JDBC 把输入的行插入一张已有的 PostgreSQL 表。它按批次写入，每个批次一个独立事务，驱动把批次作为多行插入发送。
+PostgreSQL Sink（`type: jdbc-postgres`）通过 JDBC 把输入的行插入一张 PostgreSQL 表，表不存在时会自动创建。它按批次写入，每个批次一个独立事务，驱动把批次作为多行插入发送。
 因暂时性原因失败的批次会重试；含有 PostgreSQL 拒绝的行的批次会被拆分，直到找出这些行，它们按作业的脏数据策略处理。
 
 适用于把任意数据源的数据装载到 PostgreSQL，或者配合 [PostgreSQL Source](../source/postgres) 在 PostgreSQL 数据库之间复制。
-upsert、自动建表和 Schema 变更在后续里程碑提供。
+upsert 和表的 Schema 变更在后续里程碑提供。
 
 ## 能力
 
@@ -23,7 +23,7 @@ upsert、自动建表和 Schema 变更在后续里程碑提供。
 
 ## 快速开始
 
-建好目标表，然后：
+运行作业；目标表不存在时 Sink 会创建它：
 
 ```yaml
 version: 1
@@ -49,8 +49,10 @@ sink:
 
 ## 前置条件
 
-- **目标表。** 输入的每一列都必须在表中存在，按名称匹配（先精确匹配，否则忽略大小写）；输入中没有的列取默认值。
-- **对 Schema 有 `USAGE`、对表有 `INSERT` 权限的用户**，以及 Master 和 Worker 到数据库的网络连通。驱动随插件提供。
+- **目标表，或者建表的权限。** 已有的表中必须包含输入的每一列，按名称匹配（先精确匹配，否则忽略大小写）；输入中没有的列取默认值。
+  不存在的表会被创建（见[创建目标表](#创建目标表)）。
+- **对 Schema 有 `USAGE`、对表有 `INSERT` 权限的用户**；建表需要对 Schema 有 `CREATE`，`save-mode: RECREATE` 需要是表的所有者，`data-save-mode: TRUNCATE` 需要 `TRUNCATE` 权限；
+  以及 Master 和 Worker 到数据库的网络连通。驱动随插件提供。
 
 ## 数据源配置
 
@@ -62,7 +64,42 @@ sink:
 
 写入时按映射把值写进目标表的列，每一列的写入器在写第一批数据时生成一次。写入不带时区的列时，瞬时值（`TIMESTAMP_LTZ`）取作业
 `env.timezone` 下的本地时间；把本地 `TIMESTAMP` 写入带时区的列时，按该时区解释。`type.lossy`、`type.string-length-unit` 和 `type-hints`
-在计划阶段校验；Sink 能够建表（随保存模式加入）后，由它们决定所建表的原生类型（见[类型映射](../../concepts/type-mapping)）。
+在计划阶段校验，并决定 Sink 所建表的原生类型（见[类型映射](../../concepts/type-mapping)）。
+
+### 创建目标表
+
+Sink 用[写入模式](../../concepts/save-modes)准备目标表（`save-mode`，默认 `CREATE_IF_NOT_EXISTS`；`data-save-mode`，默认 `APPEND`），
+时机是不从 checkpoint 启动的运行在首次写入之前。它创建的表：
+
+- 按输入的顺序包含各列，类型按[类型映射](#类型映射)并经 `type-hints` 覆盖：`STRING(n)` 为 `varchar(n)`，没有长度的 `STRING` 为 `text`，
+  `TIMESTAMP_LTZ` 为 `timestamptz(p)`，`ARRAY` 为其元素类型的数组，例如 `int4[]`；
+- 不允许 NULL 的列和主键列为 `NOT NULL`，并带主键；
+- 名称保持输入中的大小写并加引号：列 `CustomerName` 仍是 `"CustomerName"`；
+- 为表和每个带注释的列各执行一条 `COMMENT ON`。
+
+`create-table-options` 接受 `tablespace` 和存储参数（小写）：
+
+```yaml
+sink:
+  - id: out
+    type: jdbc-postgres
+    url: jdbc:postgresql://db.example.com:5432/dw
+    table: dw.orders
+    create-table-options: { fillfactor: 70, tablespace: fast }
+```
+
+```text
+CREATE TABLE "dw"."orders" (
+  "id" bigint NOT NULL,
+  "note" text,
+  "paid_at" timestamptz(6),
+  PRIMARY KEY ("id")
+) WITH (fillfactor = 70) TABLESPACE "fast"
+COMMENT ON TABLE "dw"."orders" IS 'orders of the shop'
+```
+
+`ddl-template` 替换 `CREATE TABLE` 语句，可以使用 `${table}`、`${columns}`、`${primaryKey}` 和 `${comment}`；此时除非模板自己写出注释，否则不带注释。
+`pipeforge run job.yaml --dry-run` 显示这些语句而不执行。
 
 ## 节点选项
 
@@ -179,6 +216,8 @@ Sink 报告标准的 Sink 指标：`rowsWritten`、写入速率、写入队列�
 |---|---|
 | `PF-META-0001` | 目标表不存在，或者用户看不到它 |
 | `PF-META-0002` | 目标表缺少输入中的某一列；添加该列，或者用 Transform 映射列 |
+| `PF-META-0003`、`PF-META-0004` | `save-mode: ERROR_IF_EXISTS` 时表已存在，或 `data-save-mode: ERROR_IF_NOT_EMPTY` 时表中已有数据 |
+| `PF-META-0005` | 建表、删表或清空表失败，例如对 Schema 没有 `CREATE` 权限，或表空间不存在；消息中带有该语句 |
 | `PF-PLAN-0012` | 有多张表进入这个 Sink；为每张表配置一个 Sink |
 | `PF-DATA-0009` | PostgreSQL 拒绝了某一行（过长、超出范围、不符合列类型、重复键），消息中带有 PostgreSQL 的原因。修正数据或表，或者设置 `env.dirty.policy: skip` |
 | `PF-DATA-0010` | 被拒绝的行数超过了 `env.dirty.max-rows` |
@@ -187,7 +226,7 @@ Sink 报告标准的 Sink 指标：`rowsWritten`、写入速率、写入队列�
 ## 已知限制
 
 - Writer 在 [checkpoint](../../concepts/checkpoint) 中不保存状态：恢复后，最近一个 checkpoint 之后写入的行会再写一次，只有 upsert 写入时才不受影响。
-- 只支持插入：暂不支持 upsert、更新和删除，表必须已经存在。
+- 只支持插入：暂不支持 upsert、更新和删除。写入模式不会修改已有表的列。
 - 每个 Sink 节点只写一张表。
 - 至少一次；精确一次在后续里程碑提供。
 - 尚未验证 PostgreSQL 12、13、15 和 17。

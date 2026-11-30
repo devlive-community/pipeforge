@@ -139,7 +139,7 @@ sink:
 
 - `OVERWRITE_PARTITION` 在之后的版本提供，`UPSERT` 随 upsert 写入提供。
 - 配置 `on-failure: rollback` 时，`RECREATE` 和 `TRUNCATE` 将改为通过暂存表实现，失败的运行不改变目标表；在此之前，失败的运行会让目标表为空或只有部分数据。
-- 内置 Sink 中 [MySQL Sink](../plugins/sink/mysql) 支持写入模式；PostgreSQL Sink 随后提供。
+- 内置 Sink 中 [MySQL Sink](../plugins/sink/mysql) 和 [PostgreSQL Sink](../plugins/sink/postgres) 支持写入模式。
 
 ## 版本
 

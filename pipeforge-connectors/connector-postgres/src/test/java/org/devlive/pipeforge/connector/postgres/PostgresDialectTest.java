@@ -125,4 +125,34 @@ class PostgresDialectTest {
         assertThat(org.devlive.pipeforge.connector.jdbc.JdbcTypeMappings.mismatches(DIALECT, table))
                 .isEmpty();
     }
+
+    @Test
+    void createsTablesWithStorageParametersTablespaceAndCommentStatements() {
+        var table = new org.devlive.pipeforge.connector.jdbc.JdbcTableDefinition(
+                org.devlive.pipeforge.api.row.TableId.of("dw", "Orders"),
+                java.util.List.of(
+                        new org.devlive.pipeforge.connector.jdbc.JdbcTableDefinition.ColumnDefinition(
+                                "id", "bigint", false, "the order's id"),
+                        new org.devlive.pipeforge.connector.jdbc.JdbcTableDefinition.ColumnDefinition(
+                                "CustomerName", "varchar(40)", true, null),
+                        new org.devlive.pipeforge.connector.jdbc.JdbcTableDefinition.ColumnDefinition(
+                                "paid_at", "timestamptz(6)", true, null)),
+                java.util.List.of("id"),
+                "orders",
+                java.util.Map.of("FillFactor", "70", "tablespace", "fast", "toast.autovacuum_enabled", "false"));
+        assertThat(new PostgresDialect().createTable(table))
+                .containsExactly(
+                        "CREATE TABLE \"dw\".\"Orders\" (\n"
+                                + "  \"id\" bigint NOT NULL,\n"
+                                + "  \"CustomerName\" varchar(40),\n"
+                                + "  \"paid_at\" timestamptz(6),\n"
+                                + "  PRIMARY KEY (\"id\")\n"
+                                + ") WITH (fillfactor = 70, toast.autovacuum_enabled = false) TABLESPACE \"fast\"",
+                        "COMMENT ON TABLE \"dw\".\"Orders\" IS 'orders'",
+                        "COMMENT ON COLUMN \"dw\".\"Orders\".\"id\" IS 'the order''s id'");
+        assertThat(new PostgresDialect().checkTableOptions(java.util.Map.of("fillfactor", "70")))
+                .isNull();
+        assertThat(new PostgresDialect().checkTableOptions(java.util.Map.of("fill factor", "70")))
+                .contains("neither tablespace nor a storage parameter");
+    }
 }

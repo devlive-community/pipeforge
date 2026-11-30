@@ -1,20 +1,20 @@
 ---
 title: PostgreSQL sink
-description: Insert rows into an existing PostgreSQL table in batches, with retries and bad rows located one by one.
+description: Insert rows into a PostgreSQL table in batches, creating it when missing, with retries and bad rows located one by one.
 order: 30
 template: plugin
 ---
 
 ## Introduction
 
-The PostgreSQL sink (`type: jdbc-postgres`) inserts the rows of its input into an existing PostgreSQL
-table over JDBC. It writes in batches, each in a transaction of its own, which the driver sends as
+The PostgreSQL sink (`type: jdbc-postgres`) inserts the rows of its input into a PostgreSQL table over
+JDBC, and creates the table when it is missing. It writes in batches, each in a transaction of its own, which the driver sends as
 multi-row inserts. A batch that fails for a passing reason is tried again; a batch with rows
 PostgreSQL refuses is split until those rows are found, and they follow the job's dirty data policy.
 
 Use it to load data from any source into PostgreSQL, or to copy between PostgreSQL databases with the
-[PostgreSQL source](../source/postgres). Upsert, creating the table and changing its schema come in
-later milestones.
+[PostgreSQL source](../source/postgres). Upsert and changing the schema of a table come in later
+milestones.
 
 ## Capabilities
 
@@ -26,7 +26,7 @@ later milestones.
 
 ## Quick start
 
-Create the target table, then:
+Run the job; the sink creates the target table if it does not exist:
 
 ```yaml
 version: 1
@@ -52,10 +52,13 @@ sink:
 
 ## Prerequisites
 
-- **The target table.** Every column of the input must exist in it, matched by name (exactly, else
-  ignoring case); columns of the table that the input lacks get their defaults.
-- **A user with `USAGE` on the schema and `INSERT` on the table**, and network access from the
-  master and the workers. The driver comes with the plugin.
+- **The target table, or the right to create it.** In an existing table every column of the input
+  must exist, matched by name (exactly, else ignoring case); columns of the table that the input
+  lacks get their defaults. A missing table is created (see
+  [creating the target table](#creating-the-target-table)).
+- **A user with `USAGE` on the schema and `INSERT` on the table**, `CREATE` on the schema to create
+  it, ownership of the table for `save-mode: RECREATE` and `TRUNCATE` for `data-save-mode:
+  TRUNCATE`, and network access from the master and the workers. The driver comes with the plugin.
 
 ## Data source configuration
 
@@ -71,8 +74,46 @@ Values are written into the columns of the target as the mapping says, with one 
 column when the first batch is written. An instant (`TIMESTAMP_LTZ`) written into a column without
 a time zone is the local time of the job's `env.timezone`; a local `TIMESTAMP` written into a column
 with one is taken in that zone. `type.lossy`, `type.string-length-unit` and `type-hints` are
-checked while planning; they choose native types once the sink creates tables, which arrives with
-save modes (see [type mapping](../../concepts/type-mapping)).
+checked while planning, and choose the native types of the tables the sink creates (see
+[type mapping](../../concepts/type-mapping)).
+
+### Creating the target table
+
+The sink prepares its table with [save modes](../../concepts/save-modes) (`save-mode`, by default
+`CREATE_IF_NOT_EXISTS`, and `data-save-mode`, by default `APPEND`), before the first write of a run
+that does not start from a checkpoint. A table it creates gets:
+
+- the columns of the input in their order, with the types of the [type mapping](#type-mapping) after
+  `type-hints`: a `STRING(n)` is `varchar(n)` and an unbounded `STRING` `text`, a `TIMESTAMP_LTZ`
+  `timestamptz(p)`, an `ARRAY` an array of its element's type such as `int4[]`;
+- `NOT NULL` for columns that do not allow NULL and for the primary key, and the primary key;
+- names in the case the input has them, quoted: a column `CustomerName` stays `"CustomerName"`;
+- a `COMMENT ON` statement for the table and for every column with a comment.
+
+`create-table-options` takes `tablespace` and storage parameters, in lower case:
+
+```yaml
+sink:
+  - id: out
+    type: jdbc-postgres
+    url: jdbc:postgresql://db.example.com:5432/dw
+    table: dw.orders
+    create-table-options: { fillfactor: 70, tablespace: fast }
+```
+
+```text
+CREATE TABLE "dw"."orders" (
+  "id" bigint NOT NULL,
+  "note" text,
+  "paid_at" timestamptz(6),
+  PRIMARY KEY ("id")
+) WITH (fillfactor = 70) TABLESPACE "fast"
+COMMENT ON TABLE "dw"."orders" IS 'orders of the shop'
+```
+
+`ddl-template` replaces the `CREATE TABLE` statement, with `${table}`, `${columns}`,
+`${primaryKey}` and `${comment}`; comments are then left out unless the template writes them.
+`pipeforge run job.yaml --dry-run` shows the statements without running them.
 
 ## Node options
 
@@ -204,6 +245,8 @@ The sink reports the standard sink metrics: `rowsWritten`, the write rate, the w
 |---|---|
 | `PF-META-0001` | The target table does not exist or the user cannot see it |
 | `PF-META-0002` | An input column is missing from the target table; add it or map the columns with a transform |
+| `PF-META-0003`, `PF-META-0004` | The table exists under `save-mode: ERROR_IF_EXISTS`, or has rows under `data-save-mode: ERROR_IF_NOT_EMPTY` |
+| `PF-META-0005` | Creating, dropping or emptying the table failed, for example without `CREATE` on the schema or for an unknown tablespace; the message has the statement |
 | `PF-PLAN-0012` | More than one table comes into the sink; give each table a sink of its own |
 | `PF-DATA-0009` | PostgreSQL refused a row (too long, out of range, not of the column's type, duplicate key); the message has PostgreSQL's reason. Fix the data or the table, or set `env.dirty.policy: skip` |
 | `PF-DATA-0010` | More rows were refused than `env.dirty.max-rows` allows |
@@ -212,7 +255,8 @@ The sink reports the standard sink metrics: `rowsWritten`, the write rate, the w
 ## Known limitations
 
 - The writer keeps no state in a [checkpoint](../../concepts/checkpoint): after a restore, rows written after the last checkpoint are written again, which is harmless only with upserts.
-- Inserts only: no upsert, update or delete yet, and the table must exist.
+- Inserts only: no upsert, update or delete yet. Save modes do not change the columns of a table
+  that exists.
 - One table per sink node.
 - At least once; exactly-once comes in a later milestone.
 - PostgreSQL 12, 13, 15 and 17 are not verified yet.

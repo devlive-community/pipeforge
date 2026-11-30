@@ -76,6 +76,69 @@ public final class PostgresDialect extends AbstractJdbcDialect {
         return new PostgresTypes(name(), settings);
     }
 
+    private static final java.util.regex.Pattern PARAMETER = java.util.regex.Pattern.compile("[a-z][a-z0-9_.]*");
+    private static final java.util.regex.Pattern PLAIN_VALUE = java.util.regex.Pattern.compile("[A-Za-z0-9_.]+");
+
+    /**
+     * {@code CREATE TABLE} with the columns and the primary key, {@code WITH (...)} for the storage
+     * parameters of {@code create-table-options} and {@code TABLESPACE} for its {@code tablespace},
+     * then one {@code COMMENT ON} for the table and for every column with a comment. Names keep
+     * their case: they are quoted as the input has them.
+     */
+    @Override
+    public java.util.List<String> createTable(org.devlive.pipeforge.connector.jdbc.JdbcTableDefinition table) {
+        java.util.List<String> lines = new java.util.ArrayList<>();
+        table.columns().forEach(c -> lines.add("  " + columnDefinition(c)));
+        if (!table.primaryKey().isEmpty()) {
+            lines.add("  " + primaryKey(table.primaryKey()));
+        }
+        String name = quote(table.table());
+        StringBuilder create = new StringBuilder("CREATE TABLE ")
+                .append(name)
+                .append(" (\n")
+                .append(String.join(",\n", lines))
+                .append("\n)");
+        Map<String, String> options = new java.util.TreeMap<>();
+        table.options().forEach((key, value) -> options.put(key.strip().toLowerCase(java.util.Locale.ROOT), value));
+        String tablespace = options.remove("tablespace");
+        if (!options.isEmpty()) {
+            java.util.List<String> parameters = new java.util.ArrayList<>();
+            options.forEach((key, value) ->
+                    parameters.add(key + " = " + (PLAIN_VALUE.matcher(value).matches() ? value : literal(value))));
+            create.append(" WITH (").append(String.join(", ", parameters)).append(')');
+        }
+        if (tablespace != null) {
+            create.append(" TABLESPACE ").append(quote(tablespace));
+        }
+        java.util.List<String> statements = new java.util.ArrayList<>();
+        statements.add(create.toString());
+        if (table.comment() != null && !table.comment().isEmpty()) {
+            statements.add("COMMENT ON TABLE " + name + " IS " + literal(table.comment()));
+        }
+        for (var column : table.columns()) {
+            if (column.comment() != null && !column.comment().isEmpty()) {
+                statements.add(
+                        "COMMENT ON COLUMN " + name + "." + quote(column.name()) + " IS " + literal(column.comment()));
+            }
+        }
+        return java.util.List.copyOf(statements);
+    }
+
+    /** {@code tablespace} and storage parameters such as {@code fillfactor}, in lower case. */
+    @Override
+    public @Nullable String checkTableOptions(Map<String, String> options) {
+        for (Map.Entry<String, String> option : options.entrySet()) {
+            String key = option.getKey().strip().toLowerCase(java.util.Locale.ROOT);
+            if (!PARAMETER.matcher(key).matches()) {
+                return "'" + option.getKey() + "' is neither tablespace nor a storage parameter";
+            }
+            if (option.getValue() == null || option.getValue().isBlank()) {
+                return "table option '" + option.getKey() + "' has no value";
+            }
+        }
+        return null;
+    }
+
     /** The driver streams a result only inside a transaction, with a fetch size. */
     @Override
     public void prepareStreaming(Connection connection, Statement statement, int fetchSize) throws SQLException {

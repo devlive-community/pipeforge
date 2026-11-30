@@ -166,8 +166,8 @@ rows.
 - With `on-failure: rollback`, `RECREATE` and `TRUNCATE` will go through a staging table so that
   a failed run leaves the target as it was; until then a failed run leaves the target empty or
   with part of the rows.
-- Of the built-in sinks, the [MySQL sink](../plugins/sink/mysql) has save modes; the PostgreSQL
-  sink follows.
+- Of the built-in sinks, the [MySQL](../plugins/sink/mysql) and
+  [PostgreSQL](../plugins/sink/postgres) sinks have save modes.
 
 ## Version history
 

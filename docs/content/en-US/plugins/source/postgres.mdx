@@ -15,7 +15,8 @@ without holding a result in memory.
 Use it to copy a PostgreSQL schema or some of its tables into another system, to load tables into a
 data lake or warehouse each day, or to feed a query result to a pipeline. Changes as they happen
 (CDC) come in a later milestone. The same plugin writes into PostgreSQL with the
-[PostgreSQL sink](../sink/postgres).
+[PostgreSQL sink](../sink/postgres), which creates a missing target table from what the source
+reads, with its primary key and comments.
 
 ## Capabilities
 

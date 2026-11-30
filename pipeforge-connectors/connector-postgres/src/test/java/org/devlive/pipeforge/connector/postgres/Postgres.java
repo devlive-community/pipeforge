@@ -141,6 +141,43 @@ final class Postgres {
         return rows;
     }
 
+    /**
+     * The column types of {@code table} as {@code format_type} prints them, in the names of the
+     * mapping table: {@code varchar}, {@code timestamp(p)}, {@code timestamptz(p)}, {@code int4[]}.
+     */
+    Map<String, String> columnTypes(TableId table) throws SQLException {
+        Map<String, String> types = new java.util.LinkedHashMap<>();
+        try (Connection connection = connect();
+                java.sql.PreparedStatement query = connection.prepareStatement("SELECT attname,"
+                        + " format_type(atttypid, atttypmod) FROM pg_attribute WHERE attrelid = ?::regclass AND"
+                        + " attnum > 0 AND NOT attisdropped ORDER BY attnum")) {
+            query.setString(1, DIALECT.quote(table));
+            try (java.sql.ResultSet rs = query.executeQuery()) {
+                while (rs.next()) {
+                    types.put(rs.getString(1), mappingName(rs.getString(2)));
+                }
+            }
+        }
+        return types;
+    }
+
+    static String mappingName(String formatted) {
+        String type = formatted
+                .replace("character varying", "varchar")
+                .replaceFirst("^timestamp(\\(\\d+\\))? with time zone", "timestamptz$1")
+                .replaceFirst("^timestamp(\\(\\d+\\))? without time zone", "timestamp$1")
+                .replaceFirst("^time(\\(\\d+\\))? without time zone", "time$1");
+        return switch (type) {
+            case "boolean[]" -> "bool[]";
+            case "smallint[]" -> "int2[]";
+            case "integer[]" -> "int4[]";
+            case "bigint[]" -> "int8[]";
+            case "real[]" -> "float4[]";
+            case "double precision[]" -> "float8[]";
+            default -> type;
+        };
+    }
+
     void drop(TableId table) throws SQLException {
         if (table.database() != null) {
             execute("CREATE SCHEMA IF NOT EXISTS " + DIALECT.quote(table.database()));
