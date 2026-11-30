@@ -18,7 +18,7 @@ import org.devlive.pipeforge.connector.jdbc.JdbcTableDefinition;
  * The MySQL sink: the JDBC sink with save modes, which warns while planning about a key column of a
  * type MySQL cannot index as a whole, such as an unbounded string created as {@code LONGTEXT}.
  */
-final class MySqlSink extends JdbcSaveModeSink {
+final class MySqlSink extends JdbcSaveModeSink implements org.devlive.pipeforge.api.capability.SupportsMultiTable {
 
     private static final long serialVersionUID = 1L;
 

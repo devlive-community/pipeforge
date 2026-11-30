@@ -8,7 +8,7 @@ template: plugin
 ## Introduction
 
 The MySQL sink (`type: jdbc-mysql`) inserts the rows of its input into a MySQL table over JDBC,
-and creates the table when it is missing. It writes in batches, each in a transaction of its own, which Connector/J sends as multi-row
+or into one table per input table when many come in, and creates a table when it is missing. It writes in batches, each in a transaction of its own, which Connector/J sends as multi-row
 inserts. A batch that fails for a passing reason is tried again; a batch with rows MySQL refuses is
 split until those rows are found, and they follow the job's dirty data policy.
 
@@ -122,6 +122,45 @@ with `${table}`, `${columns}`, `${primaryKey}` and `${comment}`:
 `pipeforge run job.yaml --dry-run` shows the statement without running it. A primary key column that
 would be `LONGTEXT`, `LONGBLOB` or `JSON` is a warning while planning, since MySQL cannot index it as
 a whole; give it a length in the source or a type hint.
+
+### Many tables
+
+When many tables come in, for example from a MySQL source with `tables.include`, the sink writes
+each into a table of its own. `table` names the targets after the inputs with `${db}`, `${schema}`
+and `${table}`, the parts of the input table's name:
+
+```yaml
+source:
+  - id: src
+    type: jdbc-mysql
+    url: jdbc:mysql://src.example.com:3306/shop
+    tables.include: ["shop\\..*"]
+sink:
+  - id: out
+    type: jdbc-mysql
+    url: jdbc:mysql://dw.example.com:3306/ods
+    table: ods.${table}          # shop.orders -> ods.orders, shop.people -> ods.people
+    max-open-tables: 32
+    table.failure-policy: skip
+```
+
+- Each table has its own insert statement and batches. The save mode prepares each target on its
+  own, so the first run creates every missing table from its input table; the target database must
+  exist.
+- A task keeps at most `max-open-tables` tables open (64 by default). Opening one more flushes the
+  table used longest ago, and a table that gets no rows for `table-writer-idle` (10 minutes) is
+  flushed too. All tables of a task share one connection, so the number of connections does not
+  grow with the number of tables.
+- `table` must contain `${table}`, and two input tables may not end in one target; merging tables
+  comes with the `router` transform. A name part the input lacks, such as `${schema}` for MySQL
+  tables, is refused while planning.
+- `table.failure-policy: skip` leaves out a table the sink cannot write, for example one the user
+  may not insert into, and writes the others; the run's
+  [table metrics](../../reference/metrics#table-metrics) show it as `SKIPPED` with MySQL's reason.
+  A lost connection, a transient error that outlasts the retries, and bad rows still go the usual
+  way: the job fails, or the rows follow the dirty data policy.
+- With many tables the sink keeps no [progress table](#progress-table): `resume.progress-table: on`
+  is refused, and `auto` writes without one.
 
 ## Node options
 
@@ -255,7 +294,7 @@ The sink reports the standard sink metrics: `rowsWritten`, the write rate, the w
 | `PF-META-0002` | An input column is missing from the target table; add it or map the columns with a transform |
 | `PF-META-0003`, `PF-META-0004` | The table exists under `save-mode: ERROR_IF_EXISTS`, or has rows under `data-save-mode: ERROR_IF_NOT_EMPTY` |
 | `PF-META-0005` | Creating, dropping or emptying the table failed, for example without `CREATE` or `DROP`, or for a key MySQL cannot index (error 1170); the message has the statement |
-| `PF-PLAN-0012` | More than one table comes into the sink; give each table a sink of its own |
+| `PF-PLAN-0012` | Many tables come in, but `table` names one target or two inputs end in the same target; name the targets with `${table}` |
 | `PF-DATA-0009` | MySQL refused a row (too long, out of range, duplicate key); the message has MySQL's reason. Fix the data or the table, or set `env.dirty.policy: skip` |
 | `PF-DATA-0010` | More rows were refused than `env.dirty.max-rows` allows |
 | `PF-CONN-0001`, `PF-AUTH-0001` | See the [MySQL source](../source/mysql#errors-and-troubleshooting) |
@@ -265,8 +304,8 @@ The sink reports the standard sink metrics: `rowsWritten`, the write rate, the w
 - The writer keeps no state in a [checkpoint](../../concepts/checkpoint): after a restore, rows written after the last checkpoint are written again, which is harmless only with upserts.
 - Inserts only: no upsert, update or delete yet (M4). Save modes do not change the columns of a
   table that exists.
-- One table per sink node: to copy the many tables of a source (`tables.include`), give each
-  table a sink of its own until the sink writes many tables.
+- With many tables, every table is written into a table of its own: merging tables into one waits
+  for the `router` transform, and there is no progress table.
 - At least once: exactly-once with XA transactions arrives in M4.
 - MySQL 5.7 is not verified yet.
 

@@ -32,6 +32,7 @@ public final class MySqlSinkFactory implements SinkFactory {
     @Override
     public OptionRule optionRule() {
         return JdbcOptions.sinkRule(JdbcOptions.SAVE_MODES.toArray(Option<?>[]::new))
+                .optional(org.devlive.pipeforge.api.sink.MultiTableOptions.ALL.toArray(Option<?>[]::new))
                 .build();
     }
 

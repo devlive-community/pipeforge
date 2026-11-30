@@ -53,6 +53,19 @@ abstract class MySqlSinkContract extends SinkContract {
             }
 
             @Override
+            public Optional<Map<String, Object>> options(List<TestTable> tables) throws Exception {
+                for (TestTable table : tables) {
+                    mysql.drop(table.table().id());
+                    mysql.create(table.table(), List.of());
+                }
+                // one open table at a time, so that the tables close and open again on one connection
+                Map<String, Object> options = new java.util.HashMap<>(
+                        mysql.options(org.devlive.pipeforge.api.row.TableId.of("testkit", "${table}")));
+                options.put("max-open-tables", 1);
+                return Optional.of(options);
+            }
+
+            @Override
             public Optional<Map<String, Object>> optionsCreating(TestTable table) throws Exception {
                 mysql.drop(table.table().id());
                 return Optional.of(mysql.options(table.table().id()));
