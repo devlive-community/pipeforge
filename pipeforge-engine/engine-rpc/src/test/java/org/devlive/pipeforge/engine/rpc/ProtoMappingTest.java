@@ -94,6 +94,40 @@ class ProtoMappingTest {
     }
 
     @Test
+    void tablesOfTasksAndJobs() throws IOException {
+        TaskMetricsSnapshot metrics = new TaskMetricsSnapshot(
+                List.of(),
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                List.of(),
+                0,
+                List.of(),
+                List.of(
+                        new TableSnapshot("src", "db.a", 10, 0, null, null, false),
+                        new TableSnapshot("out", "db.b", 3, 2, "PF-SINK-0001", "duplicate key", false),
+                        new TableSnapshot("src", "db.c", 0, 0, null, "access denied", true)));
+        var bytes = ProtoMapping.toProto(metrics).toByteArray();
+        assertThat(ProtoMapping.fromProto(TaskMetrics.parseFrom(bytes)).tables())
+                .isEqualTo(metrics.tables());
+
+        for (var state : org.devlive.pipeforge.engine.api.TableMetrics.State.values()) {
+            var table = new org.devlive.pipeforge.engine.api.TableMetrics(
+                    "out", "db.a", 7, 2.5, 1, "PF-SINK-0001", null, state);
+            var proto = org.devlive.pipeforge.engine.rpc.proto.TableMetrics.parseFrom(
+                    ProtoMapping.toProto(table).toByteArray());
+            assertThat(ProtoMapping.jobTable(proto)).isEqualTo(table);
+        }
+    }
+
+    @Test
     void errorsKeepCodeParametersScopeKindAndCauses() throws IOException {
         PipeForgeException error = PipeForgeException.of(ErrorCode.OPTION_INVALID)
                 .param("option", "rows")

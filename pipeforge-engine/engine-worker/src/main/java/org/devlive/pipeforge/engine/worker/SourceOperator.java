@@ -46,11 +46,12 @@ final class SourceOperator {
             int parallelism,
             JobMasterGateway master,
             PluginThreads threads,
-            java.util.function.Function<String, java.nio.file.Path> work) {
+            java.util.function.Function<String, java.nio.file.Path> work,
+            TableCounters tables) {
         this.node = node;
         this.call = call;
         this.context = new TaskReaderContext(
-                job, task, parallelism, node.id(), call.classLoader(), master, threads.factory(call), work);
+                job, task, parallelism, node.id(), call.classLoader(), master, threads.factory(call), work, tables);
     }
 
     @SuppressWarnings("unchecked")
@@ -225,8 +226,14 @@ final class SourceOperator {
             ClassLoader classLoader,
             JobMasterGateway master,
             java.util.concurrent.ThreadFactory threadFactory,
-            java.util.function.Function<String, java.nio.file.Path> work)
+            java.util.function.Function<String, java.nio.file.Path> work,
+            TableCounters tables)
             implements ReaderContext {
+
+        @Override
+        public void reportTableSkipped(org.devlive.pipeforge.api.row.TableId table, Throwable error) {
+            tables.skipped(table, String.valueOf(error.getMessage()));
+        }
 
         @Override
         public java.nio.file.Path workDirectory() {

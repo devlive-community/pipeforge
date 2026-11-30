@@ -66,6 +66,12 @@ task finishes. An enumerator that knows how many splits it makes in all returns 
 `SplitEnumerator.totalSplits()`, which the engine asks after every call; without it, the total is
 the splits assigned so far.
 
+A plugin that leaves a table out under `table.failure-policy: skip` reports it with
+`reportTableSkipped(table, error)` on its `ReaderContext`, `WriterContext` or `EnumeratorContext`
+(`@Evolving`): the run's [table metrics](../reference/metrics#table-metrics) then show the table as
+`SKIPPED` with the error's message. The engine counts the rows of every table itself; engines
+without table metrics ignore the call.
+
 ### Where the enumerator runs
 
 The enumerator runs in the job master, not on the workers, under these rules:

@@ -114,7 +114,8 @@ final class SinkOperator implements ChainOutput {
                 jobId,
                 node.id(),
                 restoredCheckpointId,
-                work);
+                work,
+                (table, error) -> metrics.tables.skipped(table, String.valueOf(error.getMessage())));
         List<Object> states = new ArrayList<>(restored.size());
         if (!restored.isEmpty()) {
             VersionedSerializer<Object> serializer =
@@ -297,9 +298,11 @@ final class SinkOperator implements ChainOutput {
                 if (dirty.skipped(e, row, node.id(), metrics)) {
                     return;
                 }
+                metrics.tables.failed(row.table(), e.code().id(), e.getMessage());
                 throw e;
             }
             metrics.rowsOut.increment();
+            metrics.tables.row(row.table());
         } else if (item instanceof Progress marker) {
             var keeping = java.util.Objects.requireNonNull(progress);
             call.run(
@@ -404,6 +407,7 @@ final class SinkOperator implements ChainOutput {
             throw error;
         }
         metrics.rowsOut.decrement();
+        metrics.tables.unrow(row.table());
     }
 
     record TaskWriterContext(
@@ -416,8 +420,14 @@ final class SinkOperator implements ChainOutput {
             String jobId,
             String nodeId,
             long restoredCheckpointId,
-            java.util.function.Function<String, java.nio.file.Path> work)
+            java.util.function.Function<String, java.nio.file.Path> work,
+            java.util.function.BiConsumer<org.devlive.pipeforge.api.row.TableId, Throwable> skipped)
             implements WriterContext {
+
+        @Override
+        public void reportTableSkipped(org.devlive.pipeforge.api.row.TableId table, Throwable error) {
+            skipped.accept(table, error);
+        }
 
         @Override
         public java.nio.file.Path workDirectory() {

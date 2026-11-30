@@ -33,4 +33,12 @@ public interface EnumeratorContext<SplitT extends SourceSplit> {
 
     /** Tells a reader that it will not get more splits. */
     void signalNoMoreSplits(int readerId);
+
+    /**
+     * Reports that the plugin left {@code table} out under {@code table.failure-policy: skip}, with
+     * the error that made it: the run's metrics mark the table as skipped. Engines without table
+     * metrics ignore it.
+     */
+    @org.devlive.pipeforge.api.annotation.Evolving
+    default void reportTableSkipped(org.devlive.pipeforge.api.row.TableId table, Throwable error) {}
 }

@@ -204,6 +204,9 @@ message JobMetrics {
   int64 checkpoint_failures = 30;           // 连续失败的 checkpoint 数，完成一个后归零
   repeated SubtaskMetrics subtasks = 31;    // M3：每个 Task 一项
   repeated EdgeMetrics edges = 32;          // M3：按边汇总
+  repeated TableMetrics tables = 33;        // M3：按节点和表汇总，最多 10,000 张，按行数取前若干张
+  // 34、35：rows_expected、rows_expected_source，随行数估算加入
+  bool tables_truncated = 36;               // M3：表的数量超过上限，tables 不完整
 }
 
 message ListJobsRequest {

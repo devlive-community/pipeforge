@@ -59,6 +59,10 @@ public interface SourceReader<SplitT extends SourceSplit> extends AutoCloseable 
 知道自己一共产生多少个分片的 Enumerator 通过 `SplitEnumerator.totalSplits()` 返回这个数，引擎在每次调用它之后询问；
 不实现时，总数为目前已分配的分片数。
 
+插件在 `table.failure-policy: skip` 下跳过一张表时，通过 `ReaderContext`、`WriterContext` 或 `EnumeratorContext` 的
+`reportTableSkipped(table, error)`（`@Evolving`）报告：运行的[表级指标](../reference/metrics#table-metrics)随即把该表显示为
+`SKIPPED`，并给出错误信息。每张表的行数由引擎自己计数；没有表级指标的引擎忽略这个调用。
+
 
 ### Enumerator 在哪里运行
 

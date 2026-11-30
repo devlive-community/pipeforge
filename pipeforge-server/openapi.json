@@ -2008,6 +2008,68 @@
         }
       }
     },
+    "/api/v1/runs/{id}/tables" : {
+      "get" : {
+        "description" : "Every table of every source and sink, by node in the order of the plan (design 15): its state (WAITING, RUNNING, FINISHED, FAILED or SKIPPED), the rows the source read of it or the sink wrote to it with the rows of earlier attempts added, the rate over the last seconds, the batches the sink could not write and its last error. From the master while the run runs, else from the last sample the server kept. At most 10,000 tables, those with the most rows; truncated says whether there are more.",
+        "operationId" : "listRunTables",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RunTables"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorInfo"
+                }
+              }
+            },
+            "description" : "The request is invalid (PF-CONF-0007)"
+          },
+          "422" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorInfo"
+                }
+              }
+            },
+            "description" : "The job, expression or plugin options are invalid"
+          },
+          "500" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorInfo"
+                }
+              }
+            },
+            "description" : "Internal error (PF-SYS-0001)"
+          }
+        },
+        "summary" : "List the tables of a run",
+        "tags" : [ "runs" ],
+        "x-zh-CN" : {
+          "description" : "每个 Source 和 Sink 的每张表，按计划中节点的顺序：状态（WAITING、RUNNING、FINISHED、FAILED 或 SKIPPED）、Source 读取或 Sink 写入的行数（加上之前各次尝试的行数）、最近几秒的速率、Sink 未能写入的批次以及最近的错误。运行中时来自 Master，否则为服务端保留的最后一次采样。最多 10,000 张，取行数最多的；truncated 表示是否还有更多。",
+          "summary" : "列出运行的表"
+        }
+      }
+    },
     "/api/v1/runs/{id}/tasks" : {
       "get" : {
         "description" : "Every task with its state and worker, to read its log; empty once the master no longer has the run.",
@@ -3594,6 +3656,15 @@
               "$ref" : "#/components/schemas/SubtaskMetrics"
             }
           },
+          "tables" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/TableMetrics"
+            }
+          },
+          "tablesTruncated" : {
+            "type" : "boolean"
+          },
           "tasksRunning" : {
             "type" : "integer",
             "format" : "int32"
@@ -3623,6 +3694,20 @@
             "items" : {
               "$ref" : "#/components/schemas/Run"
             }
+          }
+        }
+      },
+      "RunTables" : {
+        "type" : "object",
+        "properties" : {
+          "tables" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/TableMetrics"
+            }
+          },
+          "truncated" : {
+            "type" : "boolean"
           }
         }
       },
@@ -3836,6 +3921,38 @@
             "items" : {
               "type" : "string"
             }
+          }
+        }
+      },
+      "TableMetrics" : {
+        "type" : "object",
+        "properties" : {
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errorMessage" : {
+            "type" : "string"
+          },
+          "failedBatches" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "node" : {
+            "type" : "string"
+          },
+          "rows" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "rowsPerSecond" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "state" : {
+            "type" : "string"
+          },
+          "table" : {
+            "type" : "string"
           }
         }
       },

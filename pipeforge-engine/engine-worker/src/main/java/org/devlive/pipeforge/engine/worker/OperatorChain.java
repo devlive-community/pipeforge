@@ -125,9 +125,17 @@ final class OperatorChain {
         aligned = (barrier, nanos) -> head.barrier(barrier);
         if (chain.hasSource()) {
             PlannedNode node = chain.source();
-            source = new SourceOperator(
-                    node, call(node, scope), job, deployment.id(), deployment.parallelism(), master, threads, work);
             sourceMetrics = new OperatorMetrics(node.id());
+            source = new SourceOperator(
+                    node,
+                    call(node, scope),
+                    job,
+                    deployment.id(),
+                    deployment.parallelism(),
+                    master,
+                    threads,
+                    work,
+                    sourceMetrics.tables);
             output = new ChainReaderOutput(next, sourceMetrics, memory, node.id(), dirty, throttle);
         } else {
             source = null;
@@ -347,6 +355,22 @@ final class OperatorChain {
         return List.of(operators);
     }
 
+    /**
+     * What the source and the sink of the chain did with each table.
+     *
+     * @param changedOnly only the tables that changed since the last such call
+     */
+    List<org.devlive.pipeforge.engine.rpc.TableSnapshot> tables(boolean changedOnly) {
+        List<org.devlive.pipeforge.engine.rpc.TableSnapshot> tables = new java.util.ArrayList<>();
+        if (sourceMetrics != null) {
+            tables.addAll(sourceMetrics.tables.snapshot(changedOnly));
+        }
+        if (sink != null) {
+            tables.addAll(sink.metrics().tables.snapshot(changedOnly));
+        }
+        return tables;
+    }
+
     void handle(OperatorEvent event) {
         SourceOperator current = source;
         if (current == null) {
@@ -539,6 +563,7 @@ final class OperatorChain {
             }
             metrics.rowsIn.increment();
             metrics.rowsOut.increment();
+            metrics.tables.row(row.table());
             next.row(row);
         }
 

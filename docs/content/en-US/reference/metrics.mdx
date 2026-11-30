@@ -21,6 +21,16 @@ two chains in `edges`, both in the job metrics and in `GET /api/v1/runs/{id}/met
 reconciles with the chain it leaves: `localBytes + remoteBytes` is the `bytesOut` that chain sent
 over it.
 
+Table metrics are reported for every table of every source and sink in `tables` of the job
+metrics, and by `GET /api/v1/runs/{id}/tables`: the rows a source read of the table or a sink wrote
+to it, the rate, the batches the sink could not write, the last error (`errorCode`,
+`errorMessage`) and the state: `WAITING` until its first row, `RUNNING`, then `FINISHED` when the
+run succeeded or `FAILED` when it did not, and `SKIPPED` for a table left out under
+`table.failure-policy: skip`. The tables of the plan are listed from the start. They reconcile with
+their node: the rows of all tables of a source add up to its `rowsOut`, those of a sink to its
+`rowsOut`, the rows it wrote. At most 10,000 tables are listed, those with the most rows;
+`tablesTruncated` (`truncated` in the API) says whether there are more.
+
 Worker metrics describe a worker rather than a job: each worker reports them with its heartbeat,
 and `GET /api/v1/cluster` returns them in the `health` of the worker (see
 [isolation](../operations/isolation#where-to-see-it)).

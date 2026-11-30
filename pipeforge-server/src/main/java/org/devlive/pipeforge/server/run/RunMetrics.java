@@ -27,6 +27,9 @@ import org.jspecify.annotations.Nullable;
  * @param subtasks the metrics of every task, by chain and subtask; empty in samples taken before
  *     they were reported
  * @param edges the metrics of every edge between chains
+ * @param tables the metrics of every table of every source and sink, at most 10,000: those with the
+ *     most rows; empty in samples taken before they were reported
+ * @param tablesTruncated whether the run has more tables than {@code tables} holds
  */
 public record RunMetrics(
         Instant at,
@@ -59,7 +62,78 @@ public record RunMetrics(
         long lastCheckpointSize,
         long checkpointFailures,
         @Nullable List<SubtaskMetrics> subtasks,
-        @Nullable List<EdgeMetrics> edges) {
+        @Nullable List<EdgeMetrics> edges,
+        @Nullable List<TableMetrics> tables,
+        boolean tablesTruncated) {
+
+    /** Metrics of a run without the breakdown by table. */
+    public RunMetrics(
+            Instant at,
+            long elapsedMs,
+            long rowsRead,
+            long rowsWritten,
+            long rowsFiltered,
+            long rowsExpanded,
+            long rowsDirty,
+            long rowsFailed,
+            long rowsInFlight,
+            double readRowsPerSecond,
+            double writeRowsPerSecond,
+            long readerWaitMs,
+            long writerWaitMs,
+            long backpressuredMs,
+            long throttleWaitMs,
+            long exchangedBytes,
+            long memoryBytes,
+            int queueDepth,
+            int queueCapacity,
+            int tasksRunning,
+            int parallelism,
+            int splitsTotal,
+            int splitsFinished,
+            List<NodeMetrics> nodes,
+            List<DirtySample> dirtySamples,
+            long lastCompletedCheckpointId,
+            long lastCheckpointDurationMs,
+            long lastCheckpointSize,
+            long checkpointFailures,
+            @Nullable List<SubtaskMetrics> subtasks,
+            @Nullable List<EdgeMetrics> edges) {
+        this(
+                at,
+                elapsedMs,
+                rowsRead,
+                rowsWritten,
+                rowsFiltered,
+                rowsExpanded,
+                rowsDirty,
+                rowsFailed,
+                rowsInFlight,
+                readRowsPerSecond,
+                writeRowsPerSecond,
+                readerWaitMs,
+                writerWaitMs,
+                backpressuredMs,
+                throttleWaitMs,
+                exchangedBytes,
+                memoryBytes,
+                queueDepth,
+                queueCapacity,
+                tasksRunning,
+                parallelism,
+                splitsTotal,
+                splitsFinished,
+                nodes,
+                dirtySamples,
+                lastCompletedCheckpointId,
+                lastCheckpointDurationMs,
+                lastCheckpointSize,
+                checkpointFailures,
+                subtasks,
+                edges,
+                List.of(),
+                false);
+    }
 
     /** Metrics of a run without the breakdown by task and edge. */
     public RunMetrics(
@@ -190,6 +264,38 @@ public record RunMetrics(
         dirtySamples = List.copyOf(dirtySamples);
         subtasks = subtasks == null ? List.of() : List.copyOf(subtasks);
         edges = edges == null ? List.of() : List.copyOf(edges);
+        tables = tables == null ? List.of() : List.copyOf(tables);
+    }
+
+    /**
+     * The metrics of one table at one source or sink, summed over the node's tasks.
+     *
+     * @param node the source or sink
+     * @param table the qualified name of the table
+     * @param state {@code WAITING} before its first row, {@code RUNNING}, then {@code FINISHED} when
+     *     the run succeeded or {@code FAILED} when it did not; {@code SKIPPED} for a table left out
+     *     under {@code table.failure-policy: skip}
+     * @param rows the rows a source read of it, or a sink wrote to it
+     * @param rowsPerSecond the rate of {@code rows} over the last seconds; 0 once the run ended
+     * @param failedBatches batches of it the sink could not write
+     * @param errorCode the code of its last error
+     * @param errorMessage the message of its last error, or why it was skipped
+     */
+    public record TableMetrics(
+            String node,
+            String table,
+            String state,
+            long rows,
+            double rowsPerSecond,
+            long failedBatches,
+            @Nullable String errorCode,
+            @Nullable String errorMessage) {
+
+        /** This table with the rows of the attempts before added. */
+        public TableMetrics plus(long before) {
+            return new TableMetrics(
+                    node, table, state, rows + before, rowsPerSecond, failedBatches, errorCode, errorMessage);
+        }
     }
 
     /**
@@ -281,7 +387,9 @@ public record RunMetrics(
                 lastCheckpointSize,
                 checkpointFailures,
                 subtasks,
-                edges);
+                edges,
+                tables,
+                tablesTruncated);
     }
 
     /** No metrics: a run that ended before any were taken. */

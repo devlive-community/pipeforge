@@ -70,6 +70,13 @@ class LocalMetricsTest {
         assertThat(up.rowsOut()).isEqualTo(500);
         assertThat(up.selectivity()).isEqualTo(0.5);
         assertThat(metrics.node("out").orElseThrow().rowsIn()).isEqualTo(500);
+        assertThat(metrics.table("src", TestConnectors.NUMBERS.toQualifiedName()))
+                .hasValueSatisfying(t -> {
+                    assertThat(t.rows()).isEqualTo(1000);
+                    assertThat(t.state()).isEqualTo(org.devlive.pipeforge.engine.api.TableMetrics.State.FINISHED);
+                });
+        assertThat(metrics.table("out", TestConnectors.NUMBERS.toQualifiedName()))
+                .hasValueSatisfying(t -> assertThat(t.rows()).isEqualTo(500));
         assertThat(metrics.nodes())
                 .allSatisfy(n -> assertThat(n.selfTimeRatio()).isBetween(0.0, 1.0));
         assertThat(metrics.readRowsPerSecond().average()).isPositive();

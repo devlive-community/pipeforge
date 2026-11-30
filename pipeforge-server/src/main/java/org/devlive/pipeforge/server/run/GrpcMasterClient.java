@@ -402,7 +402,20 @@ public final class GrpcMasterClient implements MasterClient {
                                 e.getRemoteBytes(),
                                 java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(e.getCreditWaitNanos()),
                                 e.getQueuedBuffers()))
-                        .toList());
+                        .toList(),
+                metrics.getTablesList().stream()
+                        .map(org.devlive.pipeforge.engine.rpc.ProtoMapping::jobTable)
+                        .map(t -> new RunMetrics.TableMetrics(
+                                t.node(),
+                                t.table(),
+                                t.state().name(),
+                                t.rows(),
+                                t.rowsPerSecond(),
+                                t.failedBatches(),
+                                t.errorCode(),
+                                t.errorMessage()))
+                        .toList(),
+                metrics.getTablesTruncated());
     }
 
     /** How long a savepoint may take before the server stops waiting for it. */

@@ -87,6 +87,33 @@ public class RunService {
     }
 
     /**
+     * The tables of a run, from its metrics: live while it runs, else from the last sample; the rows
+     * of its earlier attempts are added.
+     *
+     * @throws PipeForgeException {@code PF-CONF-0010} for an unknown run
+     */
+    public Runs.RunTables tables(String id) {
+        RunMetrics metrics = metrics(id);
+        Runs.Run run = run(id);
+        java.util.Map<String, Long> before = new java.util.HashMap<>();
+        if (run.attempt() > 1) {
+            runs.attemptMetrics(id).forEach((attempt, text) -> {
+                if (attempt < run.attempt()) {
+                    for (RunMetrics.TableMetrics table :
+                            json.readValue(text, RunMetrics.class).tables()) {
+                        before.merge(table.node() + "\0" + table.table(), table.rows(), Long::sum);
+                    }
+                }
+            });
+        }
+        return new Runs.RunTables(
+                metrics.tables().stream()
+                        .map(t -> t.plus(before.getOrDefault(t.node() + "\0" + t.table(), 0L)))
+                        .toList(),
+                metrics.tablesTruncated());
+    }
+
+    /**
      * The attempts of a run, oldest first, with what each did as its last metrics sample has it.
      *
      * @throws PipeForgeException {@code PF-CONF-0010} for an unknown run

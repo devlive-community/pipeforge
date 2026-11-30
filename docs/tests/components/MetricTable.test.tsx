@@ -54,7 +54,7 @@ describe("MetricTable", () => {
     expect(metrics.length).toBeGreaterThan(10);
     expect(metrics[0]).toMatchObject({ name: "elapsedMs", scope: "job", unit: "ms" });
     const scopes = [...new Set(metrics.map((m: { scope: string }) => m.scope))];
-    expect(scopes).toEqual(["job", "node", "subtask", "edge", "worker"]);
+    expect(scopes).toEqual(["job", "node", "subtask", "edge", "table", "worker"]);
     expect(
       metrics.every((m: { description: Record<string, string> }) => m.description["en-US"] && m.description["zh-CN"]),
     ).toBe(true);

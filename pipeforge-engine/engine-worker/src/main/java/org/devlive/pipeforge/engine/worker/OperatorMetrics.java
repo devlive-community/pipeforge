@@ -21,9 +21,12 @@ final class OperatorMetrics {
     final LongAdder rowsFiltered = new LongAdder();
     final LongAdder rowsExpanded = new LongAdder();
     final LongAdder rowsDirty = new LongAdder();
+    /** The rows of every table: those a source read, or a sink wrote. */
+    final TableCounters tables;
 
     OperatorMetrics(String node) {
         this.node = node;
+        this.tables = new TableCounters(node);
     }
 
     String node() {

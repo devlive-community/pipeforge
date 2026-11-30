@@ -16,6 +16,13 @@ data: metrics
 子任务级指标在 `subtasks` 中按 Task 上报，边级指标在 `edges` 中按链与链之间的每条边上报，作业指标和 `GET /api/v1/runs/{id}/metrics`
 中都有。每条边都与它离开的链对账：`localBytes + remoteBytes` 等于那条链经这条边发出的 `bytesOut`。
 
+表级指标在作业指标的 `tables` 中按每个 Source 和 Sink 的每张表上报，`GET /api/v1/runs/{id}/tables` 也返回它们：Source
+读取或 Sink 写入的该表的行数、速率、Sink 未能写入的批次、最近的错误（`errorCode`、`errorMessage`）以及状态：第一行之前为
+`WAITING`，然后是 `RUNNING`，运行成功后为 `FINISHED`、未成功为 `FAILED`；在 `table.failure-policy: skip` 下被跳过的表为
+`SKIPPED`。计划中的表从一开始就列出。它们与所在节点对账：一个 Source 所有表的行数之和等于它的 `rowsOut`，一个 Sink
+所有表的行数之和等于它的 `rowsOut`，即写入的行数。最多列出 10,000 张表，取行数最多的；`tablesTruncated`（接口中为
+`truncated`）表示是否还有更多。
+
 Worker 级指标描述的是 Worker 而不是作业：每个 Worker 随心跳上报，`GET /api/v1/cluster` 在该 Worker 的 `health` 中返回（见
 [隔离](../operations/isolation#在哪里看)）。
 

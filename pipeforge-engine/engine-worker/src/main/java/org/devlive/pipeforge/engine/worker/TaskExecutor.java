@@ -460,7 +460,7 @@ public final class TaskExecutor implements TaskExecutorGateway, LocalTasks, Auto
 
     private void report(Task task) {
         if (task.state() == TaskState.RUNNING) {
-            master.reportMetrics(task.id(), task.snapshot());
+            master.reportMetrics(task.id(), task.snapshot(true));
         }
     }
 

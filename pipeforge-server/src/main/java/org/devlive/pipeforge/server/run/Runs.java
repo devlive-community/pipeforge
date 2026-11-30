@@ -128,6 +128,17 @@ public final class Runs {
             @Nullable String comment) {}
 
     /**
+     * The tables of a run: every table of every source and sink with its state, rows, rate and last
+     * error.
+     *
+     * @param tables by node in the order of the plan, then by table; the rows of a run's earlier
+     *     attempts are added
+     * @param truncated whether the run has more tables than the 10,000 listed, which are those with
+     *     the most rows
+     */
+    public record RunTables(List<RunMetrics.TableMetrics> tables, boolean truncated) {}
+
+    /**
      * A column of a registered schema.
      *
      * @param type the logical type, without {@code NOT NULL}

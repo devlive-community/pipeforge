@@ -1820,6 +1820,12 @@ public final class JobMaster {
             splitEvents.send(
                     readerId, new OperatorEvent.NoMoreSplits(sourceVertex.head().id()));
         }
+
+        @Override
+        public void reportTableSkipped(org.devlive.pipeforge.api.row.TableId table, Throwable error) {
+            String reason = error.getMessage() == null ? error.getClass().getName() : error.getMessage();
+            aggregator.skipped(sourceVertex.head().id(), table.toQualifiedName(), reason);
+        }
     }
 
     // ------------------------------------------------------------------ helpers

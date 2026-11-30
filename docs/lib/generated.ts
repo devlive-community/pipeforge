@@ -121,7 +121,7 @@ export function settingEntries(): SettingEntry[] {
 
 export interface MetricEntry {
   name: string;
-  scope: "job" | "node" | "worker";
+  scope: "job" | "node" | "subtask" | "edge" | "table" | "worker";
   type: string;
   unit: string;
   description: Record<string, string>;

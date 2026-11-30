@@ -444,6 +444,15 @@ class RunApiTest {
         assertThat((String) JsonPath.read(getJson("/api/v1/runs/" + id + "/analysis"), "$.schemaVersion"))
                 .isNotBlank();
         assertThat(getJson("/api/v1/runs/" + id + "/splits")).isEqualTo("[]");
+
+        String tables = getJson("/api/v1/runs/" + id + "/tables");
+        assertThat((List<String>) JsonPath.read(tables, "$.tables[*].node"))
+                .as("kept by the server too")
+                .containsExactly("src", "out");
+        assertThat((List<String>) JsonPath.read(tables, "$.tables[*].state")).containsOnly("FINISHED");
+        assertThat((List<Integer>) JsonPath.read(tables, "$.tables[*].rows")).containsOnly(400);
+        assertThat((Boolean) JsonPath.read(tables, "$.truncated")).isFalse();
+        mvc.perform(get("/api/v1/runs/nobody/tables")).andExpect(status().isNotFound());
     }
 
     @Test

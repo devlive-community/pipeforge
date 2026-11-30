@@ -573,6 +573,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/runs/{id}/tables": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the tables of a run
+         * @description Every table of every source and sink, by node in the order of the plan (design 15): its state (WAITING, RUNNING, FINISHED, FAILED or SKIPPED), the rows the source read of it or the sink wrote to it with the rows of earlier attempts added, the rate over the last seconds, the batches the sink could not write and its last error. From the master while the run runs, else from the last sample the server kept. At most 10,000 tables, those with the most rows; truncated says whether there are more.
+         */
+        get: operations["listRunTables"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/runs/{id}/tasks": {
         parameters: {
             query?: never;
@@ -1150,6 +1170,8 @@ export interface components {
             /** Format: int32 */
             splitsTotal?: number;
             subtasks?: components["schemas"]["SubtaskMetrics"][];
+            tables?: components["schemas"]["TableMetrics"][];
+            tablesTruncated?: boolean;
             /** Format: int32 */
             tasksRunning?: number;
             /** Format: int64 */
@@ -1162,6 +1184,10 @@ export interface components {
         RunPage: {
             next?: string;
             runs?: components["schemas"]["Run"][];
+        };
+        RunTables: {
+            tables?: components["schemas"]["TableMetrics"][];
+            truncated?: boolean;
         };
         Sample: {
             /** Format: date-time */
@@ -1241,6 +1267,19 @@ export interface components {
             id?: string;
             partitionKeys?: string[];
             primaryKey?: string[];
+        };
+        TableMetrics: {
+            errorCode?: string;
+            errorMessage?: string;
+            /** Format: int64 */
+            failedBatches?: number;
+            node?: string;
+            /** Format: int64 */
+            rows?: number;
+            /** Format: double */
+            rowsPerSecond?: number;
+            state?: string;
+            table?: string;
         };
         TableSchema: {
             columns?: components["schemas"]["SchemaColumn"][];
@@ -2787,6 +2826,55 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Split"][];
+                };
+            };
+            /** @description The request is invalid (PF-CONF-0007) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorInfo"];
+                };
+            };
+            /** @description The job, expression or plugin options are invalid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorInfo"];
+                };
+            };
+            /** @description Internal error (PF-SYS-0001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorInfo"];
+                };
+            };
+        };
+    };
+    listRunTables: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunTables"];
                 };
             };
             /** @description The request is invalid (PF-CONF-0007) */

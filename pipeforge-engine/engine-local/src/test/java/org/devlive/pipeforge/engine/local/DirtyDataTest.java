@@ -16,6 +16,7 @@ import org.devlive.pipeforge.engine.api.JobMetrics;
 import org.devlive.pipeforge.engine.api.JobResult;
 import org.devlive.pipeforge.engine.api.JobStatus;
 import org.devlive.pipeforge.engine.api.SubmitOptions;
+import org.devlive.pipeforge.engine.api.TableMetrics;
 import org.devlive.pipeforge.engine.testing.Probe;
 import org.devlive.pipeforge.engine.testing.TestConnectors;
 import org.jspecify.annotations.Nullable;
@@ -159,6 +160,19 @@ class DirtyDataTest {
                             .as(name + " at " + node)
                             .hasValueSatisfying(n -> assertThat(n.rowsDirty()).isEqualTo(rows)));
                     assertThat(metrics.dirtySamples()).as(name).hasSize((int) total);
+                    // the rows of the tables reconcile too: a bad row the sink skipped is not written
+                    assertThat(metrics.tables().stream()
+                                    .filter(t -> t.node().equals("src"))
+                                    .mapToLong(TableMetrics::rows)
+                                    .sum())
+                            .as(name + ": rows of the tables read, but those the reader could not read")
+                            .isEqualTo(metrics.node("src").orElseThrow().rowsOut());
+                    assertThat(metrics.tables().stream()
+                                    .filter(t -> t.node().equals("out"))
+                                    .mapToLong(TableMetrics::rows)
+                                    .sum())
+                            .as(name + ": rows of the tables written")
+                            .isEqualTo(metrics.rowsWritten());
                 }
                 assertThat(metrics.reconciled()).as(name + ": " + metrics).isTrue();
             }

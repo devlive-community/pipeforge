@@ -132,6 +132,7 @@ QUEUE → RUNNING → SUCCESS | FAILED | TIMEOUT
 
 | 接口 | 作用 |
 |---|---|
+| `GET /api/v1/runs/{id}/tables` | 每个 Source 和 Sink 的每张表，带状态、行数、速率、失败批次和最近的错误（[表级指标](../reference/metrics#table-metrics)），加上之前各次尝试的行数；运行中时来自 Master，否则来自服务端保留的最后一次采样 |
 | `GET /api/v1/runs/{id}/checkpoints` | 运行在各次尝试中的 checkpoint 和 savepoint，从新到旧：编号、尝试、类型、状态、触发原因（`PERIODIC`、`SAVEPOINT`、`PAUSE`、`FINISH` 等）、触发与完成时间、大小、目录以及失败时的错误；完成的 checkpoint 列出每个 Task 的部分：快照让它停顿了多久、上传和 barrier 对齐耗时，以及状态大小 |
 | `POST /api/v1/runs/{id}/savepoint` | 为运行中的运行做一次 savepoint，名称取 `{"name": ...}`，没有时为时间戳，完成后返回它；运行继续进行。savepoint 一直保留到手动删除 |
 | `POST /api/v1/runs/{id}/pause` | 用 savepoint 停止运行中的运行（HTTP 202）：它立即进入 `PAUSING`，Sink 提交完成后进入 `PAUSED`，不再占用 Slot。savepoint 失败时运行继续读取并回到 `RUNNING` |

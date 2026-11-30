@@ -154,6 +154,7 @@ public final class MultiTableGroups {
             List<Row> written = Datasets.written(out);
             check("read by the source", tables, written);
             assertEquals(total(tables), run.metrics().rowsRead(), "rowsRead");
+            checkTables(run, "src", tables);
             return run;
         } finally {
             Datasets.release(out);
@@ -175,6 +176,7 @@ public final class MultiTableGroups {
                     .parallelism(parallelism);
             TestRun run = engine.run(job).requireSuccess().requireReconciled();
             assertEquals(total(tables), run.metrics().rowsWritten(), "rowsWritten");
+            checkTables(run, "out", tables);
             for (TestTable table : tables) {
                 Optional<List<Row>> back = sink.readBack(table, options);
                 if (back.isEmpty()) {
@@ -207,6 +209,35 @@ public final class MultiTableGroups {
                 .filter(r -> tables.stream().anyMatch(t -> t.table().id().equals(r.table())))
                 .count();
         assertEquals(rows.size(), known, "rows of tables that were not asked for");
+    }
+
+    /**
+     * The table metrics of {@code node} reconcile: each table has its rows and is finished, and the
+     * rows of all tables add up to what the node read or wrote.
+     */
+    private static void checkTables(TestRun run, String node, List<TestTable> tables) {
+        var metrics = run.metrics();
+        long sum = 0;
+        for (TestTable table : tables) {
+            String name = table.table().id().toQualifiedName();
+            var of = metrics.table(node, name)
+                    .orElseThrow(() -> new AssertionFailedError(
+                            "no table metrics of " + name + " at " + node + ": " + metrics.tables()));
+            assertEquals(table.rows().size(), of.rows(), "rows of table " + name + " at " + node);
+            assertEquals(
+                    org.devlive.pipeforge.engine.api.TableMetrics.State.FINISHED,
+                    of.state(),
+                    "state of table " + name + " at " + node);
+        }
+        for (var of : metrics.tables()) {
+            if (of.node().equals(node)) {
+                sum += of.rows();
+            }
+        }
+        assertEquals(
+                node.equals("src") ? metrics.rowsRead() : metrics.rowsWritten(),
+                sum,
+                "the rows of all tables at " + node);
     }
 
     private static long total(List<TestTable> tables) {

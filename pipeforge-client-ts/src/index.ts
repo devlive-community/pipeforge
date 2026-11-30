@@ -29,6 +29,8 @@ export type RunPage = Schemas["RunPage"];
 export type RunState = NonNullable<Run["status"]>;
 export type RunMetrics = Schemas["RunMetrics"];
 export type NodeMetrics = Schemas["NodeMetrics"];
+export type RunTables = Schemas["RunTables"];
+export type TableMetrics = Schemas["TableMetrics"];
 export type MetricSample = Schemas["Sample"];
 export type RunSplit = Schemas["Split"];
 export type RunTask = Schemas["Task"];
@@ -224,6 +226,10 @@ export function createClient(options: ClientOptions = {}) {
     listRunSchemas: (id: string) =>
       unwrap(
         raw.GET("/api/v1/runs/{id}/schemas", { params: { path: { id } } }),
+      ),
+    listRunTables: (id: string) =>
+      unwrap(
+        raw.GET("/api/v1/runs/{id}/tables", { params: { path: { id } } }),
       ),
     listRunAttempts: (id: string) =>
       unwrap(

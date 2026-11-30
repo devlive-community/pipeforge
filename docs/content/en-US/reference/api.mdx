@@ -28,6 +28,9 @@ data: api
   sink receives column by column, as `pipeforge schema mapping` shows it; a sink node of `plan`
   has `saveModes` only when the sink has [save modes](../concepts/save-modes), each with the
   `columns` the sink maps when it says how.
+- `GET /api/v1/runs/{id}/tables` lists every table of every source and sink with its state, rows,
+  rate and last error ([table metrics](./metrics#table-metrics)); the rows of a run's earlier
+  attempts are added, and it stays available after the run ended.
 - The OpenAPI document is served at `/api/v1/openapi.json`. The TypeScript client
   `@pipeforge/client`, which the Web UI uses, is generated from it and has a helper for every
   operation, named after its operation id (`validateJob`, `getJobSchema`, …).

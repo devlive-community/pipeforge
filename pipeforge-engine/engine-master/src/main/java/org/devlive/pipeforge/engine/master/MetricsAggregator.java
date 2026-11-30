@@ -8,20 +8,27 @@ package org.devlive.pipeforge.engine.master;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import org.devlive.pipeforge.api.table.CatalogTable;
 import org.devlive.pipeforge.core.plan.PlannedNode;
 import org.devlive.pipeforge.engine.api.EdgeMetrics;
 import org.devlive.pipeforge.engine.api.JobMetrics;
 import org.devlive.pipeforge.engine.api.NodeMetrics;
 import org.devlive.pipeforge.engine.api.Rate;
 import org.devlive.pipeforge.engine.api.SubtaskMetrics;
+import org.devlive.pipeforge.engine.api.TableMetrics;
 import org.devlive.pipeforge.engine.master.graph.JobGraph;
 import org.devlive.pipeforge.engine.rpc.OperatorSnapshot;
 import org.devlive.pipeforge.engine.rpc.OutputSnapshot;
+import org.devlive.pipeforge.engine.rpc.TableSnapshot;
 import org.devlive.pipeforge.engine.rpc.TaskMetricsSnapshot;
 
 /**
@@ -53,6 +60,12 @@ final class MetricsAggregator {
     private final Deque<Sample> window = new ArrayDeque<>();
     private double peakRead;
     private double peakWritten;
+    /** The tables each task reported last, by task and by node and table. */
+    private final Map<String, Map<String, TableSnapshot>> taskTables = new HashMap<>();
+    /** The samples of each table's rows in the rate window: the time in nanoseconds and the rows. */
+    private final Map<String, Deque<long[]>> tableWindow = new HashMap<>();
+    /** The tables enumerators left out, by node and table, with the reason. */
+    private final Map<String, String> enumeratorSkips = new HashMap<>();
     /** Where the nodes of each vertex end in {@link #nodes}. */
     private final Map<String, Integer> tails = new HashMap<>();
 
@@ -84,8 +97,107 @@ final class MetricsAggregator {
 
     /** The latest report of a task, from the worker it runs on. */
     void update(String vertex, int subtask, String worker, TaskMetricsSnapshot metrics) {
-        tasks.put(vertex + "/" + subtask, metrics);
-        workers.put(vertex + "/" + subtask, worker);
+        String key = vertex + "/" + subtask;
+        TaskMetricsSnapshot before = tasks.put(key, metrics);
+        workers.put(key, worker);
+        Map<String, TableSnapshot> known = taskTables.computeIfAbsent(key, k -> new HashMap<>());
+        if (before != null && metrics.runningNanos() < before.runningNanos()) {
+            // a new attempt of the task counts from 0 again
+            known.clear();
+        }
+        // a periodic report holds only the tables that changed; the values are cumulative
+        for (TableSnapshot table : metrics.tables()) {
+            known.put(table.node() + "\0" + table.table(), table);
+        }
+    }
+
+    /** The plugin's enumerator left {@code table} of source {@code node} out. */
+    void skipped(String node, String table, String reason) {
+        enumeratorSkips.put(node + "\0" + table, reason);
+    }
+
+    /**
+     * The metrics of every table of every source and sink, by node in the order of the plan and by
+     * table: those the plan knows, as {@code WAITING} until a task reports them, and those the tasks
+     * report. At most {@link JobMetrics#MAX_TABLES}, those with the most rows; the flag says whether
+     * some were left out.
+     */
+    Map.Entry<List<TableMetrics>, Boolean> tables(long now, Phase phase) {
+        Map<String, long[]> counts = new LinkedHashMap<>();
+        Map<String, String[]> errors = new HashMap<>();
+        Set<String> skipped = new HashSet<>(enumeratorSkips.keySet());
+        enumeratorSkips.forEach((key, reason) -> errors.putIfAbsent(key, new String[] {null, reason}));
+        for (PlannedNode node : nodes) {
+            List<CatalogTable> planned =
+                    switch (node.kind()) {
+                        case SOURCE -> node.outputTables();
+                        case SINK -> node.inputTables();
+                        default -> List.of();
+                    };
+            for (var table : planned) {
+                counts.putIfAbsent(node.id() + "\0" + table.id().toQualifiedName(), new long[2]);
+            }
+        }
+        // a table the enumerator left out before any task read it is listed too
+        enumeratorSkips.keySet().forEach(key -> counts.putIfAbsent(key, new long[2]));
+        for (Map<String, TableSnapshot> known : taskTables.values()) {
+            for (var entry : known.entrySet()) {
+                var table = entry.getValue();
+                long[] count = counts.computeIfAbsent(entry.getKey(), k -> new long[2]);
+                count[0] += table.rows();
+                count[1] += table.failedBatches();
+                if (table.errorCode() != null || table.errorMessage() != null) {
+                    errors.put(entry.getKey(), new String[] {table.errorCode(), table.errorMessage()});
+                }
+                if (table.skipped()) {
+                    skipped.add(entry.getKey());
+                }
+            }
+        }
+        List<TableMetrics> tables = new ArrayList<>();
+        for (var entry : counts.entrySet()) {
+            String[] parts = entry.getKey().split("\0", 2);
+            String[] error = errors.get(entry.getKey());
+            long rows = entry.getValue()[0];
+            // the rate over the window, as for the job: from the oldest sample kept to now
+            Deque<long[]> samples = tableWindow.computeIfAbsent(entry.getKey(), k -> {
+                Deque<long[]> first = new ArrayDeque<>();
+                first.add(new long[] {started, 0});
+                return first;
+            });
+            samples.addLast(new long[] {now, rows});
+            while (samples.size() > 2 && now - samples.peekFirst()[0] > WINDOW_NANOS) {
+                samples.removeFirst();
+            }
+            long[] start = samples.peekFirst();
+            double span = (now - start[0]) / 1e9;
+            double rate = phase == Phase.RUNNING && span > 0 ? Math.max(0, rows - start[1]) / span : 0;
+            TableMetrics.State state = skipped.contains(entry.getKey())
+                    ? TableMetrics.State.SKIPPED
+                    : switch (phase) {
+                        case SUCCEEDED -> TableMetrics.State.FINISHED;
+                        case STOPPED -> TableMetrics.State.FAILED;
+                        case RUNNING -> rows > 0 ? TableMetrics.State.RUNNING : TableMetrics.State.WAITING;
+                    };
+            tables.add(new TableMetrics(
+                    parts[0],
+                    parts[1],
+                    rows,
+                    rate,
+                    entry.getValue()[1],
+                    error == null ? null : error[0],
+                    error == null ? null : error[1],
+                    state));
+        }
+        boolean truncated = tables.size() > JobMetrics.MAX_TABLES;
+        if (truncated) {
+            Set<TableMetrics> kept = new HashSet<>(tables.stream()
+                    .sorted(Comparator.comparingLong(TableMetrics::rows).reversed())
+                    .limit(JobMetrics.MAX_TABLES)
+                    .toList());
+            tables.removeIf(t -> !kept.contains(t));
+        }
+        return Map.entry(tables, truncated);
     }
 
     /** The tasks that reported, by vertex in the order of the graph and by subtask. */
@@ -306,6 +418,7 @@ final class MetricsAggregator {
             currentWritten = 0;
         }
 
+        Map.Entry<List<TableMetrics>, Boolean> tables = tables(now, phase);
         return new JobMetrics(
                         TimeUnit.NANOSECONDS.toMillis(elapsed),
                         read,
@@ -332,12 +445,12 @@ final class MetricsAggregator {
                         memory,
                         totalDirty,
                         samples.stream()
-                                .sorted(java.util.Comparator.comparingLong(
-                                        org.devlive.pipeforge.core.dirty.DirtySample::atMs))
+                                .sorted(Comparator.comparingLong(org.devlive.pipeforge.core.dirty.DirtySample::atMs))
                                 .limit(org.devlive.pipeforge.core.dirty.DirtySample.MAX_SAMPLES)
                                 .toList(),
                         TimeUnit.NANOSECONDS.toMillis(throttled))
-                .withTasks(subtasks(), phase == Phase.RUNNING ? edges() : ended(edges()));
+                .withTasks(subtasks(), phase == Phase.RUNNING ? edges() : ended(edges()))
+                .withTables(tables.getKey(), tables.getValue());
     }
 
     /** The edges of a job that ended: nothing waits on them any more. */

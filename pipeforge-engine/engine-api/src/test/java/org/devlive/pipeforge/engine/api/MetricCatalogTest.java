@@ -27,11 +27,15 @@ class MetricCatalogTest {
                 .toList();
     }
 
+    /** The components of a table's metrics that name it or say where it stands. */
+    static final Set<String> TABLE_NAMES = Set.of("node", "table", "errorCode", "errorMessage", "state");
+
     @Test
     void listsEveryMetricTheEngineReports() {
         MetricCatalog catalog = MetricCatalog.global();
 
-        for (String name : components(JobMetrics.class, Set.of("nodes", "dirtySamples", "subtasks", "edges"))) {
+        for (String name : components(
+                JobMetrics.class, Set.of("nodes", "dirtySamples", "subtasks", "edges", "tables", "tablesTruncated"))) {
             assertThat(catalog.find("job", name)).as("job metric %s", name).isPresent();
         }
         for (String name : components(NodeMetrics.class, Set.of("node", "kind"))) {
@@ -44,6 +48,9 @@ class MetricCatalogTest {
         }
         for (String name : components(EdgeMetrics.class, Set.of("source", "target"))) {
             assertThat(catalog.find("edge", name)).as("edge metric %s", name).isPresent();
+        }
+        for (String name : components(TableMetrics.class, TABLE_NAMES)) {
+            assertThat(catalog.find("table", name)).as("table metric %s", name).isPresent();
         }
         for (String name : components(WorkerHealth.class, WORKER_STATUS)) {
             assertThat(catalog.find("worker", name))
@@ -58,6 +65,8 @@ class MetricCatalogTest {
                         case "subtask" -> components(SubtaskMetrics.class, Set.of())
                                 .contains(m.name());
                         case "edge" -> components(EdgeMetrics.class, Set.of()).contains(m.name());
+                        case "table" -> components(TableMetrics.class, TABLE_NAMES)
+                                .contains(m.name());
                         default -> components(WorkerHealth.class, WORKER_STATUS).contains(m.name());
                     };
             assertThat(reported).as("%s.%s is reported", m.scope(), m.name()).isTrue();

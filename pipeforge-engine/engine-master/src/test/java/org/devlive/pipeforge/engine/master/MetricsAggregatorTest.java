@@ -13,8 +13,10 @@ import org.devlive.pipeforge.core.plan.JobPlan;
 import org.devlive.pipeforge.engine.api.EdgeMetrics;
 import org.devlive.pipeforge.engine.api.JobMetrics;
 import org.devlive.pipeforge.engine.api.SubtaskMetrics;
+import org.devlive.pipeforge.engine.api.TableMetrics;
 import org.devlive.pipeforge.engine.rpc.OperatorSnapshot;
 import org.devlive.pipeforge.engine.rpc.OutputSnapshot;
+import org.devlive.pipeforge.engine.rpc.TableSnapshot;
 import org.devlive.pipeforge.engine.rpc.TaskMetricsSnapshot;
 import org.devlive.pipeforge.engine.testing.Probe;
 import org.devlive.pipeforge.engine.testing.TestConnectors;
@@ -233,5 +235,102 @@ class MetricsAggregatorTest {
             assertThat(t.rowsIn()).isEqualTo(10);
             assertThat(t.rowsOut()).isEqualTo(10);
         });
+    }
+
+    static TaskMetricsSnapshot tables(long runningNanos, TableSnapshot... tables) {
+        return new TaskMetricsSnapshot(
+                List.of(), runningNanos, 0, 0, 0, 0, 0, 0, 0, 0, 0, List.of(), 0, List.of(), List.of(tables));
+    }
+
+    static TableSnapshot table(String node, String table, long rows) {
+        return new TableSnapshot(node, table, rows, 0, null, null, false);
+    }
+
+    @Test
+    void sumsTheTablesOfEveryTaskAndDerivesTheirStates() {
+        JobPlan plan = TestConnectors.job(Probe.create(), "rows: 100", "", "", 2);
+        MetricsAggregator metrics =
+                new MetricsAggregator(org.devlive.pipeforge.engine.master.graph.JobGraph.of(plan), 0);
+        String planned = plan.nodes(org.devlive.pipeforge.core.job.NodeKind.SOURCE)
+                .get(0)
+                .outputTables()
+                .get(0)
+                .id()
+                .toQualifiedName();
+        assertThat(metrics.sample(1, 2, MetricsAggregator.Phase.RUNNING).tables())
+                .as("the tables of the plan wait for their first row")
+                .extracting(TableMetrics::node, TableMetrics::table, TableMetrics::state)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple("src", planned, TableMetrics.State.WAITING),
+                        org.assertj.core.groups.Tuple.tuple("out", planned, TableMetrics.State.WAITING));
+
+        metrics.update("src", 0, tables(1_000, table("src", "db.a", 10), table("out", "db.a", 7)));
+        metrics.update("src", 1, tables(1_000, table("src", "db.a", 5), table("src", "db.b", 3)));
+        // a periodic report holds only what changed: db.a of task 0 stays as it was
+        metrics.update(
+                "src",
+                0,
+                tables(
+                        2_000,
+                        new TableSnapshot("out", "db.b", 0, 2, "PF-SINK-0001", "duplicate key", false),
+                        new TableSnapshot("src", "db.c", 0, 0, null, "access denied", true)));
+        metrics.skipped("src", "db.d", "no such table");
+
+        JobMetrics live = metrics.sample(2_000_000_000L, 2, MetricsAggregator.Phase.RUNNING);
+        assertThat(live.table("src", "db.a")).hasValueSatisfying(t -> {
+            assertThat(t.rows()).isEqualTo(15);
+            assertThat(t.state()).isEqualTo(TableMetrics.State.RUNNING);
+            assertThat(t.rowsPerSecond()).as("15 rows in 2 s").isEqualTo(7.5);
+        });
+        assertThat(live.table("out", "db.a"))
+                .hasValueSatisfying(t -> assertThat(t.rows()).isEqualTo(7));
+        assertThat(live.table("out", "db.b")).hasValueSatisfying(t -> {
+            assertThat(t.failedBatches()).isEqualTo(2);
+            assertThat(t.errorCode()).isEqualTo("PF-SINK-0001");
+            assertThat(t.state()).isEqualTo(TableMetrics.State.WAITING);
+        });
+        assertThat(live.table("src", "db.c")).hasValueSatisfying(t -> {
+            assertThat(t.state()).isEqualTo(TableMetrics.State.SKIPPED);
+            assertThat(t.errorMessage()).isEqualTo("access denied");
+        });
+        assertThat(live.table("src", "db.d"))
+                .as("skipped by the enumerator before any task read it")
+                .hasValueSatisfying(t -> {
+                    assertThat(t.state()).isEqualTo(TableMetrics.State.SKIPPED);
+                    assertThat(t.errorMessage()).isEqualTo("no such table");
+                });
+        assertThat(live.tablesTruncated()).isFalse();
+
+        // task 1 starts again: what its earlier attempt reported no longer counts
+        metrics.update("src", 1, tables(500, table("src", "db.a", 1)));
+        JobMetrics ended = metrics.sample(3_000_000_000L, 0, MetricsAggregator.Phase.SUCCEEDED);
+        assertThat(ended.table("src", "db.a")).hasValueSatisfying(t -> {
+            assertThat(t.rows()).isEqualTo(11);
+            assertThat(t.state()).isEqualTo(TableMetrics.State.FINISHED);
+            assertThat(t.rowsPerSecond()).isZero();
+        });
+        assertThat(ended.table("src", "db.b"))
+                .as("reported by the earlier attempt only")
+                .isEmpty();
+        assertThat(ended.table("src", "db.c"))
+                .hasValueSatisfying(t -> assertThat(t.state()).isEqualTo(TableMetrics.State.SKIPPED));
+        assertThat(metrics.sample(4_000_000_000L, 0, MetricsAggregator.Phase.STOPPED)
+                        .table("out", "db.a"))
+                .hasValueSatisfying(t -> assertThat(t.state()).isEqualTo(TableMetrics.State.FAILED));
+    }
+
+    @Test
+    void keepsTheTablesWithTheMostRowsWhenThereAreTooMany() {
+        MetricsAggregator metrics = aggregator();
+        TableSnapshot[] many = new TableSnapshot[JobMetrics.MAX_TABLES + 5];
+        for (int i = 0; i < many.length; i++) {
+            many[i] = table("src", "db.t" + i, i);
+        }
+        metrics.update("src", 0, tables(1_000, many));
+        JobMetrics live = metrics.sample(1_000_000_000L, 1, MetricsAggregator.Phase.RUNNING);
+        assertThat(live.tablesTruncated()).isTrue();
+        assertThat(live.tables()).hasSize(JobMetrics.MAX_TABLES);
+        assertThat(live.table("src", "db.t0")).as("among the fewest rows").isEmpty();
+        assertThat(live.table("src", "db.t" + (many.length - 1))).isPresent();
     }
 }

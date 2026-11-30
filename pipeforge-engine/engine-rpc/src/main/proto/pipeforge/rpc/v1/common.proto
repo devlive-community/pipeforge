@@ -119,6 +119,29 @@ message TaskMetrics {               // 累计值：丢失或重复上报都不�
   repeated DirtySample dirty_samples = 13;  // Task 最先跳过的坏行，最多 20 条
   int64 throttle_wait_nanos = 14;     // 等待作业限流配额的时间
   repeated EdgeMetrics outputs = 15;  // M3：每个输出边一项
+  repeated TableMetrics tables = 16;  // M3：只含自上次上报以来有变化的表（值仍是累计值）
+}
+
+// M3：表的状态，由 Master 根据 Task 的上报与运行状态得出；Task 只上报 SKIPPED
+enum TableState {
+  TABLE_STATE_UNSPECIFIED = 0;
+  TABLE_STATE_WAITING = 1;
+  TABLE_STATE_RUNNING = 2;
+  TABLE_STATE_FINISHED = 3;
+  TABLE_STATE_FAILED = 4;
+  TABLE_STATE_SKIPPED = 5;            // table.failure-policy: skip
+}
+
+// M3：表的指标（TaskMetrics 与 JobMetrics 共用）
+message TableMetrics {                // 累计值
+  string node_id = 1;
+  string table = 2;                   // TableId 的限定名
+  int64 rows = 3;                     // Source 为读取的行数，Sink 为写入的行数
+  int64 bytes = 4;
+  int64 failed_batches = 5;
+  ErrorInfo last_error = 6;
+  TableState state = 7;
+  double rows_per_second = 8;         // 只在 JobMetrics 中：最近一个采样窗口内的速率
 }
 
 // M3：边的指标（TaskMetrics 与 JobMetrics 共用）

@@ -485,6 +485,8 @@ public final class DispatcherService extends DispatcherServiceGrpc.DispatcherSer
                     .setBytesIn(node.bytesIn())
                     .setBytesOut(node.bytesOut()));
         }
+        metrics.tables().forEach(table -> proto.addTables(ProtoMapping.toProto(table)));
+        proto.setTablesTruncated(metrics.tablesTruncated());
         return proto.build();
     }
 

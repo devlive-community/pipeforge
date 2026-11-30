@@ -28,6 +28,8 @@ import java.util.List;
  *     org.devlive.pipeforge.core.dirty.DirtySample#MAX_SAMPLES}
  * @param throttleWaitNanos time the task thread waited for the rate limit of the job
  * @param outputs where the rows of every output went, by output index
+ * @param tables what the task did with each table at its source and sink; a periodic report holds
+ *     only the tables that changed since the last one, the final report all of them
  */
 public record TaskMetricsSnapshot(
         List<OperatorSnapshot> operators,
@@ -43,7 +45,8 @@ public record TaskMetricsSnapshot(
         long memoryBytes,
         List<org.devlive.pipeforge.core.dirty.DirtySample> dirtySamples,
         long throttleWaitNanos,
-        List<OutputSnapshot> outputs) {
+        List<OutputSnapshot> outputs,
+        List<TableSnapshot> tables) {
 
     public static final TaskMetricsSnapshot EMPTY = new TaskMetricsSnapshot(List.of(), 0, 0, 0, 0);
 
@@ -51,6 +54,41 @@ public record TaskMetricsSnapshot(
         operators = List.copyOf(operators);
         dirtySamples = List.copyOf(dirtySamples);
         outputs = List.copyOf(outputs);
+        tables = List.copyOf(tables);
+    }
+
+    /** A snapshot without tables. */
+    public TaskMetricsSnapshot(
+            List<OperatorSnapshot> operators,
+            long runningNanos,
+            long idleNanos,
+            long readerWaitNanos,
+            long writerWaitNanos,
+            long backpressuredNanos,
+            long bytesSent,
+            long bytesReceived,
+            int queueDepth,
+            int queueCapacity,
+            long memoryBytes,
+            List<org.devlive.pipeforge.core.dirty.DirtySample> dirtySamples,
+            long throttleWaitNanos,
+            List<OutputSnapshot> outputs) {
+        this(
+                operators,
+                runningNanos,
+                idleNanos,
+                readerWaitNanos,
+                writerWaitNanos,
+                backpressuredNanos,
+                bytesSent,
+                bytesReceived,
+                queueDepth,
+                queueCapacity,
+                memoryBytes,
+                dirtySamples,
+                throttleWaitNanos,
+                outputs,
+                List.of());
     }
 
     /** A snapshot of a task whose outputs are not broken down. */

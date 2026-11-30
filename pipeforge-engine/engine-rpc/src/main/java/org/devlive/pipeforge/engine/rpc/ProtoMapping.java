@@ -296,6 +296,9 @@ public final class ProtoMapping {
                     .setCreditWaitNanos(output.creditWaitNanos())
                     .setQueuedBuffers(output.queuedBuffers()));
         }
+        for (TableSnapshot table : metrics.tables()) {
+            builder.addTables(toProto(table));
+        }
         for (OperatorSnapshot operator : metrics.operators()) {
             builder.addOperators(OperatorMetrics.newBuilder()
                     .setNodeId(operator.node())
@@ -307,6 +310,85 @@ public final class ProtoMapping {
                     .setSelfTimeNanos(operator.selfTimeNanos()));
         }
         return builder.build();
+    }
+
+    /** A table of a task; the state says only whether the task skipped it. */
+    public static org.devlive.pipeforge.engine.rpc.proto.TableMetrics toProto(TableSnapshot table) {
+        var builder = org.devlive.pipeforge.engine.rpc.proto.TableMetrics.newBuilder()
+                .setNodeId(table.node())
+                .setTable(table.table())
+                .setRows(table.rows())
+                .setFailedBatches(table.failedBatches())
+                .setState(
+                        table.skipped()
+                                ? org.devlive.pipeforge.engine.rpc.proto.TableState.TABLE_STATE_SKIPPED
+                                : org.devlive.pipeforge.engine.rpc.proto.TableState.TABLE_STATE_UNSPECIFIED);
+        if (table.errorCode() != null || table.errorMessage() != null) {
+            builder.setLastError(org.devlive.pipeforge.engine.rpc.proto.ErrorInfo.newBuilder()
+                    .setCode(table.errorCode() == null ? "" : table.errorCode())
+                    .setMessage(table.errorMessage() == null ? "" : table.errorMessage()));
+        }
+        return builder.build();
+    }
+
+    /** A table of a job, summed over its tasks. */
+    public static org.devlive.pipeforge.engine.rpc.proto.TableMetrics toProto(
+            org.devlive.pipeforge.engine.api.TableMetrics table) {
+        var builder = org.devlive.pipeforge.engine.rpc.proto.TableMetrics.newBuilder()
+                .setNodeId(table.node())
+                .setTable(table.table())
+                .setRows(table.rows())
+                .setRowsPerSecond(table.rowsPerSecond())
+                .setFailedBatches(table.failedBatches())
+                .setState(
+                        switch (table.state()) {
+                            case WAITING -> org.devlive.pipeforge.engine.rpc.proto.TableState.TABLE_STATE_WAITING;
+                            case RUNNING -> org.devlive.pipeforge.engine.rpc.proto.TableState.TABLE_STATE_RUNNING;
+                            case FINISHED -> org.devlive.pipeforge.engine.rpc.proto.TableState.TABLE_STATE_FINISHED;
+                            case FAILED -> org.devlive.pipeforge.engine.rpc.proto.TableState.TABLE_STATE_FAILED;
+                            case SKIPPED -> org.devlive.pipeforge.engine.rpc.proto.TableState.TABLE_STATE_SKIPPED;
+                        });
+        if (table.errorCode() != null || table.errorMessage() != null) {
+            builder.setLastError(org.devlive.pipeforge.engine.rpc.proto.ErrorInfo.newBuilder()
+                    .setCode(table.errorCode() == null ? "" : table.errorCode())
+                    .setMessage(table.errorMessage() == null ? "" : table.errorMessage()));
+        }
+        return builder.build();
+    }
+
+    /** A table of a job as {@link #toProto(org.devlive.pipeforge.engine.api.TableMetrics)} sent it. */
+    public static org.devlive.pipeforge.engine.api.TableMetrics jobTable(
+            org.devlive.pipeforge.engine.rpc.proto.TableMetrics table) {
+        String code = table.hasLastError() ? table.getLastError().getCode() : "";
+        String message = table.hasLastError() ? table.getLastError().getMessage() : "";
+        return new org.devlive.pipeforge.engine.api.TableMetrics(
+                table.getNodeId(),
+                table.getTable(),
+                table.getRows(),
+                table.getRowsPerSecond(),
+                table.getFailedBatches(),
+                code.isEmpty() ? null : code,
+                message.isEmpty() ? null : message,
+                switch (table.getState()) {
+                    case TABLE_STATE_RUNNING -> org.devlive.pipeforge.engine.api.TableMetrics.State.RUNNING;
+                    case TABLE_STATE_FINISHED -> org.devlive.pipeforge.engine.api.TableMetrics.State.FINISHED;
+                    case TABLE_STATE_FAILED -> org.devlive.pipeforge.engine.api.TableMetrics.State.FAILED;
+                    case TABLE_STATE_SKIPPED -> org.devlive.pipeforge.engine.api.TableMetrics.State.SKIPPED;
+                    default -> org.devlive.pipeforge.engine.api.TableMetrics.State.WAITING;
+                });
+    }
+
+    public static TableSnapshot fromProto(org.devlive.pipeforge.engine.rpc.proto.TableMetrics table) {
+        String code = table.hasLastError() ? table.getLastError().getCode() : "";
+        String message = table.hasLastError() ? table.getLastError().getMessage() : "";
+        return new TableSnapshot(
+                table.getNodeId(),
+                table.getTable(),
+                table.getRows(),
+                table.getFailedBatches(),
+                code.isEmpty() ? null : code,
+                message.isEmpty() ? null : message,
+                table.getState() == org.devlive.pipeforge.engine.rpc.proto.TableState.TABLE_STATE_SKIPPED);
     }
 
     public static TaskMetricsSnapshot fromProto(TaskMetrics metrics) {
@@ -344,7 +426,8 @@ public final class ProtoMapping {
                                 o.getRemoteBytes(),
                                 o.getCreditWaitNanos(),
                                 o.getQueuedBuffers()))
-                        .toList());
+                        .toList(),
+                metrics.getTablesList().stream().map(ProtoMapping::fromProto).toList());
     }
 
     public static org.devlive.pipeforge.engine.rpc.proto.DirtySample toProto(

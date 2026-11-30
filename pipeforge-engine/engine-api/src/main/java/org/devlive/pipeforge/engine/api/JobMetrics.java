@@ -54,6 +54,9 @@ import org.devlive.pipeforge.core.dirty.DirtySample;
  * @param throttleWaitMs time tasks waited for the rate limit of the job, summed over tasks
  * @param subtasks the metrics of every task, by chain in the order of the plan, then by subtask
  * @param edges the metrics of every edge between chains, in the order of the plan
+ * @param tables the metrics of every table of every source and sink, by node in the order of the
+ *     plan and by table; at most {@link #MAX_TABLES}, those with the most rows
+ * @param tablesTruncated whether the job has more tables than {@code tables} holds
  */
 public record JobMetrics(
         long elapsedMs,
@@ -87,7 +90,12 @@ public record JobMetrics(
         long lastCheckpointSize,
         long checkpointFailures,
         @org.jspecify.annotations.Nullable List<SubtaskMetrics> subtasks,
-        @org.jspecify.annotations.Nullable List<EdgeMetrics> edges) {
+        @org.jspecify.annotations.Nullable List<EdgeMetrics> edges,
+        @org.jspecify.annotations.Nullable List<TableMetrics> tables,
+        boolean tablesTruncated) {
+
+    /** The most tables {@link #tables} holds ({@code metrics.max-tables}). */
+    public static final int MAX_TABLES = 10_000;
 
     /** No data yet. */
     public static final JobMetrics EMPTY = new JobMetrics(
@@ -101,6 +109,125 @@ public record JobMetrics(
         // analyses written before tasks and edges were reported have neither
         subtasks = subtasks == null ? List.of() : List.copyOf(subtasks);
         edges = edges == null ? List.of() : List.copyOf(edges);
+        // metrics written before tables were reported have none
+        tables = tables == null ? List.of() : List.copyOf(tables);
+    }
+
+    /** Metrics without the breakdown by table. */
+    public JobMetrics(
+            long elapsedMs,
+            long rowsRead,
+            long rowsWritten,
+            long rowsFiltered,
+            long rowsExpanded,
+            long rowsFailed,
+            long rowsInFlight,
+            Rate readRowsPerSecond,
+            Rate writeRowsPerSecond,
+            long readerWaitMs,
+            long writerWaitMs,
+            int parallelism,
+            int tasksRunning,
+            List<NodeMetrics> nodes,
+            long exchangedBytes,
+            long backpressuredMs,
+            double backpressuredRatio,
+            int queueDepth,
+            int queueCapacity,
+            int splitsAssigned,
+            int splitsFinished,
+            long runningMs,
+            long memoryBytes,
+            long rowsDirty,
+            List<DirtySample> dirtySamples,
+            long throttleWaitMs,
+            long lastCompletedCheckpointId,
+            long lastCheckpointDurationMs,
+            long lastCheckpointSize,
+            long checkpointFailures,
+            @org.jspecify.annotations.Nullable List<SubtaskMetrics> subtasks,
+            @org.jspecify.annotations.Nullable List<EdgeMetrics> edges) {
+        this(
+                elapsedMs,
+                rowsRead,
+                rowsWritten,
+                rowsFiltered,
+                rowsExpanded,
+                rowsFailed,
+                rowsInFlight,
+                readRowsPerSecond,
+                writeRowsPerSecond,
+                readerWaitMs,
+                writerWaitMs,
+                parallelism,
+                tasksRunning,
+                nodes,
+                exchangedBytes,
+                backpressuredMs,
+                backpressuredRatio,
+                queueDepth,
+                queueCapacity,
+                splitsAssigned,
+                splitsFinished,
+                runningMs,
+                memoryBytes,
+                rowsDirty,
+                dirtySamples,
+                throttleWaitMs,
+                lastCompletedCheckpointId,
+                lastCheckpointDurationMs,
+                lastCheckpointSize,
+                checkpointFailures,
+                subtasks,
+                edges,
+                null,
+                false);
+    }
+
+    /** These metrics with the metrics of the tables. */
+    public JobMetrics withTables(List<TableMetrics> value, boolean truncated) {
+        return new JobMetrics(
+                elapsedMs,
+                rowsRead,
+                rowsWritten,
+                rowsFiltered,
+                rowsExpanded,
+                rowsFailed,
+                rowsInFlight,
+                readRowsPerSecond,
+                writeRowsPerSecond,
+                readerWaitMs,
+                writerWaitMs,
+                parallelism,
+                tasksRunning,
+                nodes,
+                exchangedBytes,
+                backpressuredMs,
+                backpressuredRatio,
+                queueDepth,
+                queueCapacity,
+                splitsAssigned,
+                splitsFinished,
+                runningMs,
+                memoryBytes,
+                rowsDirty,
+                dirtySamples,
+                throttleWaitMs,
+                lastCompletedCheckpointId,
+                lastCheckpointDurationMs,
+                lastCheckpointSize,
+                checkpointFailures,
+                subtasks,
+                edges,
+                value,
+                truncated);
+    }
+
+    /** The metrics of {@code table} at node {@code node}. */
+    public Optional<TableMetrics> table(String node, String table) {
+        return tables.stream()
+                .filter(t -> t.node().equals(node) && t.table().equals(table))
+                .findFirst();
     }
 
     /** Metrics without the breakdown by task and edge. */
@@ -204,7 +331,9 @@ public record JobMetrics(
                 lastCheckpointSize,
                 checkpointFailures,
                 subtasks,
-                edges);
+                edges,
+                tables,
+                tablesTruncated);
     }
 
     /** Metrics of a job without checkpoints. */
@@ -306,7 +435,9 @@ public record JobMetrics(
                 lastCheckpointSize,
                 checkpointFailures,
                 subtasks,
-                edges);
+                edges,
+                tables,
+                tablesTruncated);
     }
 
     /** Metrics of a job without a rate limit. */

@@ -355,6 +355,32 @@ public class RunController {
         return service.schemas(id);
     }
 
+    @GetMapping("/{id}/tables")
+    @Operation(
+            operationId = "listRunTables",
+            summary = "List the tables of a run",
+            description = "Every table of every source and sink, by node in the order of the plan (design 15): its"
+                    + " state (WAITING, RUNNING, FINISHED, FAILED or SKIPPED), the rows the source read of it or the"
+                    + " sink wrote to it with the rows of earlier attempts added, the rate over the last seconds, the"
+                    + " batches the sink could not write and its last error. From the master while the run runs,"
+                    + " else from the last sample the server kept. At most 10,000 tables, those with the most rows;"
+                    + " truncated says whether there are more.",
+            extensions =
+                    @Extension(
+                            name = Docs.ZH,
+                            properties = {
+                                @ExtensionProperty(name = "summary", value = "列出运行的表"),
+                                @ExtensionProperty(
+                                        name = "description",
+                                        value = "每个 Source 和 Sink 的每张表，按计划中节点的顺序：状态（WAITING、RUNNING、FINISHED、FAILED"
+                                                + " 或 SKIPPED）、Source 读取或 Sink 写入的行数（加上之前各次尝试的行数）、最近几秒的速率、Sink"
+                                                + " 未能写入的批次以及最近的错误。运行中时来自 Master，否则为服务端保留的最后一次采样。最多 10,000"
+                                                + " 张，取行数最多的；truncated 表示是否还有更多。")
+                            }))
+    public Runs.RunTables tables(@PathVariable String id) {
+        return service.tables(id);
+    }
+
     @GetMapping("/{id}/attempts")
     @Operation(
             operationId = "listRunAttempts",

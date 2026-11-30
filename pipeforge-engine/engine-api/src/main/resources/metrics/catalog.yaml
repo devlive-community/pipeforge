@@ -6,10 +6,11 @@
 #
 # The metrics the engine reports. The metrics reference of the documentation site is generated
 # from this file; MetricCatalogTest checks that every field of JobMetrics, NodeMetrics and Rate
-# is listed here, and every field of SubtaskMetrics and EdgeMetrics but the ones that name them.
+# is listed here, and every field of SubtaskMetrics, EdgeMetrics and TableMetrics but the ones that
+# name them or say their state.
 #
 #   name:        lower camel case, as in the JSON output
-#   scope:       job | node | subtask | edge | worker (the number components of WorkerHealth)
+#   scope:       job | node | subtask | edge | table | worker (the number components of WorkerHealth)
 #   type:        counter | gauge | meter | timer
 #   unit:        rows | ms | rows/s | ratio | bytes | batches | splits | tasks | checkpoints | id | actions | loaders | buffers
 
@@ -372,6 +373,30 @@
   description:
     en-US: "Data buffers of the edge waiting for their consumers now; buffers that stay queued point to a slow consumer."
     zh-CN: "这条边上当前等待下游读取的数据 Buffer 数；持续排队说明下游较慢。"
+
+- name: rows
+  scope: table
+  type: counter
+  unit: rows
+  description:
+    en-US: "Rows of the table a source read, or a sink wrote, summed over the tasks of the node. Per node, the rows of all its tables add up to the rowsOut of a source or the rowsIn of a sink less the rows it skipped as bad."
+    zh-CN: "Source 读取或 Sink 写入的该表的行数，按节点的所有 Task 求和。同一个节点上各表的行数之和等于 Source 的 rowsOut，或 Sink 的 rowsIn 减去作为脏数据跳过的行数。"
+
+- name: rowsPerSecond
+  scope: table
+  type: meter
+  unit: rows/s
+  description:
+    en-US: "The rate of rows over the last seconds, as readRowsPerSecond for the job; 0 once the run ended."
+    zh-CN: "最近几秒的行数速率，与作业的 readRowsPerSecond 算法相同；运行结束后为 0。"
+
+- name: failedBatches
+  scope: table
+  type: counter
+  unit: batches
+  description:
+    en-US: "Batches of the table the sink could not write; with the last error in errorCode and errorMessage."
+    zh-CN: "Sink 未能写入的该表的批次数；最近的错误见 errorCode 和 errorMessage。"
 
 - name: heapUsedBytes
   scope: worker

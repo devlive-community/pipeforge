@@ -549,6 +549,14 @@ final class Task implements Runnable {
      * runs; frozen once it ended.
      */
     TaskMetricsSnapshot snapshot() {
+        return snapshot(false);
+    }
+
+    /**
+     * The task's metrics; with {@code changedOnly} only the tables that changed since the last such
+     * call, for the periodic reports.
+     */
+    TaskMetricsSnapshot snapshot(boolean changedOnly) {
         OperatorChain operators = chain;
         long since = runningSince;
         if (operators == null || since == 0) {
@@ -570,7 +578,8 @@ final class Task implements Runnable {
                 memory.accounted(),
                 dirty.samples(),
                 throttleNanos.get(),
-                operators.outputs());
+                operators.outputs(),
+                operators.tables(changedOnly));
     }
 
     private void transition(TaskState next) {

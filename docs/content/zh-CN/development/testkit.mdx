@@ -15,7 +15,7 @@ order: 60
 | `batch` | Source、Sink | 空表、单行，以及并行度 1、4、16 下的大表；Source 对每种分片策略各跑一遍 |
 | `checkpoint` | Source、Sink | 在中途做 [checkpoint](../concepts/checkpoint) 并恢复。Source 在并行度 1 和 3 下读取 2,000 行，在读到 10%、50%、90% 时做快照，然后丢弃所有实例；从状态恢复出的新实例与之前合计必须恰好读到每一行一次。Sink 写入一半、预提交、做快照并提交，继续写入后在下一个 checkpoint 之前失败；恢复出的 Writer 再次提交恢复点的待提交物（提交必须幂等），然后写完剩余的行：有 Committer 时每行恰好一次，没有时至少一次。状态都经过插件自己的序列化器 |
 | `state-compat` | Source、Sink | 插件早期版本写入的状态仍然可读：`src/test/resources/testkit-state/<plugin>/` 中保存的每个版本都用当前的序列化器读取并从中恢复 |
-| `multi-table` | 实现 `SupportsMultiTable` 的 Source 与 Sink | 一个节点在并行度 1 和 4 下读写三张表（列各不相同、行数不同，其中一张为空）：每张表的 Schema 与行都正确，没有行写进不属于它的表，并检查行数指标。实现 `SupportsMultiTable` 的连接器必须能准备多张表，否则该用例组失败 |
+| `multi-table` | 实现 `SupportsMultiTable` 的 Source 与 Sink | 一个节点在并行度 1 和 4 下读写三张表（列各不相同、行数不同，其中一张为空）：每张表的 Schema 与行都正确，没有行写进不属于它的表，并检查行数指标与该节点的[表级指标](../reference/metrics#table-metrics)：每张表为 `FINISHED` 且行数正确，各表之和等于节点读取或写入的行数。实现 `SupportsMultiTable` 的连接器必须能准备多张表，否则该用例组失败 |
 | `schema` | 实现 `SupportsSaveMode` 的 Sink | [写入模式](../concepts/save-modes)：不存在的表在计划中被列为新建，随后建表、写入，再次计划时保留；Sink 能描述列类型时，按类型映射表检查新建表的列类型；`TRUNCATE` 和 `RECREATE` 在两次运行之后只留下第二次的行；`ERROR_IF_EXISTS`（`PF-META-0003`）、`ERROR_IF_NOT_EMPTY`（`PF-META-0004`）以及表不存在时的 `IGNORE`（`PF-META-0001`）让计划失败。实现 `SupportsSaveMode` 的 Sink 必须提供 `optionsCreating`，否则该用例组失败。从 checkpoint 启动的运行不执行语句，这一点在引擎中测试 |
 | `dirty` | Sink | 目标端拒绝部分行（必填列中的 NULL）：`dirty.policy: skip` 时 Sink 写入其余所有行，恰好把被拒绝的行报告为坏行，节点上的计数正确，样本带 `PF-DATA-*` 错误码；并行度 4 下 10,000 行中的 25 个被拒绝的行同样如此；`fail` 时第一个被拒绝的行让作业以 `PF-DATA-0009` 失败；超过 `max-rows` 时以 `PF-DATA-0010` 失败 |
 | `native-config` | Source、Sink | 原生配置确实传给了客户端（客户端拒绝的设置让作业失败，错误中带有客户端的信息）；插件控制的每个键在计划阶段以 `PF-CONF-0003` 拒绝；敏感选项的值不出现在 `explain` 与错误信息中。选项规则带原生配置命名空间的连接器必须给出要尝试的设置，否则该用例组失败 |
