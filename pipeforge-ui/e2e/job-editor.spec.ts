@@ -7,6 +7,7 @@
 
 import { expect, test, type Page } from "@playwright/test";
 import { EXAMPLE_JOB } from "../src/features/job-editor/example";
+import { SCHEMA_SHOT } from "./jobs";
 import { mockServer } from "./mocks";
 
 let problems: string[] = [];
@@ -231,4 +232,23 @@ test("writes the recovery settings into env", async ({ page }) => {
   await expect(yaml).toContainText("retry.attempts: 3");
   await expect(yaml).toContainText("retry.on: [TRANSIENT, CONN]");
   await expect(page.getByText("Valid", { exact: true })).toBeVisible();
+});
+
+test("shows how the columns map to a table the sink creates, with its statements", async ({ page }) => {
+  await page.addInitScript((draft) => localStorage.setItem("pipeforge-job-draft", draft), SCHEMA_SHOT);
+  await page.goto("/editor");
+  await expect(page.getByText("Valid", { exact: true })).toBeVisible();
+  const tab = page.getByRole("tab", { name: /^Schema/ });
+  await expect(tab).toContainText("1");
+  await tab.click();
+  const table = page.getByRole("region", { name: "Columns of demo.orders into sink print" });
+  await expect(table.getByText("[print] ← demo.orders → dw.orders")).toBeVisible();
+  await expect(table.getByText("Will be created")).toBeVisible();
+  await expect(table.getByText("type-hints.columns: dw.orders.name")).toBeVisible();
+  await expect(table.getByText("Lossy")).toBeVisible();
+  const statements = table.getByRole("textbox", { name: "Statements for dw.orders" });
+  await expect(statements).toContainText('CREATE TABLE "dw"."orders" (');
+  await statements.click();
+  await page.keyboard.insertText("changed");
+  await expect(statements).not.toContainText("changed");
 });

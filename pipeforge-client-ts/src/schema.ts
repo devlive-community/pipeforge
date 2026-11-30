@@ -140,7 +140,7 @@ export interface paths {
         put?: never;
         /**
          * Explain a job
-         * @description The logical plan of the job: settings, variables, nodes, options with their origin, schemas and warnings. An invalid job is an error response.
+         * @description The logical plan of the job: settings, variables, nodes, options with their origin, schemas and warnings, and in mappings every column a sink receives from its source to its target column, with the target's native type and the rule that chose it, and the statements of the sink's save modes. An invalid job is an error response.
          */
         post: operations["explainJob"];
         delete?: never;
@@ -808,6 +808,7 @@ export interface components {
             warnings?: string[];
         };
         ExplainResult: {
+            mappings?: components["schemas"]["MappedTable"][];
             plan?: components["schemas"]["ExplainDocument"];
             text?: string;
         };
@@ -903,6 +904,27 @@ export interface components {
             /** Format: int64 */
             offset?: number;
             text?: string;
+        };
+        MappedColumn: {
+            column?: string;
+            conversions?: string[];
+            rule?: string;
+            source?: string;
+            sourceNativeType?: string;
+            sourceType?: string;
+            target?: string;
+            targetType?: string;
+            type?: string;
+        };
+        MappedTable: {
+            columns?: components["schemas"]["MappedColumn"][];
+            exists?: boolean;
+            input?: string;
+            saveMode?: string;
+            sink?: string;
+            statements?: string[];
+            target?: string;
+            warnings?: string[];
         };
         Mapping: {
             column?: string;

@@ -75,7 +75,7 @@ The documentation site runs the same rules, defined once in `@pipeforge/design-t
 | `OptionForm` | The options of a component from its option rule: type, requirement, default, range, choices; with `onChange` and `values` it edits them, with a control per type (a field that checks numbers and ranges, true/false/default, a menu of choices) and `undefined` to remove an option |
 | `RowButton` | A full-width selectable row of a list, such as a column of the field mapping editor; `selected` is announced with `aria-pressed` |
 | `FileButton` | Opens the file picker and hands over the file's name and text |
-| `CodeEditor` | YAML or SQL-style expression editing (`language`) with completion and problems; imported from `@/ui/CodeEditor` so that CodeMirror only loads with the pages that use it. Completion is a function of the text and the cursor that returns the suggestions, so pages never touch CodeMirror |
+| `CodeEditor` | YAML or SQL-style expression editing (`language`) with completion and problems, or `readOnly` text to read and copy, such as the statements of the editor's Schema tab; imported from `@/ui/CodeEditor` so that CodeMirror only loads with the pages that use it. Completion is a function of the text and the cursor that returns the suggestions, so pages never touch CodeMirror |
 | `DagCanvas` | Displays layered job graphs with panning, zoom, and fit. Node metrics, selection, emphasis, and edge widths can be supplied by the caller. The job editor supplies `editing` callbacks for component drops and connections. Node positions stay in the canvas. |
 
 Charts are in `src/charts`, also our own and drawn in SVG with the chart colors of the tokens

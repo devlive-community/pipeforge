@@ -228,6 +228,9 @@ class ServerApiTest {
                 .andExpect(jsonPath("$.plan.nodes[0].outputTables[0].columns[0].nullable")
                         .value(false))
                 .andExpect(jsonPath("$.text", startsWith("Job demo  mode=batch (derived)")))
+                .andExpect(jsonPath("$.mappings[0].sink").value("out"))
+                .andExpect(jsonPath("$.mappings[0].columns[0].source", startsWith("src.")))
+                .andExpect(jsonPath("$.mappings[0].columns[0].type").value("INT64 NOT NULL"))
                 .andExpect(content().string(org.hamcrest.Matchers.not(containsString("s3cret"))));
     }
 

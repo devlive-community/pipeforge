@@ -89,9 +89,76 @@ export const PLAN = {
  * The plan of a job: the example plan, with the output of the field mapper rename derived from
  * its options in the definition the way the plugin derives it (names, order, types of entries).
  */
+/** What a PostgreSQL sink that creates dw.orders says about the columns of the example job. */
+const POSTGRES_MAPPING = {
+  sink: "print",
+  input: "demo.orders",
+  target: "dw.orders",
+  exists: false,
+  saveMode: "CREATE_IF_NOT_EXISTS / APPEND",
+  columns: [
+    {
+      column: "id",
+      source: "orders.demo.orders.id",
+      sourceType: "INT64 NOT NULL",
+      type: "INT64 NOT NULL",
+      conversions: [],
+      target: "id",
+      targetType: "bigint",
+      rule: "mapping table",
+    },
+    {
+      column: "name",
+      source: "orders.demo.orders.name",
+      sourceType: "STRING(20)",
+      type: "STRING(20)",
+      conversions: [],
+      target: "name",
+      targetType: "varchar(10)",
+      rule: "type-hints.columns: dw.orders.name",
+    },
+    {
+      column: "amount",
+      source: "orders.demo.orders.amount",
+      sourceType: "DECIMAL(10, 2)",
+      type: "DECIMAL(10, 2)",
+      conversions: [],
+      target: "amount",
+      targetType: "numeric(10, 2)",
+      rule: "mapping table",
+    },
+  ],
+  statements: [
+    'CREATE TABLE "dw"."orders" (\n  "id" bigint NOT NULL,\n  "name" varchar(10),\n  "amount" numeric(10, 2),\n  PRIMARY KEY ("id")\n)',
+  ],
+  warnings: ["column 'name' (STRING(20)) written as STRING(10): values longer than 10 are truncated"],
+};
+
+/** The column mappings of a plan, as the server adds them: the sink's when it is PostgreSQL, else none. */
+function mappings(definition: string, plan: typeof PLAN) {
+  if (definition.includes("jdbc-postgres")) return [POSTGRES_MAPPING];
+  const print = plan.plan.nodes.find((n) => n.kind === "sink");
+  const input = (print?.inputTables as { id: string; columns: { name: string; type: string }[] }[] | undefined)?.[0];
+  if (!print || !input) return [];
+  return [
+    {
+      sink: print.id,
+      input: input.id,
+      columns: input.columns.map((c) => ({ column: c.name, type: c.type, conversions: [] })),
+      statements: [],
+      warnings: [],
+    },
+  ];
+}
+
 function explain(body: string) {
   const definition = (JSON.parse(body) as { definition: string }).definition;
   if (definition.includes("warehouse")) return runPlan();
+  const planned = explainPlan(definition);
+  return { ...planned, mappings: mappings(definition, planned) };
+}
+
+function explainPlan(definition: string) {
   const plan = structuredClone(PLAN);
   const [orders, rename, print] = plan.plan.nodes;
   const input = orders?.outputTables[0];

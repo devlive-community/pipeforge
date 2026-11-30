@@ -13,7 +13,6 @@ import java.util.Optional;
 import org.devlive.pipeforge.api.capability.SaveModeOptions;
 import org.devlive.pipeforge.api.capability.SupportsSaveMode;
 import org.devlive.pipeforge.api.table.CatalogTable;
-import org.devlive.pipeforge.api.table.Column;
 import org.devlive.pipeforge.api.type.NativeTypes;
 import org.devlive.pipeforge.core.job.NodeKind;
 import org.devlive.pipeforge.core.plan.JobPlan;
@@ -41,13 +40,13 @@ public final class SchemaMappings {
      * @param saveMode the save modes, e.g. {@code CREATE_IF_NOT_EXISTS / APPEND}, when the sink has them
      * @param statements what the sink runs before the first write
      */
-    public record Table(
+    public record MappedTable(
             String sink,
             String input,
             @Nullable String target,
             @Nullable Boolean exists,
             @Nullable String saveMode,
-            List<Column> columns,
+            List<MappedColumn> columns,
             List<String> statements,
             List<String> warnings) {}
 
@@ -62,7 +61,7 @@ public final class SchemaMappings {
      * @param type its logical type at the sink
      * @param target the target column, the target type and the rule, when the sink says
      */
-    public record Column(
+    public record MappedColumn(
             String column,
             @Nullable String source,
             @Nullable String sourceNativeType,
@@ -74,8 +73,8 @@ public final class SchemaMappings {
             @Nullable String rule) {}
 
     /** The tables of every sink, in the order of the plan; only those named {@code table} when given. */
-    public static List<Table> of(JobPlan plan, @Nullable String table) {
-        List<Table> tables = new ArrayList<>();
+    public static List<MappedTable> of(JobPlan plan, @Nullable String table) {
+        List<MappedTable> tables = new ArrayList<>();
         for (PlannedNode sink : plan.nodes(NodeKind.SINK)) {
             List<CatalogTable> inputs = sink.inputTables();
             for (int i = 0; i < inputs.size(); i++) {
@@ -88,11 +87,11 @@ public final class SchemaMappings {
                 if (table != null && !table.equals(name) && !table.equals(target)) {
                     continue;
                 }
-                List<Column> columns = new ArrayList<>();
+                List<MappedColumn> columns = new ArrayList<>();
                 for (org.devlive.pipeforge.api.table.Column column : input.columns()) {
                     columns.add(column(plan, sink, input, column, saving));
                 }
-                tables.add(new Table(
+                tables.add(new MappedTable(
                         sink.id(),
                         name,
                         target,
@@ -115,7 +114,7 @@ public final class SchemaMappings {
         return tables;
     }
 
-    private static Column column(
+    private static MappedColumn column(
             JobPlan plan,
             PlannedNode sink,
             CatalogTable input,
@@ -163,7 +162,7 @@ public final class SchemaMappings {
                         .filter(c -> c.column().equals(column.name()))
                         .findFirst()
                         .orElse(null);
-        return new Column(
+        return new MappedColumn(
                 column.name(),
                 source,
                 sourceNative,
@@ -199,9 +198,9 @@ public final class SchemaMappings {
     }
 
     /** The mappings as {@code schema mapping} prints them. */
-    public static String text(List<Table> tables) {
+    public static String text(List<MappedTable> tables) {
         StringBuilder out = new StringBuilder();
-        for (Table table : tables) {
+        for (MappedTable table : tables) {
             out.append('[').append(table.sink()).append("] <- ").append(table.input());
             if (table.target() != null) {
                 out.append("  -> ")
@@ -215,7 +214,7 @@ public final class SchemaMappings {
             out.append('\n');
             PlanExplainer.Table rows = new PlanExplainer.Table();
             rows.row("  COLUMN", "SOURCE", "SOURCE TYPE", "LOGICAL", "CONVERSIONS", "TARGET", "TARGET TYPE", "RULE");
-            for (Column column : table.columns()) {
+            for (MappedColumn column : table.columns()) {
                 rows.row(
                         "  " + column.column(),
                         dash(column.source()),
@@ -239,9 +238,9 @@ public final class SchemaMappings {
     }
 
     /** The statements as {@code schema ddl} prints them: a comment per table, then its statements. */
-    public static String ddl(List<Table> tables) {
+    public static String ddl(List<MappedTable> tables) {
         StringBuilder out = new StringBuilder();
-        for (Table table : tables) {
+        for (MappedTable table : tables) {
             out.append("-- [").append(table.sink()).append("] ");
             if (table.target() == null) {
                 out.append(table.input()).append(": the sink does not prepare tables\n\n");

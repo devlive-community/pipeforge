@@ -80,8 +80,15 @@ public class JobController {
      */
     public record ValidationResult(boolean valid, List<ErrorInfo> errors, List<String> warnings) {}
 
-    /** A plan as a structured document and as the text that {@code pipeforge explain} prints. */
-    public record ExplainResult(ExplainDocument plan, String text) {}
+    /**
+     * A plan as a structured document and as the text that {@code pipeforge explain} prints, with
+     * the column mappings of every table a sink receives, as {@code pipeforge schema mapping} shows
+     * them.
+     */
+    public record ExplainResult(
+            ExplainDocument plan,
+            String text,
+            List<org.devlive.pipeforge.core.explain.SchemaMappings.MappedTable> mappings) {}
 
     @PostMapping("/jobs/validate")
     @Operation(
@@ -115,7 +122,9 @@ public class JobController {
             operationId = "explainJob",
             summary = "Explain a job",
             description = "The logical plan of the job: settings, variables, nodes, options with their origin,"
-                    + " schemas and warnings. An invalid job is an error response.",
+                    + " schemas and warnings, and in mappings every column a sink receives from its source to its"
+                    + " target column, with the target's native type and the rule that chose it, and the statements"
+                    + " of the sink's save modes. An invalid job is an error response.",
             extensions =
                     @Extension(
                             name = Docs.ZH,
@@ -123,11 +132,15 @@ public class JobController {
                                 @ExtensionProperty(name = "summary", value = "查看作业计划"),
                                 @ExtensionProperty(
                                         name = "description",
-                                        value = "作业的逻辑计划：设置、变量、节点、选项及其来源、Schema 和警告。作业不合法时返回错误响应。")
+                                        value =
+                                                "作业的逻辑计划：设置、变量、节点、选项及其来源、Schema 和警告；mappings 中是 Sink 收到的每一列从源列到目标列的映射，包括目标端原生类型、决定它的规则，以及 Sink 写入模式的语句。作业不合法时返回错误响应。")
                             }))
     public ExplainResult explain(@RequestBody JobRequest request) {
         JobPlan plan = plan(request);
-        return new ExplainResult(PlanExplainer.document(plan), PlanExplainer.text(plan));
+        return new ExplainResult(
+                PlanExplainer.document(plan),
+                PlanExplainer.text(plan),
+                org.devlive.pipeforge.core.explain.SchemaMappings.of(plan, null));
     }
 
     @PostMapping("/jobs/preview")

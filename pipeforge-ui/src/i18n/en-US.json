@@ -250,6 +250,26 @@
       "failed": "The run was not submitted: {message}",
       "dismiss": "Dismiss",
       "noMaster": "The server has no master, so jobs cannot run on a cluster here; Dry run runs them in the server without writing anything."
+    },
+    "schema": {
+      "tab": "Schema",
+      "caption": "Columns of {table} into sink {sink}",
+      "source": "Source",
+      "sourceType": "Source type",
+      "logical": "Logical type",
+      "conversions": "Conversions",
+      "target": "Target",
+      "targetType": "Target type",
+      "rule": "Rule",
+      "lossy": "Lossy",
+      "exists": "Exists",
+      "created": "Will be created",
+      "undescribed": "This sink does not say how it writes the columns.",
+      "statements": "Statements before the first write",
+      "statementsOf": "Statements for {table}",
+      "nothingToRun": "Nothing to run: the table is kept as it is.",
+      "empty": "No sink receives a table",
+      "emptyHint": "Add a sink to the job to see how its columns map."
     }
   },
   "runs": {

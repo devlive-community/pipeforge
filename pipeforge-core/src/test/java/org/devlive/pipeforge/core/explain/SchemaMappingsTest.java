@@ -25,7 +25,7 @@ class SchemaMappingsTest {
         JobPlan plan = plan("source:\n  - { id: src, type: fake }\n"
                 + "transform:\n  - { id: map, type: rename, from: name, to: customer }\n"
                 + "sink:\n  - { id: out, type: tables, target: dw.orders }\n");
-        List<SchemaMappings.Table> tables = SchemaMappings.of(plan, null);
+        List<SchemaMappings.MappedTable> tables = SchemaMappings.of(plan, null);
         assertThat(tables).singleElement().satisfies(table -> {
             assertThat(table.sink()).isEqualTo("out");
             assertThat(table.target()).isEqualTo("dw.orders");
@@ -34,7 +34,9 @@ class SchemaMappingsTest {
             assertThat(table.statements()).singleElement().asString().startsWith("CREATE TABLE dw.orders");
             assertThat(table.columns())
                     .extracting(
-                            SchemaMappings.Column::column, SchemaMappings.Column::source, SchemaMappings.Column::rule)
+                            SchemaMappings.MappedColumn::column,
+                            SchemaMappings.MappedColumn::source,
+                            SchemaMappings.MappedColumn::rule)
                     .containsExactly(
                             org.assertj.core.groups.Tuple.tuple("id", "src.demo.orders.id", "mapping table"),
                             org.assertj.core.groups.Tuple.tuple("customer", null, "mapping table"),
@@ -59,7 +61,7 @@ class SchemaMappingsTest {
     void aMergeThatWidensATypeIsAConversionAndSinksWithoutSaveModesSayNothing() {
         JobPlan plan = plan("source:\n  - { id: a, type: fake }\n  - { id: b, type: events }\n"
                 + "sink:\n  - { id: out, type: console, inputs: [a, b] }\n");
-        List<SchemaMappings.Table> tables = SchemaMappings.of(plan, null);
+        List<SchemaMappings.MappedTable> tables = SchemaMappings.of(plan, null);
         assertThat(tables).singleElement().satisfies(table -> {
             assertThat(table.target()).isNull();
             assertThat(table.columns())
@@ -80,16 +82,16 @@ class SchemaMappingsTest {
                 + "sink:\n  - { id: out, type: tables, target: dw.orders, exists: true }\n"
                 + "  - { id: copy, type: console, inputs: [src] }\n");
         assertThat(SchemaMappings.of(plan, "dw.orders"))
-                .extracting(SchemaMappings.Table::sink)
+                .extracting(SchemaMappings.MappedTable::sink)
                 .containsExactly("out");
         assertThat(SchemaMappings.of(plan, "demo.orders"))
-                .extracting(SchemaMappings.Table::sink)
+                .extracting(SchemaMappings.MappedTable::sink)
                 .containsExactly("out", "copy");
         assertThat(SchemaMappings.of(plan, "nowhere")).isEmpty();
         assertThat(SchemaMappings.ddl(SchemaMappings.of(plan, "dw.orders")))
                 .isEqualTo("-- [out] dw.orders exists, create_if_not_exists, append\n-- nothing to run\n\n");
         assertThat(SchemaMappings.of(plan, "dw.orders").get(0).columns())
-                .extracting(SchemaMappings.Column::rule)
+                .extracting(SchemaMappings.MappedColumn::rule)
                 .containsOnly("existing table");
     }
 }

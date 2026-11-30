@@ -12,7 +12,7 @@
 import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
 import { EXAMPLE_JOB } from "../src/features/job-editor/example";
-import { MAPPED_SHOT, RECOVERY_SHOT } from "./jobs";
+import { MAPPED_SHOT, RECOVERY_SHOT, SCHEMA_SHOT } from "./jobs";
 import { mockServer, RUN_ID } from "./mocks";
 
 const OUT = fileURLToPath(new URL("../../docs/public/screenshots/ui/", import.meta.url));
@@ -25,7 +25,7 @@ interface Shot {
   /** A job draft for the editor. */
   draft?: string;
   /** A tab to open before the screenshot, per language. */
-  tab?: Record<"en-US" | "zh-CN", string>;
+  tab?: Record<"en-US" | "zh-CN", string | RegExp>;
   /** A button to press before the screenshot, per language, and text to wait for afterwards. */
   click?: {
     button: Record<"en-US" | "zh-CN", string>;
@@ -150,6 +150,13 @@ const PAGES: Shot[] = [
     draft: RECOVERY_SHOT,
     pick: { "en-US": "Recovery", "zh-CN": "恢复" },
     scroll: { "en-US": "Restart strategy", "zh-CN": "重启策略" },
+  },
+  {
+    name: "job-editor-schema",
+    path: "/editor",
+    ready: { "en-US": "Valid", "zh-CN": "合法" },
+    draft: SCHEMA_SHOT,
+    tab: { "en-US": /^Schema/, "zh-CN": /^Schema/ },
   },
   {
     name: "job-editor-problem",

@@ -250,6 +250,26 @@
       "failed": "运行未能提交：{message}",
       "dismiss": "关闭",
       "noMaster": "Server 没有 Master，无法在集群上运行作业；试运行会在 Server 中运行作业，不写入任何数据。"
+    },
+    "schema": {
+      "tab": "Schema",
+      "caption": "{table} 写入 Sink {sink} 的列",
+      "source": "源列",
+      "sourceType": "源端类型",
+      "logical": "逻辑类型",
+      "conversions": "转换",
+      "target": "目标列",
+      "targetType": "目标端类型",
+      "rule": "规则",
+      "lossy": "有损",
+      "exists": "已存在",
+      "created": "将新建",
+      "undescribed": "该 Sink 没有说明它如何写入各列。",
+      "statements": "首次写入前执行的语句",
+      "statementsOf": "{table} 的语句",
+      "nothingToRun": "无需执行：表保持不变。",
+      "empty": "没有 Sink 接收表",
+      "emptyHint": "在作业中加入 Sink 后即可查看它的列映射。"
     }
   },
   "runs": {

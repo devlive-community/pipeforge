@@ -42,6 +42,7 @@ import { PlanView } from "./PlanView";
 import { OptionsPanel } from "./OptionsPanel";
 import { DRY_RUN, PreviewPanel, type PreviewState } from "./PreviewPanel";
 import { ProblemList } from "./ProblemList";
+import { SchemaPanel, warningCount } from "./SchemaPanel";
 import { RecoveryPanel } from "./RecoveryPanel";
 import { diagnosticsOf, problemsOf } from "./problems";
 import { readSchema } from "./schema";
@@ -141,6 +142,8 @@ export function JobEditorPage() {
   const activeTab = tab === "mapping" && !mapper ? "problems" : tab;
 
   const errorCount = problems.filter((p) => p.severity === "error").length;
+  const mappings = plan?.data?.mappings ?? [];
+  const schemaWarnings = warningCount(mappings);
   useEffect(() => {
     if (errorCount === 0 && !validation.isError) return;
     setResultsOpen(true);
@@ -472,6 +475,18 @@ export function JobEditorPage() {
                 label: t("editor.plan"),
                 content: plan?.data?.plan ? (
                   <PlanView plan={plan.data.plan} />
+                ) : plan?.isFetching ? (
+                  <LoadingPanel />
+                ) : (
+                  <p className="p-4 text-sm text-fg-muted">{t("editor.planUnavailable")}</p>
+                ),
+              },
+              {
+                id: "schema",
+                label: t("editor.schema.tab"),
+                badge: schemaWarnings > 0 ? <Badge tone="warning">{schemaWarnings}</Badge> : null,
+                content: plan?.data ? (
+                  <SchemaPanel tables={mappings} />
                 ) : plan?.isFetching ? (
                   <LoadingPanel />
                 ) : (

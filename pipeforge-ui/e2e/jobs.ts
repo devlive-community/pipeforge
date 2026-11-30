@@ -45,3 +45,17 @@ export const RECOVERY_SHOT = EXAMPLE_JOB.replace(
     "",
   ].join("\n"),
 );
+
+/** The job of the schema screenshot: the example into a PostgreSQL table that the sink creates. */
+export const SCHEMA_SHOT = EXAMPLE_JOB.replace(
+  "  - id: print\n    type: console\n",
+  [
+    "  - id: print",
+    "    type: jdbc-postgres",
+    "    url: jdbc:postgresql://dw.example.com:5432/dw",
+    "    table: dw.orders",
+    "    type-hints.columns: { dw.orders.name: varchar(10) }",
+    "    type.lossy: warn",
+    "",
+  ].join("\n"),
+);

@@ -398,7 +398,7 @@
     },
     "/api/v1/explain" : {
       "post" : {
-        "description" : "The logical plan of the job: settings, variables, nodes, options with their origin, schemas and warnings. An invalid job is an error response.",
+        "description" : "The logical plan of the job: settings, variables, nodes, options with their origin, schemas and warnings, and in mappings every column a sink receives from its source to its target column, with the target's native type and the rule that chose it, and the statements of the sink's save modes. An invalid job is an error response.",
         "operationId" : "explainJob",
         "requestBody" : {
           "content" : {
@@ -455,7 +455,7 @@
         "summary" : "Explain a job",
         "tags" : [ "jobs" ],
         "x-zh-CN" : {
-          "description" : "作业的逻辑计划：设置、变量、节点、选项及其来源、Schema 和警告。作业不合法时返回错误响应。",
+          "description" : "作业的逻辑计划：设置、变量、节点、选项及其来源、Schema 和警告；mappings 中是 Sink 收到的每一列从源列到目标列的映射，包括目标端原生类型、决定它的规则，以及 Sink 写入模式的语句。作业不合法时返回错误响应。",
           "summary" : "查看作业计划"
         }
       }
@@ -2652,6 +2652,12 @@
       "ExplainResult" : {
         "type" : "object",
         "properties" : {
+          "mappings" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/MappedTable"
+            }
+          },
           "plan" : {
             "$ref" : "#/components/schemas/ExplainDocument"
           },
@@ -2910,6 +2916,79 @@
           },
           "text" : {
             "type" : "string"
+          }
+        }
+      },
+      "MappedColumn" : {
+        "type" : "object",
+        "properties" : {
+          "column" : {
+            "type" : "string"
+          },
+          "conversions" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "rule" : {
+            "type" : "string"
+          },
+          "source" : {
+            "type" : "string"
+          },
+          "sourceNativeType" : {
+            "type" : "string"
+          },
+          "sourceType" : {
+            "type" : "string"
+          },
+          "target" : {
+            "type" : "string"
+          },
+          "targetType" : {
+            "type" : "string"
+          },
+          "type" : {
+            "type" : "string"
+          }
+        }
+      },
+      "MappedTable" : {
+        "type" : "object",
+        "properties" : {
+          "columns" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/MappedColumn"
+            }
+          },
+          "exists" : {
+            "type" : "boolean"
+          },
+          "input" : {
+            "type" : "string"
+          },
+          "saveMode" : {
+            "type" : "string"
+          },
+          "sink" : {
+            "type" : "string"
+          },
+          "statements" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "target" : {
+            "type" : "string"
+          },
+          "warnings" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
           }
         }
       },

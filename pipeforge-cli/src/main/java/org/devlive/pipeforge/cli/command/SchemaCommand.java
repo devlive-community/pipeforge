@@ -40,12 +40,12 @@ public final class SchemaCommand extends BaseCommand {
     }
 
     /** The tables of the plan of {@code file}, those named {@code table} when given. */
-    static List<SchemaMappings.Table> tables(Session session, JobOptions job, Path file, @Nullable String table) {
+    static List<SchemaMappings.MappedTable> tables(Session session, JobOptions job, Path file, @Nullable String table) {
         Path path = JobFiles.expand(session, List.of(file)).get(0);
         PluginComponents[] components = new PluginComponents[1];
         try {
             JobPlan plan = job.plan(session, JobFiles.read(path), components);
-            List<SchemaMappings.Table> tables = SchemaMappings.of(plan, table);
+            List<SchemaMappings.MappedTable> tables = SchemaMappings.of(plan, table);
             if (table != null && tables.isEmpty()) {
                 throw new Failure(
                         PipeForgeException.of(org.devlive.pipeforge.common.error.ErrorCode.TABLE_NOT_FOUND)
@@ -65,7 +65,7 @@ public final class SchemaCommand extends BaseCommand {
     }
 
     /** What {@code -o json} prints: the tables with their columns, statements and warnings. */
-    public record Result(List<SchemaMappings.Table> tables) {}
+    public record Result(List<SchemaMappings.MappedTable> tables) {}
 
     /** {@code schema mapping -f <job> [--table <name>]}: every column from its source to its target. */
     @Command(name = "mapping", mixinStandardHelpOptions = true, sortOptions = false)
@@ -87,7 +87,7 @@ public final class SchemaCommand extends BaseCommand {
 
         @Override
         protected ExitCode execute(Session session) {
-            List<SchemaMappings.Table> tables = tables(session, job, file, table);
+            List<SchemaMappings.MappedTable> tables = tables(session, job, file, table);
             session.print(new Result(tables), SchemaMappings.text(tables));
             return ExitCode.SUCCESS;
         }
@@ -113,7 +113,7 @@ public final class SchemaCommand extends BaseCommand {
 
         @Override
         protected ExitCode execute(Session session) {
-            List<SchemaMappings.Table> tables = tables(session, job, file, table);
+            List<SchemaMappings.MappedTable> tables = tables(session, job, file, table);
             session.print(new Result(tables), SchemaMappings.ddl(tables));
             return ExitCode.SUCCESS;
         }

@@ -111,16 +111,19 @@ export function CodeEditor({
   diagnostics = [],
   completion,
   language = "yaml",
+  readOnly = false,
   className,
   ref,
 }: {
   value: string;
-  onChange: (value: string) => void;
+  onChange?: (value: string) => void;
   label: string;
   diagnostics?: EditorDiagnostic[];
   completion?: EditorCompletion;
   /** YAML for job definitions, SQL for expressions. */
   language?: "yaml" | "sql";
+  /** Shown to read and copy, not to edit, e.g. statements the server generated. */
+  readOnly?: boolean;
   className?: string;
   ref?: Ref<CodeEditorHandle>;
 }) {
@@ -152,11 +155,12 @@ export function CodeEditor({
           lintGutter(),
           keymap.of([...defaultKeymap, ...historyKeymap, ...completionKeymap, ...lintKeymap]),
           theme,
-          EditorView.contentAttributes.of({ "aria-label": label }),
+          EditorView.contentAttributes.of({ "aria-label": label, "aria-readonly": String(readOnly) }),
+          EditorState.readOnly.of(readOnly),
           EditorView.updateListener.of((update) => {
             if (update.docChanged) {
               emitted.current = update.state.doc.toString();
-              latest.current.onChange(emitted.current);
+              latest.current.onChange?.(emitted.current);
             }
           }),
         ],

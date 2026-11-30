@@ -66,6 +66,21 @@ partitioning of every input and whether the job or the planner chose it, the opt
 with where every value comes from, and the tables each node produces. The **Text** tab shows the same
 plan as text. See [plan and explain](../concepts/plan-and-explain) for what it contains.
 
+## Schema and statements
+
+The **Schema** tab shows every table a sink receives, column by column, as
+`pipeforge schema mapping` prints it: the source column and its type, the logical type, the
+transforms that changed it, and, for a sink with [save modes](../concepts/save-modes), the target
+column, the target's native type and the rule that chose it. A type hint shows as an `info` badge,
+a column that loses precision or length gets a **Lossy** badge, and the warnings of the table are
+listed under it; their count is the badge of the tab.
+
+Below the columns, the statements the sink runs before the first write (`CREATE TABLE`, `DROP`,
+`TRUNCATE`, `COMMENT ON`) are shown read-only, ready to copy; `Nothing to run` when the table is kept
+as it is. A sink without save modes, such as `console`, shows the columns without a target.
+
+<Screenshot name="job-editor-schema" alt="The Schema tab: the columns of the example job into a PostgreSQL table the sink creates, with a type hint, a lossy column and the CREATE TABLE statement" />
+
 ## Editing options
 
 Choose a node from the outline, the topology, or the menu in **Node configuration**. Edit its options
