@@ -150,6 +150,46 @@ public List<Plan> planSaveMode(SchemaSaveMode schema, DataSaveMode data, List<Ca
 }
 ```
 
+### Writing many tables
+
+A sink that writes many tables implements `SupportsMultiTable` and builds its writer from
+`MultiTableSinkWriter`, which hands every row to the `TableWriter` of its table (multi-table routing
+design). The plugin writes one `TableWriter` per table and a `TableWriterFactory` that opens it; the
+writer keeps a pool of them:
+
+- **The pool.** At most `max-open-tables` (default 64) writers stay open; opening one more first
+  flushes, prepares and closes the one used longest ago, and one idle for `table-writer-idle`
+  (default 10 minutes) is closed the same way. A table closed this way opens again on its next row,
+  with the state it was closed with. `env.sink.max-open-tables` sets it for every sink of a job.
+- **Checkpoints.** `prepareCommit` prepares every open writer and returns `TableCommittables`: the
+  committables of each table, with those of writers closed since the last checkpoint.
+  `snapshotState` keeps a `TableState` for every table, open or not. `TableCommittables.serializer`
+  and `TableState.serializer` wrap the serializers of the table writers, and
+  `MultiTableSinkCommitter` commits with the committer of one table, returning what to retry by
+  table.
+- **A table that fails.** Under `table.failure-policy: skip` an error that the sink says is about
+  the table (the `aboutTheTable` predicate) closes that table's writer and drops its later rows; the
+  other tables go on, and `skippedTables()` lists it. Bad rows always go to the job's dirty data
+  policy, and other errors fail the writer as under `fail`.
+
+```java
+@Override
+public SinkWriter<TableCommittables<Txn>, TableState<Offset>> createWriter(
+        WriterContext context, List<TableState<Offset>> restored) {
+    return new MultiTableSinkWriter<>(
+            (table, states) -> new AcmeTableWriter(connection, table, states),
+            MultiTableOptions.Settings.of(options),
+            restored,
+            error -> !(error instanceof java.net.SocketException), // lost connections fail the writer
+            (table, error) -> LOG.warn("skips {}", table, error),
+            System::currentTimeMillis);
+}
+```
+
+A writer closed between two checkpoints is prepared with the next checkpoint's ID; a writer that
+names its transactions after the checkpoint includes the table in the name, since the table may
+open again before that checkpoint. The sink declares `MultiTableOptions.ALL` in its option rule.
+
 ### Progress between a source and a sink
 
 A source whose splits can resume at a position, such as the last key read, tells the engine with

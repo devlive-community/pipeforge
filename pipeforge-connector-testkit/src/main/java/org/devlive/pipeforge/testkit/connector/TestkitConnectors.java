@@ -90,6 +90,14 @@ public final class TestkitConnectors {
         return new CollectFactory();
     }
 
+    /**
+     * {@code testkit-collect-tables}: a sink of many tables on {@code MultiTableSinkWriter} that commits
+     * the rows of every table once, after the checkpoint; for the testkit's own tests of that writer.
+     */
+    public static SinkFactory collectTables() {
+        return new CollectTables.Factory();
+    }
+
     // ------------------------------------------------------------------ source
 
     /** Rows {@code [from, to)} of a data set. */

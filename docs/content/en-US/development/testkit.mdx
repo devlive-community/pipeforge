@@ -312,4 +312,4 @@ The pieces of the contracts can be used on their own:
 | `TestkitEngine` | Runs a `TestJob` on the local engine and returns a `TestRun` with the job result; `requireSuccess()` fails with the error, its hint and the run analysis |
 | `TestData` | Tables of every type, boundary values and rows generated from a seed |
 | `RowAssertions` | `assertSameRows(what, expected, actual)`, `assertSameRows(what, table, expected, actual)` |
-| `Datasets`, `TestkitConnectors` | The in-memory `testkit-rows` source (one table per data set, several with commas in `dataset`; `schema-change: true` adds a column after the first split) and `testkit-collect` sink |
+| `Datasets`, `TestkitConnectors` | The in-memory `testkit-rows` source (one table per data set, several with commas in `dataset`; `schema-change: true` adds a column after the first split) and `testkit-collect` sink; `collectTables()` is `testkit-collect-tables`, a sink of many tables on `MultiTableSinkWriter` that commits every table's rows once after the checkpoint |

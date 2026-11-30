@@ -278,4 +278,4 @@ PipeForge 的 CI 会用这两种方式运行仓库中的连接器。
 | `TestkitEngine` | 在本地引擎上运行 `TestJob`，返回带作业结果的 `TestRun`；`requireSuccess()` 失败时给出错误、排查建议和运行分析 |
 | `TestData` | 每种类型的表、边界值，以及由种子生成的行 |
 | `RowAssertions` | `assertSameRows(what, expected, actual)`, `assertSameRows(what, table, expected, actual)` |
-| `Datasets`、`TestkitConnectors` | 内存中的 `testkit-rows` Source（每个数据集一张表，`dataset` 中用逗号分隔可读取多个；`schema-change: true` 在第一个分片之后新增一列）和 `testkit-collect` Sink |
+| `Datasets`、`TestkitConnectors` | 内存中的 `testkit-rows` Source（每个数据集一张表，`dataset` 中用逗号分隔可读取多个；`schema-change: true` 在第一个分片之后新增一列）和 `testkit-collect` Sink；`collectTables()` 是 `testkit-collect-tables`，基于 `MultiTableSinkWriter` 的多表 Sink，在 checkpoint 之后把每张表的行提交一次 |

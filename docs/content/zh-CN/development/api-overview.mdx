@@ -121,6 +121,36 @@ public List<Plan> planSaveMode(SchemaSaveMode schema, DataSaveMode data, List<Ca
 }
 ```
 
+### 写入多张表
+
+写入多张表的 Sink 实现 `SupportsMultiTable`，并用 `MultiTableSinkWriter` 构建它的 Writer：每一行交给它所属表的 `TableWriter`（见多表路由设计）。
+插件为每张表实现一个 `TableWriter`，以及打开它的 `TableWriterFactory`；Writer 维护这些子 Writer 组成的池：
+
+- **池。** 最多保持 `max-open-tables`（默认 64）个打开的子 Writer；再打开一个时，先把最久未使用的那个 flush、准备提交并关闭；空闲超过 `table-writer-idle`（默认 10 分钟）的也这样关闭。
+  这样关闭的表在下一行到来时重新打开，并带着关闭时的状态。`env.sink.max-open-tables` 为作业中所有 Sink 设置它。
+- **Checkpoint。** `prepareCommit` 让每个打开的子 Writer 准备提交，返回 `TableCommittables`：每张表的待提交内容，包括上次 checkpoint 之后关闭的子 Writer 准备的内容。
+  `snapshotState` 为每张表（无论是否打开）保存 `TableState`。`TableCommittables.serializer` 和 `TableState.serializer` 包装子 Writer 的序列化器，
+  `MultiTableSinkCommitter` 用单表的 Committer 提交，并按表返回需要重试的内容。
+- **失败的表。** `table.failure-policy: skip` 时，Sink 认为与该表有关的错误（`aboutTheTable` 判断）会关闭这张表的子 Writer 并丢弃它后续的行；其他表继续写入，
+  `skippedTables()` 列出这张表。坏行始终交给作业的脏数据策略，其他错误与 `fail` 时一样让 Writer 失败。
+
+```java
+@Override
+public SinkWriter<TableCommittables<Txn>, TableState<Offset>> createWriter(
+        WriterContext context, List<TableState<Offset>> restored) {
+    return new MultiTableSinkWriter<>(
+            (table, states) -> new AcmeTableWriter(connection, table, states),
+            MultiTableOptions.Settings.of(options),
+            restored,
+            error -> !(error instanceof java.net.SocketException), // 连接断开让 Writer 失败
+            (table, error) -> LOG.warn("skips {}", table, error),
+            System::currentTimeMillis);
+}
+```
+
+在两次 checkpoint 之间关闭的子 Writer 以下一个 checkpoint 的 ID 准备提交；按 checkpoint 命名事务的子 Writer 要在名称中包含表名，因为这张表可能在那次 checkpoint 之前再次打开。
+Sink 在选项规则中声明 `MultiTableOptions.ALL`。
+
 ### Source 与 Sink 之间的进度
 
 分片能按位置（例如最后读到的键）续传的 Source，用 `ReaderOutput.progress(splitId, position)` 告诉引擎某个分片到这个位置为止的行都已发出，
