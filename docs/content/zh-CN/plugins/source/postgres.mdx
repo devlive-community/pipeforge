@@ -87,7 +87,7 @@ TLS 通过常用的 `ssl`、`sslmode` 和 `sslrootcert` 属性配置。密码不
 
 - `table-options` 按限定名为单张表覆盖 `split.column`、`split.mode`、`split.count` 和 `fetch-size`；Source 不读取的表名或其他键在计划阶段以 `PF-CONF-0002` 拒绝。
 - `table-order: size-desc`（默认）先分发最大的表的分片，大小取 每张表的 `pg_relation_size`，避免最后只剩一张大表在读；`table-order: name` 按名称读取。
-- `table.failure-policy: skip` 跳过无法读取的表：计划阶段无法描述、无法切分或查询失败的表，例如没有读取权限。其他表完整读取；该表在失败前已读出的行仍然保留。日志中列出每一张被跳过的表。
+- `table.failure-policy: skip` 跳过无法读取的表：计划阶段无法描述、无法切分或查询失败的表，例如没有读取权限。其他表完整读取；该表在失败前已读出的行仍然保留。日志中列出每一张被跳过的表，运行的[表级指标](../../reference/metrics#table-metrics)把它显示为 `SKIPPED` 并给出原因。
   连接断开、暂时性错误、坏行以及选项错误仍然让作业失败，与默认的 `fail` 相同。
 
 ```yaml
@@ -163,7 +163,7 @@ sink:
 ## 指标
 
 Source 报告标准的 Source 指标：`rowsRead`、读取速率，以及已分配和已完成的分片数。值无法读取的行计为坏行，按作业的
-[脏数据策略](../../concepts/dirty-data)处理。
+[脏数据策略](../../concepts/dirty-data)处理。读取多张表时，每张表的读取行数、速率和状态见运行的[表级指标](../../reference/metrics#table-metrics)（`GET /api/v1/runs/{id}/tables`）。
 
 ## 性能与调优
 
@@ -184,7 +184,6 @@ Source 报告标准的 Source 指标：`rowsRead`、读取速率，以及已分�
 
 ## 已知限制
 
-- `table.failure-policy: skip` 跳过的表目前只记录在日志中；按表的运行指标在后续版本提供。
 - 整张表、query 以及 NULL 值的分片恢复后从头读取（见一致性语义中的“续传”）。
 - 只支持有界读取；CDC 在后续里程碑提供。
 - 分区表通过其分区读取；`tables.include` 不会列出父表。

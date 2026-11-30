@@ -103,6 +103,7 @@ public final class JdbcSplitEnumerator implements SplitEnumerator<JdbcSplit, Lis
                             config.node(),
                             table.toQualifiedName(),
                             reason);
+                    context.reportTableSkipped(table, e);
                 }
             }
             return splits;

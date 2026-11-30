@@ -106,7 +106,8 @@ With `tables.include` three options shape how the tables are read:
   them by name.
 - `table.failure-policy: skip` leaves out a table that cannot be read: one that cannot be described
   while planning, split, or queried, for example without the privilege to read it. The others are
-  read in full; rows the table gave before it failed stay read. The log names every skipped table.
+  read in full; rows the table gave before it failed stay read. The log names every skipped table,
+  and the run's [table metrics](../../reference/metrics#table-metrics) show it as `SKIPPED` with the reason.
   Losing the connection, transient errors, bad rows and mistakes in the options still fail the job,
   as under the default `fail`.
 
@@ -172,7 +173,9 @@ quoted when created.
 
 The source reports the standard source metrics: `rowsRead`, the read rate and splits assigned and
 finished. Rows whose values cannot be read count as bad rows and follow the job's
-[dirty data policy](../../concepts/dirty-data).
+[dirty data policy](../../concepts/dirty-data). With many tables, the rows read of each table, its
+rate and state are in the run's [table metrics](../../reference/metrics#table-metrics)
+(`GET /api/v1/runs/{id}/tables`).
 
 ## Performance and tuning
 
@@ -192,8 +195,6 @@ finished. Rows whose values cannot be read count as bad rows and follow the job'
 
 ## Known limitations
 
-- A table skipped under `table.failure-policy: skip` shows only in the log; run metrics per table
-  follow in a later version.
 - A whole table, a query and the split of NULLs resume from their start after a restore (see Resume under Consistency).
 - ANSI SQL only: databases that quote names differently, or whose drivers report vendor types,
   need a dedicated plugin.

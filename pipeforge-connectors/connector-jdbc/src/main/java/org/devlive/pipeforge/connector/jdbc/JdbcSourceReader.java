@@ -249,7 +249,9 @@ public final class JdbcSourceReader implements SourceReader<JdbcSplit> {
             }
         }
         tables.remove(table);
-        skipped.add(table);
+        if (skipped.add(table)) {
+            context.reportTableSkipped(table, error);
+        }
         context.splitFinished(split.splitId());
         dropSkipped();
         request();

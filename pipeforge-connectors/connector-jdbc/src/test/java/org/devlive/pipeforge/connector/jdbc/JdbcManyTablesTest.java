@@ -151,12 +151,22 @@ class JdbcManyTablesTest {
     void aTableThatCannotBeReadIsSkippedAndTheOthersAreRead(TestkitEngine engine) {
         String out = Datasets.output();
         try {
-            engine.run(job(options(Map.of("table.failure-policy", "skip")), out))
+            TestRun run = engine.run(job(options(Map.of("table.failure-policy", "skip")), out))
                     .requireSuccess();
             List<Row> rows = Datasets.written(out);
             assertThat(rows).filteredOn(r -> r.table().equals(BIG)).hasSize(200);
             assertThat(rows).filteredOn(r -> r.table().equals(SMALL)).hasSize(5);
             assertThat(rows).filteredOn(r -> r.table().equals(BROKEN)).isEmpty();
+            assertThat(run.metrics().table("src", BROKEN.toQualifiedName()))
+                    .as("the run's metrics show the skipped table with the reason")
+                    .hasValueSatisfying(t -> {
+                        assertThat(t.state()).isEqualTo(org.devlive.pipeforge.engine.api.TableMetrics.State.SKIPPED);
+                        assertThat(t.errorMessage()).isNotBlank();
+                    });
+            assertThat(run.metrics().table("src", BIG.toQualifiedName())).hasValueSatisfying(t -> {
+                assertThat(t.rows()).isEqualTo(200);
+                assertThat(t.state()).isEqualTo(org.devlive.pipeforge.engine.api.TableMetrics.State.FINISHED);
+            });
         } finally {
             Datasets.release(out);
         }
