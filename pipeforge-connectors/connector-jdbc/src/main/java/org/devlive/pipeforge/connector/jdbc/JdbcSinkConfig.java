@@ -13,13 +13,15 @@ import org.devlive.pipeforge.api.capability.SaveModeOptions;
 import org.devlive.pipeforge.api.capability.SupportsSaveMode;
 import org.devlive.pipeforge.api.option.ReadonlyConfig;
 import org.devlive.pipeforge.api.row.TableId;
+import org.devlive.pipeforge.api.sink.MultiTableOptions;
 import org.jspecify.annotations.Nullable;
 
 /**
  * The settings of a JDBC sink node.
  *
  * @param connection how to connect
- * @param table the table to write into
+ * @param table the table to write into; with many tables, a pattern of {@code ${db}}, {@code
+ *     ${schema}} and {@code ${table}} that names each target after its input table
  * @param batchSize rows per batch and transaction
  * @param maxRetries how often a batch that failed for a transient reason is tried again
  * @param retryBackoff the wait before the first retry; it doubles with every retry
@@ -31,6 +33,7 @@ import org.jspecify.annotations.Nullable;
  * @param dataSaveMode what to do with its rows
  * @param tableOptions the options of a table the sink creates
  * @param ddlTemplate the statement that creates it instead of the dialect's, or {@code null}
+ * @param tables the table writers of a sink of many tables
  */
 public record JdbcSinkConfig(
         JdbcConnectionConfig connection,
@@ -45,8 +48,11 @@ public record JdbcSinkConfig(
         SupportsSaveMode.SchemaSaveMode saveMode,
         SupportsSaveMode.DataSaveMode dataSaveMode,
         Map<String, String> tableOptions,
-        @Nullable String ddlTemplate)
+        @Nullable String ddlTemplate,
+        MultiTableOptions.Settings tables)
         implements Serializable {
+
+    private static final java.util.regex.Pattern VARIABLE = java.util.regex.Pattern.compile("\\$\\{(db|schema|table)}");
 
     public JdbcSinkConfig {
         tableOptions = Map.copyOf(tableOptions);
@@ -72,6 +78,49 @@ public record JdbcSinkConfig(
                 config.get(SaveModeOptions.SAVE_MODE),
                 config.get(SaveModeOptions.DATA_SAVE_MODE),
                 config.getOptional(JdbcOptions.CREATE_TABLE_OPTIONS).orElse(Map.of()),
-                config.getOptional(JdbcOptions.DDL_TEMPLATE).orElse(null));
+                config.getOptional(JdbcOptions.DDL_TEMPLATE).orElse(null),
+                MultiTableOptions.Settings.of(config));
+    }
+
+    /** Whether {@code table} names each target after its input with {@code ${table}}. */
+    public boolean namesTablesAfterInputs() {
+        return table.toQualifiedName().contains("${table}");
+    }
+
+    /**
+     * The target of {@code input}: {@code table} with {@code ${db}}, {@code ${schema}} and {@code
+     * ${table}} replaced by the parts of the input's name.
+     *
+     * @throws IllegalArgumentException when the input's name has no part a variable names
+     */
+    public TableId target(TableId input) {
+        return new TableId(
+                resolve(table.catalog(), input),
+                resolve(table.database(), input),
+                resolve(table.schema(), input),
+                java.util.Objects.requireNonNull(resolve(table.table(), input)));
+    }
+
+    private static @Nullable String resolve(@Nullable String part, TableId input) {
+        if (part == null) {
+            return null;
+        }
+        java.util.regex.Matcher matcher = VARIABLE.matcher(part);
+        StringBuilder out = new StringBuilder();
+        while (matcher.find()) {
+            String value =
+                    switch (matcher.group(1)) {
+                        case "db" -> input.database();
+                        case "schema" -> input.schema();
+                        default -> input.table();
+                    };
+            if (value == null) {
+                throw new IllegalArgumentException("table " + input.toQualifiedName() + " has no " + matcher.group(1)
+                        + " for ${" + matcher.group(1) + "}");
+            }
+            matcher.appendReplacement(out, java.util.regex.Matcher.quoteReplacement(value));
+        }
+        matcher.appendTail(out);
+        return out.toString();
     }
 }

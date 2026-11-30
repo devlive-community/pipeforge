@@ -55,12 +55,20 @@ public final class JdbcBatchWriter
     private final JdbcDialect dialect;
     private final WriterContext context;
     private final CatalogTable input;
+    /** The table it writes into. */
+    private final TableId target;
+    /** The connection; shared with the writers of the other tables of a sink of many tables. */
+    private final JdbcSession session;
+    /** Whether it closes the connection when it closes: it is the only writer that uses it. */
+    private final boolean ownsSession;
     /** The writer of every input column into its target column, made with the insert statement. */
     private List<JdbcValueWriter> writers = List.of();
 
     private final List<Row> batch = new ArrayList<>();
-    private @Nullable Connection connection;
     private @Nullable PreparedStatement insert;
+    /** The {@link JdbcSession#generation()} {@link #insert} was prepared in. */
+    private long insertGeneration = -1;
+
     private long retries;
     private long splits;
 
@@ -72,12 +80,27 @@ public final class JdbcBatchWriter
 
     private boolean warnedWithoutPosition;
 
+    /** The writer of a sink of one table: it has a connection of its own. */
     JdbcBatchWriter(JdbcSink sink, WriterContext context, CatalogTable input) {
+        this(sink, context, input, new JdbcSession(sink.config(), sink.dialect(), context.classLoader()), true);
+    }
+
+    /** The writer of {@code input}, into its target, on the connection of {@code session}. */
+    JdbcBatchWriter(
+            JdbcSink sink, WriterContext context, CatalogTable input, JdbcSession session, boolean ownsSession) {
         this.sink = sink;
         this.config = sink.config();
         this.dialect = sink.dialect();
         this.context = context;
         this.input = input;
+        this.target = sink.targetOf(input.id());
+        this.session = session;
+        this.ownsSession = ownsSession;
+    }
+
+    /** The table it writes into. */
+    TableId target() {
+        return target;
     }
 
     @Override
@@ -122,7 +145,7 @@ public final class JdbcBatchWriter
         try {
             Connection open = connection();
             TableId physical = JdbcSchemas.describe(
-                            open, dialect, config.table(), config.connection().target())
+                            open, dialect, target, config.connection().target())
                     .physical();
             progress = JdbcProgressTable.open(open, dialect, physical, config.progressTableName(), runId, nodeId);
             return true;
@@ -130,8 +153,7 @@ public final class JdbcBatchWriter
             rollback();
             if (config.progressTable() == JdbcProgressMode.ON) {
                 throw e instanceof SQLException failure
-                        ? JdbcErrors.of(
-                                failure, dialect, config.connection(), false, config.table(), config.node(), false)
+                        ? JdbcErrors.of(failure, dialect, config.connection(), false, target, config.node(), false)
                         : (RuntimeException) e;
             }
             LOG.warn(
@@ -199,10 +221,10 @@ public final class JdbcBatchWriter
                 boolean retry = (kind == JdbcErrorKind.TRANSIENT || kind == JdbcErrorKind.CONNECTION)
                         && attempt < config.maxRetries();
                 if (!retry) {
-                    throw JdbcErrors.of(e, dialect, config.connection(), false, config.table(), config.node(), false);
+                    throw JdbcErrors.of(e, dialect, config.connection(), false, target, config.node(), false);
                 }
                 if (kind == JdbcErrorKind.CONNECTION) {
-                    closeQuietly();
+                    session.reset();
                 }
                 retries++;
                 long wait = config.retryBackoff().toMillis() << Math.min(attempt, 20);
@@ -235,7 +257,8 @@ public final class JdbcBatchWriter
         Connection open = connection();
         if (!rows.isEmpty()) {
             PreparedStatement statement = insert;
-            if (statement == null) {
+            if (statement == null || insertGeneration != session.generation()) {
+                closeStatement();
                 JdbcSink.Target target = sink.target(open, input);
                 JdbcTypeConverter types = dialect.types(config.types());
                 List<JdbcValueWriter> made = new ArrayList<>();
@@ -246,6 +269,7 @@ public final class JdbcBatchWriter
                 writers = made;
                 statement = open.prepareStatement(target.insert());
                 insert = statement;
+                insertGeneration = session.generation();
             }
             for (Row row : rows) {
                 for (int i = 0; i < writers.size(); i++) {
@@ -263,17 +287,11 @@ public final class JdbcBatchWriter
     }
 
     private Connection connection() throws SQLException {
-        Connection open = connection;
-        if (open == null) {
-            open = JdbcConnections.open(config.connection(), dialect, context.classLoader(), config.node());
-            open.setAutoCommit(false);
-            connection = open;
-        }
-        return open;
+        return session.connection();
     }
 
     private void rollback() {
-        Connection open = connection;
+        Connection open = session.current();
         PreparedStatement statement = insert;
         try {
             if (statement != null) {
@@ -284,7 +302,7 @@ public final class JdbcBatchWriter
             }
         } catch (SQLException e) {
             // a broken connection: it is opened again for the retry
-            closeQuietly();
+            session.reset();
         }
     }
 
@@ -313,28 +331,24 @@ public final class JdbcBatchWriter
         return true;
     }
 
-    private void closeQuietly() {
-        try {
-            close();
-        } catch (SQLException e) {
-            LOG.debug("{}: closing a broken connection failed", config.node(), e);
+    private void closeStatement() {
+        PreparedStatement statement = insert;
+        insert = null;
+        if (statement != null) {
+            try {
+                statement.close();
+            } catch (SQLException e) {
+                LOG.debug("{}: closing a statement on a broken connection failed", config.node(), e);
+            }
         }
     }
 
+    /** Closes its statement, and the connection when it is the only writer that uses it. */
     @Override
     public void close() throws SQLException {
-        PreparedStatement statement = insert;
-        Connection open = connection;
-        insert = null;
-        connection = null;
-        try {
-            if (statement != null) {
-                statement.close();
-            }
-        } finally {
-            if (open != null) {
-                open.close();
-            }
+        closeStatement();
+        if (ownsSession) {
+            session.close();
         }
     }
 }

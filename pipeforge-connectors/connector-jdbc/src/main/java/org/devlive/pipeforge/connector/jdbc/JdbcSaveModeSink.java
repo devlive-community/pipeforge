@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.devlive.pipeforge.api.capability.SupportsSaveMode;
+import org.devlive.pipeforge.api.row.TableId;
 import org.devlive.pipeforge.api.sink.SinkContext;
 import org.devlive.pipeforge.api.table.CatalogTable;
 import org.devlive.pipeforge.api.table.Column;
@@ -28,8 +29,9 @@ import org.jspecify.annotations.Nullable;
  * it creates a missing table from the input schema, with the column types of the dialect's
  * {@link JdbcTypeConverter} after the type hints, the primary key, NOT NULL and the comments the
  * dialect can write; drops and creates it for {@code RECREATE}; and empties it for {@code
- * TRUNCATE}. Plugins whose dialect can create tables create this sink and add {@link
- * JdbcOptions#SAVE_MODES} to their option rule.
+ * TRUNCATE}. With many tables it does so for the target of every input table, each on its own.
+ * Plugins whose dialect can create tables create this sink and add {@link JdbcOptions#SAVE_MODES}
+ * to their option rule.
  */
 public class JdbcSaveModeSink extends JdbcSink implements SupportsSaveMode {
 
@@ -59,10 +61,17 @@ public class JdbcSaveModeSink extends JdbcSink implements SupportsSaveMode {
             throw invalid(JdbcOptions.DDL_TEMPLATE.key(), template, "it has no ${columns}");
         }
         if (config().saveMode() == SchemaSaveMode.RECREATE) {
+            checkTables(tables);
             return;
         }
+        super.validate(tables, context);
+    }
+
+    /** A missing target that the save mode creates is not checked. */
+    @Override
+    protected void checkTarget(Connection connection, CatalogTable input) throws SQLException {
         try {
-            super.validate(tables, context);
+            super.checkTarget(connection, input);
         } catch (PipeForgeException e) {
             if (!e.code().equals(ErrorCode.TABLE_NOT_FOUND) || config().saveMode() == SchemaSaveMode.IGNORE) {
                 throw e;
@@ -70,53 +79,69 @@ public class JdbcSaveModeSink extends JdbcSink implements SupportsSaveMode {
         }
     }
 
+    /** A plan for the target of every input table, in the order of the inputs. */
     @Override
     public List<Plan> planSaveMode(
             SchemaSaveMode schemaSaveMode, DataSaveMode dataSaveMode, List<CatalogTable> inputs, SinkContext context) {
-        CatalogTable input = inputs.get(0);
         JdbcSinkConfig config = config();
+        TableId current = config.table();
         try (Connection connection =
                 JdbcConnections.open(config.connection(), dialect(), context.classLoader(), config.node())) {
-            boolean exists = exists(connection);
-            List<String> warnings = new ArrayList<>();
-            List<Statement> statements = new ArrayList<>();
-            switch (schemaSaveMode) {
-                case CREATE_IF_NOT_EXISTS -> {
-                    if (!exists) {
-                        create(input, warnings).forEach(s -> statements.add(new Statement(Action.CREATE, s)));
-                    }
-                }
-                case RECREATE -> {
-                    if (exists) {
-                        statements.add(new Statement(Action.DROP, dialect().dropTable(config.table())));
-                    }
-                    create(input, warnings).forEach(s -> statements.add(new Statement(Action.CREATE, s)));
-                }
-                case ERROR_IF_EXISTS -> {
-                    if (exists) {
-                        throw refused(ErrorCode.TABLE_EXISTS);
-                    }
-                    create(input, warnings).forEach(s -> statements.add(new Statement(Action.CREATE, s)));
-                }
-                case IGNORE -> {
-                    if (!exists) {
-                        throw refused(ErrorCode.TABLE_NOT_FOUND);
-                    }
-                }
+            List<Plan> plans = new ArrayList<>();
+            for (CatalogTable input : inputs) {
+                current = targetOf(input.id());
+                plans.add(plan(connection, schemaSaveMode, dataSaveMode, input, current));
             }
-            boolean kept = exists && schemaSaveMode != SchemaSaveMode.RECREATE;
-            if (kept && dataSaveMode == DataSaveMode.TRUNCATE) {
-                statements.add(new Statement(Action.TRUNCATE, dialect().truncateTable(config.table())));
-            }
-            if (kept && dataSaveMode == DataSaveMode.ERROR_IF_NOT_EMPTY && hasRows(connection)) {
-                throw refused(ErrorCode.TABLE_NOT_EMPTY);
-            }
-            boolean creates = statements.stream().anyMatch(st -> st.action() == Action.CREATE);
-            List<ColumnMapping> columns = creates ? created(input) : exists ? existing(connection, input) : List.of();
-            return List.of(new Plan(config.table(), exists, statements, warnings, columns));
+            return plans;
         } catch (SQLException e) {
-            throw JdbcErrors.of(e, dialect(), config.connection(), false, config.table(), config.node(), false);
+            throw JdbcErrors.of(e, dialect(), config.connection(), false, current, config.node(), false);
         }
+    }
+
+    private Plan plan(
+            Connection connection,
+            SchemaSaveMode schemaSaveMode,
+            DataSaveMode dataSaveMode,
+            CatalogTable input,
+            TableId table)
+            throws SQLException {
+        boolean exists = exists(connection, table);
+        List<String> warnings = new ArrayList<>();
+        List<Statement> statements = new ArrayList<>();
+        switch (schemaSaveMode) {
+            case CREATE_IF_NOT_EXISTS -> {
+                if (!exists) {
+                    create(input, warnings).forEach(s -> statements.add(new Statement(Action.CREATE, s)));
+                }
+            }
+            case RECREATE -> {
+                if (exists) {
+                    statements.add(new Statement(Action.DROP, dialect().dropTable(table)));
+                }
+                create(input, warnings).forEach(s -> statements.add(new Statement(Action.CREATE, s)));
+            }
+            case ERROR_IF_EXISTS -> {
+                if (exists) {
+                    throw refused(ErrorCode.TABLE_EXISTS, table);
+                }
+                create(input, warnings).forEach(s -> statements.add(new Statement(Action.CREATE, s)));
+            }
+            case IGNORE -> {
+                if (!exists) {
+                    throw refused(ErrorCode.TABLE_NOT_FOUND, table);
+                }
+            }
+        }
+        boolean kept = exists && schemaSaveMode != SchemaSaveMode.RECREATE;
+        if (kept && dataSaveMode == DataSaveMode.TRUNCATE) {
+            statements.add(new Statement(Action.TRUNCATE, dialect().truncateTable(table)));
+        }
+        if (kept && dataSaveMode == DataSaveMode.ERROR_IF_NOT_EMPTY && hasRows(connection, table)) {
+            throw refused(ErrorCode.TABLE_NOT_EMPTY, table);
+        }
+        boolean creates = statements.stream().anyMatch(st -> st.action() == Action.CREATE);
+        List<ColumnMapping> columns = creates ? created(input) : exists ? existing(connection, input) : List.of();
+        return new Plan(table, exists, statements, warnings, columns);
     }
 
     /**
@@ -131,13 +156,13 @@ public class JdbcSaveModeSink extends JdbcSink implements SupportsSaveMode {
             for (Plan plan : plans) {
                 boolean created = false;
                 for (Statement statement : plan.statements()) {
-                    if (statement.action() == Action.CREATE && !created && exists(connection)) {
+                    if (statement.action() == Action.CREATE && !created && exists(connection, plan.table())) {
                         // created by someone else since planning; a later CREATE of the same plan is
                         // part of the same table, such as a comment
                         break;
                     }
                     created |= statement.action() == Action.CREATE;
-                    run(connection, statement.text());
+                    run(connection, plan.table(), statement.text());
                 }
             }
         } catch (SQLException e) {
@@ -145,7 +170,7 @@ public class JdbcSaveModeSink extends JdbcSink implements SupportsSaveMode {
         }
     }
 
-    private void run(Connection connection, String statement) {
+    private void run(Connection connection, TableId table, String statement) {
         try (java.sql.Statement sql = connection.createStatement()) {
             sql.execute(statement);
             if (!connection.getAutoCommit()) {
@@ -153,7 +178,7 @@ public class JdbcSaveModeSink extends JdbcSink implements SupportsSaveMode {
             }
         } catch (SQLException e) {
             throw PipeForgeException.of(ErrorCode.DDL_FAILED)
-                    .param("table", config().table().toQualifiedName())
+                    .param("table", table.toQualifiedName())
                     .param("statement", statement)
                     .param("reason", JdbcErrors.reason(e))
                     .scope(ErrorScope.node(config().node()))
@@ -162,7 +187,10 @@ public class JdbcSaveModeSink extends JdbcSink implements SupportsSaveMode {
         }
     }
 
-    /** The statements that create the target from {@code input}: the template's, or the dialect's. */
+    /**
+     * The statements that create the target of {@code input} from it: the template's, or the
+     * dialect's.
+     */
     protected List<String> create(CatalogTable input, List<String> warnings) {
         JdbcTableDefinition definition = definition(input, warnings);
         String template = config().ddlTemplate();
@@ -192,30 +220,31 @@ public class JdbcSaveModeSink extends JdbcSink implements SupportsSaveMode {
     }
 
     /**
-     * The table to create: the input's columns with their native types, its key and comments.
-     * Dialect plugins may override it to warn about columns their database cannot create as they are.
+     * The table to create for {@code input}: its target with the input's columns in their native
+     * types, its key and comments. Dialect plugins may override it to warn about columns their
+     * database cannot create as they are.
      */
     protected JdbcTableDefinition definition(CatalogTable input, List<String> warnings) {
+        TableId table = targetOf(input.id());
         JdbcTypeConverter types = dialect().types(config().types());
         List<JdbcTableDefinition.ColumnDefinition> columns = new ArrayList<>();
         for (Column column : input.columns()) {
             boolean key = input.primaryKey().contains(column.name());
-            JdbcColumn type =
-                    types.toNative(config().table(), column, config().types().hints(), warnings);
+            JdbcColumn type = types.toNative(table, column, config().types().hints(), warnings);
             columns.add(new JdbcTableDefinition.ColumnDefinition(
                     column.name(), types.ddl(type), column.type().isNullable() && !key, column.comment()));
         }
-        return new JdbcTableDefinition(
-                config().table(), columns, input.primaryKey(), input.comment(), config().tableOptions());
+        return new JdbcTableDefinition(table, columns, input.primaryKey(), input.comment(), config().tableOptions());
     }
 
     /** How the columns of {@code input} go into a table the sink creates. */
     private List<ColumnMapping> created(CatalogTable input) {
+        TableId table = targetOf(input.id());
         JdbcTypeConverter types = dialect().types(config().types());
         List<ColumnMapping> columns = new ArrayList<>();
         for (Column column : input.columns()) {
             JdbcTypeConverter.Mapped mapped =
-                    types.map(config().table(), column, config().types().hints(), new ArrayList<>());
+                    types.map(table, column, config().types().hints(), new ArrayList<>());
             columns.add(new ColumnMapping(column.name(), column.name(), types.ddl(mapped.column()), mapped.rule()));
         }
         return columns;
@@ -224,7 +253,10 @@ public class JdbcSaveModeSink extends JdbcSink implements SupportsSaveMode {
     /** How the columns of {@code input} go into the table that exists: the columns they match. */
     private List<ColumnMapping> existing(Connection connection, CatalogTable input) throws SQLException {
         JdbcSchemas.Described target = JdbcSchemas.describe(
-                connection, dialect(), config().table(), config().connection().target());
+                connection,
+                dialect(),
+                targetOf(input.id()),
+                config().connection().target());
         JdbcTypeConverter types = dialect().types(config().types());
         List<ColumnMapping> columns = new ArrayList<>();
         for (Column column : input.columns()) {
@@ -240,13 +272,10 @@ public class JdbcSaveModeSink extends JdbcSink implements SupportsSaveMode {
         return columns;
     }
 
-    private boolean exists(Connection connection) throws SQLException {
+    private boolean exists(Connection connection, TableId table) throws SQLException {
         try {
             JdbcSchemas.describe(
-                    connection,
-                    dialect(),
-                    config().table(),
-                    config().connection().target());
+                    connection, dialect(), table, config().connection().target());
             return true;
         } catch (PipeForgeException e) {
             if (e.code().equals(ErrorCode.TABLE_NOT_FOUND)) {
@@ -256,8 +285,8 @@ public class JdbcSaveModeSink extends JdbcSink implements SupportsSaveMode {
         }
     }
 
-    private boolean hasRows(Connection connection) throws SQLException {
-        try (PreparedStatement statement = connection.prepareStatement(dialect().anyRowQuery(config().table()))) {
+    private boolean hasRows(Connection connection, TableId table) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(dialect().anyRowQuery(table))) {
             statement.setMaxRows(1);
             try (ResultSet rows = statement.executeQuery()) {
                 return rows.next();
@@ -265,9 +294,9 @@ public class JdbcSaveModeSink extends JdbcSink implements SupportsSaveMode {
         }
     }
 
-    private PipeForgeException refused(ErrorCode code) {
+    private PipeForgeException refused(ErrorCode code, TableId table) {
         return PipeForgeException.of(code)
-                .param("table", config().table().toQualifiedName())
+                .param("table", table.toQualifiedName())
                 .param("target", config().connection().target())
                 .scope(ErrorScope.node(config().node()))
                 .build();

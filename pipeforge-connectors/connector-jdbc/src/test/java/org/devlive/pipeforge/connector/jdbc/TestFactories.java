@@ -74,6 +74,38 @@ final class TestFactories {
         }
     }
 
+    /** The sink with save modes that writes many tables, as a plugin opts in; {@code jdbc-test}. */
+    static final class TablesSink implements SinkFactory {
+        @Override
+        public String identifier() {
+            return "jdbc-test";
+        }
+
+        @Override
+        public OptionRule optionRule() {
+            return JdbcOptions.sinkRule(
+                            JdbcOptions.SAVE_MODES.toArray(org.devlive.pipeforge.api.option.Option<?>[]::new))
+                    .optional(org.devlive.pipeforge.api.sink.MultiTableOptions.ALL.toArray(
+                            org.devlive.pipeforge.api.option.Option<?>[]::new))
+                    .build();
+        }
+
+        @Override
+        public JdbcSaveModeSink createSink(FactoryContext context) {
+            return new Tables(
+                    JdbcSinkConfig.of(context.options(), H2.DIALECT, context.nodeName()), context.inputTables());
+        }
+    }
+
+    static final class Tables extends JdbcSaveModeSink
+            implements org.devlive.pipeforge.api.capability.SupportsMultiTable {
+        private static final long serialVersionUID = 1L;
+
+        Tables(JdbcSinkConfig config, java.util.List<org.devlive.pipeforge.api.table.CatalogTable> inputs) {
+            super(config, H2.DIALECT, inputs);
+        }
+    }
+
     static final class Sink implements SinkFactory {
         private final JdbcDialect dialect;
 

@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 import org.devlive.pipeforge.api.row.TableId;
 import org.devlive.pipeforge.api.serialization.VersionedSerializer;
+import org.devlive.pipeforge.api.sink.MultiTableOptions;
 import org.devlive.pipeforge.api.sink.Sink;
 import org.devlive.pipeforge.api.sink.SinkContext;
 import org.devlive.pipeforge.api.sink.SinkWriter;
@@ -26,9 +27,16 @@ import org.devlive.pipeforge.common.error.PipeForgeException;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Writes the rows of one table into a table of the database, at least once, in batches. Plugins
- * create it with their dialect from the options of {@link JdbcOptions#sinkRule} and the input
- * tables of the node.
+ * Writes the rows of one or many tables into tables of the database, at least once, in batches.
+ * Plugins create it with their dialect from the options of {@link JdbcOptions#sinkRule} and the
+ * input tables of the node.
+ *
+ * <p>A plugin's sink writes many tables when it implements {@link
+ * org.devlive.pipeforge.api.capability.SupportsMultiTable}, else one. With many tables, {@code
+ * table} names each target after its input with {@code ${db}}, {@code
+ * ${schema}} and {@code ${table}}, such as {@code ods.${table}}. Every table has its own insert
+ * statement and batches, in a pool of table writers ({@link MultiTableOptions}) that share the
+ * task's one connection; a sink of many tables keeps no progress table.
  */
 public class JdbcSink implements Sink<Void, Void>, org.devlive.pipeforge.api.capability.DeclaresProgress {
 
@@ -69,32 +77,104 @@ public class JdbcSink implements Sink<Void, Void>, org.devlive.pipeforge.api.cap
     }
 
     /**
-     * Checks that one table comes in and that the target table has each of its columns; connects
-     * while planning.
+     * Checks the tables that come in, their targets, and that each target has each of the input's
+     * columns; connects while planning.
      */
     @Override
     public void validate(List<CatalogTable> tables, SinkContext context) {
-        CatalogTable input = input(tables);
+        checkTables(tables);
+        TableId current = config.table();
         try (Connection connection =
                 JdbcConnections.open(config.connection(), dialect, context.classLoader(), config.node())) {
-            target(connection, input);
+            for (CatalogTable input : tables) {
+                current = targetOf(input.id());
+                checkTarget(connection, input);
+            }
         } catch (SQLException e) {
-            throw JdbcErrors.of(e, dialect, config.connection(), false, config.table(), config.node(), false);
+            throw JdbcErrors.of(e, dialect, config.connection(), false, current, config.node(), false);
         }
     }
 
-    private CatalogTable input(List<CatalogTable> tables) {
-        if (tables.size() != 1) {
+    /** Checks the target of {@code input}; the sink with save modes leaves out one it will create. */
+    protected void checkTarget(Connection connection, CatalogTable input) throws SQLException {
+        target(connection, input);
+    }
+
+    /**
+     * Many tables need a sink that writes many, a {@code table} that names each target after its
+     * input, each its own target, and no progress table.
+     */
+    void checkTables(List<CatalogTable> tables) {
+        if (tables.size() <= 1) {
+            return;
+        }
+        if (!(this instanceof org.devlive.pipeforge.api.capability.SupportsMultiTable)) {
             throw PipeForgeException.of(ErrorCode.TOPOLOGY_UNSUPPORTED)
                     .param("node", config.node())
                     .param(
                             "reason",
-                            "the JDBC sink writes one table, but " + tables.size()
+                            "the sink writes one table, but " + tables.size()
                                     + " come in; give each table a sink of its own")
                     .scope(ErrorScope.node(config.node()))
                     .build();
         }
-        return tables.get(0);
+        if (!config.namesTablesAfterInputs()) {
+            throw PipeForgeException.of(ErrorCode.TOPOLOGY_UNSUPPORTED)
+                    .param("node", config.node())
+                    .param(
+                            "reason",
+                            tables.size() + " tables come in, but table '"
+                                    + config.table().toQualifiedName()
+                                    + "' names one target; name each after its input with ${table}, such as"
+                                    + " ods.${table}")
+                    .scope(ErrorScope.node(config.node()))
+                    .build();
+        }
+        java.util.Map<TableId, TableId> seen = new java.util.HashMap<>();
+        for (CatalogTable input : tables) {
+            TableId target = targetOf(input.id());
+            TableId other = seen.putIfAbsent(target, input.id());
+            if (other != null) {
+                throw PipeForgeException.of(ErrorCode.TOPOLOGY_UNSUPPORTED)
+                        .param("node", config.node())
+                        .param(
+                                "reason",
+                                "tables " + other.toQualifiedName() + " and "
+                                        + input.id().toQualifiedName() + " would both be written into "
+                                        + target.toQualifiedName())
+                        .scope(ErrorScope.node(config.node()))
+                        .build();
+            }
+        }
+        if (config.progressTable() == JdbcProgressMode.ON) {
+            throw PipeForgeException.of(ErrorCode.OPTION_INVALID)
+                    .param("option", JdbcOptions.PROGRESS_TABLE.key())
+                    .param("node", config.node())
+                    .param("value", "on")
+                    .param("reason", "a sink of many tables keeps no progress table")
+                    .scope(ErrorScope.node(config.node()))
+                    .build();
+        }
+    }
+
+    /**
+     * The table the rows of {@code input} go into.
+     *
+     * @throws PipeForgeException {@code PF-CONF-0003} when {@code table} names a part the input's
+     *     name does not have
+     */
+    public TableId targetOf(TableId input) {
+        try {
+            return config.target(input);
+        } catch (IllegalArgumentException e) {
+            throw PipeForgeException.of(ErrorCode.OPTION_INVALID)
+                    .param("option", JdbcOptions.TABLE.key())
+                    .param("node", config.node())
+                    .param("value", config.table().toQualifiedName())
+                    .param("reason", e.getMessage())
+                    .scope(ErrorScope.node(config.node()))
+                    .build();
+        }
     }
 
     /**
@@ -104,8 +184,9 @@ public class JdbcSink implements Sink<Void, Void>, org.devlive.pipeforge.api.cap
      *     input column the target lacks
      */
     Target target(Connection connection, CatalogTable input) throws SQLException {
+        TableId table = targetOf(input.id());
         JdbcSchemas.Described target = JdbcSchemas.describe(
-                connection, dialect, config.table(), config.connection().target());
+                connection, dialect, table, config.connection().target());
         List<String> columns = new ArrayList<>();
         List<JdbcColumn> natives = new ArrayList<>();
         for (Column column : input.columns()) {
@@ -116,7 +197,7 @@ public class JdbcSink implements Sink<Void, Void>, org.devlive.pipeforge.api.cap
                             .filter(c -> c.name().equalsIgnoreCase(column.name()))
                             .findFirst())
                     .orElseThrow(() -> PipeForgeException.of(ErrorCode.COLUMN_NOT_FOUND)
-                            .param("table", config.table().toQualifiedName())
+                            .param("table", table.toQualifiedName())
                             .param("column", column.name())
                             .scope(ErrorScope.node(config.node()))
                             .build());
@@ -134,13 +215,18 @@ public class JdbcSink implements Sink<Void, Void>, org.devlive.pipeforge.api.cap
 
     @Override
     public SinkWriter<Void, Void> createWriter(WriterContext context, List<Void> restored) {
-        return new JdbcBatchWriter(
-                this, context, input(inputs.stream().map(Input::catalogTable).toList()));
+        List<CatalogTable> tables = inputs.stream().map(Input::catalogTable).toList();
+        return tables.size() == 1
+                ? new JdbcBatchWriter(this, context, tables.get(0))
+                : new JdbcTablesWriter(this, context, tables);
     }
 
-    /** The writers keep a progress table as {@code resume.progress-table} says. */
+    /** The writers keep a progress table as {@code resume.progress-table} says; never for many tables. */
     @Override
     public Mode progressMode() {
+        if (inputs.size() > 1) {
+            return Mode.NEVER;
+        }
         return switch (config.progressTable()) {
             case ON -> Mode.ALWAYS;
             case AUTO -> Mode.IF_POSSIBLE;

@@ -19,7 +19,10 @@ import org.devlive.pipeforge.testkit.SinkContract;
 import org.devlive.pipeforge.testkit.SinkUnderTest;
 import org.devlive.pipeforge.testkit.data.TestTable;
 
-/** The testkit's sink groups, the schema group among them, over H2 with the sink that has save modes. */
+/**
+ * The testkit's sink groups, the schema and multi-table groups among them, over H2 with the sink
+ * that has save modes and writes many tables.
+ */
 class JdbcSaveModeSinkContractTest extends SinkContract {
 
     private final H2 h2 = new H2("save-mode-contract");
@@ -29,7 +32,20 @@ class JdbcSaveModeSinkContractTest extends SinkContract {
         return new SinkUnderTest() {
             @Override
             public SinkFactory factory() {
-                return new TestFactories.SavingSink();
+                return new TestFactories.TablesSink();
+            }
+
+            @Override
+            public Optional<Map<String, Object>> options(List<TestTable> tables) throws Exception {
+                for (TestTable table : tables) {
+                    h2.drop(table.table().id());
+                    h2.create(table.table(), List.of());
+                }
+                // one open table at a time, so that the tables close and open again on one connection
+                Map<String, Object> options = new java.util.HashMap<>(
+                        h2.options(org.devlive.pipeforge.api.row.TableId.of("testkit", "${table}")));
+                options.put("max-open-tables", 1);
+                return Optional.of(options);
             }
 
             @Override
