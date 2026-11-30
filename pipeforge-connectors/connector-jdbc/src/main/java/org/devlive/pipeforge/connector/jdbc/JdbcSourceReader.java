@@ -23,6 +23,7 @@ import org.devlive.pipeforge.api.source.ReaderContext;
 import org.devlive.pipeforge.api.source.ReaderOutput;
 import org.devlive.pipeforge.api.source.SourceReader;
 import org.devlive.pipeforge.api.table.CatalogTable;
+import org.devlive.pipeforge.common.error.PipeForgeException;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -40,6 +41,8 @@ import org.jspecify.annotations.Nullable;
  * again. Whole tables, queries and NULLs resume from their start.
  */
 public final class JdbcSourceReader implements SourceReader<JdbcSplit> {
+
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(JdbcSourceReader.class);
 
     /** Rows emitted per poll, so that the task can take its mail between them. */
     static final int ROWS_PER_POLL = 256;
@@ -67,6 +70,10 @@ public final class JdbcSourceReader implements SourceReader<JdbcSplit> {
     private @Nullable ResultSet rows;
     private @Nullable JdbcSplit current;
     private @Nullable Target target;
+    /** The tables this reader skipped under {@code table.failure-policy: skip}. */
+    private final java.util.Set<TableId> skipped = new java.util.HashSet<>();
+    /** The split being opened, until its query runs: an error then is about it. */
+    private @Nullable JdbcSplit opening;
 
     /** The position of the split column among the columns read; -1 when the split is not ordered. */
     private int keyColumn = -1;
@@ -104,6 +111,7 @@ public final class JdbcSourceReader implements SourceReader<JdbcSplit> {
     public void addSplits(List<JdbcSplit> added) {
         splits.addAll(added);
         requested = false;
+        dropSkipped();
     }
 
     @Override
@@ -180,14 +188,86 @@ public final class JdbcSourceReader implements SourceReader<JdbcSplit> {
                 output.collect(GenericRow.of(reading.table().id(), values));
                 emitted++;
             }
-        } catch (SQLException e) {
-            JdbcSplit split = current;
+        } catch (SQLException | PipeForgeException e) {
+            JdbcSplit split = opening != null ? opening : current;
+            if (split != null && split.table() != null && skips(e)) {
+                skip(split, e);
+                return PollStatus.MORE_AVAILABLE;
+            }
+            if (e instanceof PipeForgeException coded) {
+                throw coded;
+            }
             TableId table = split != null && split.table() != null ? split.table() : config.table();
-            throw JdbcErrors.of(e, dialect, config.connection(), false, table, config.node(), true);
+            throw JdbcErrors.of((SQLException) e, dialect, config.connection(), false, table, config.node(), true);
+        } finally {
+            opening = null;
         }
     }
 
+    /**
+     * Whether {@code error} leaves its table out: under {@code table.failure-policy: skip}, unless it
+     * is about the connection or passes, which the job's restarts handle, about a row, or about the
+     * options.
+     */
+    private boolean skips(Exception error) {
+        if (!config.skipsFailedTables()) {
+            return false;
+        }
+        if (error instanceof SQLException sql) {
+            JdbcErrorKind kind = dialect.classify(sql);
+            return kind != JdbcErrorKind.CONNECTION && kind != JdbcErrorKind.TRANSIENT && kind != JdbcErrorKind.DATA;
+        }
+        org.devlive.pipeforge.common.error.ErrorCategory category =
+                ((PipeForgeException) error).code().category();
+        // a mistake in the options is the user's to fix, not a table to leave out
+        return category != org.devlive.pipeforge.common.error.ErrorCategory.CONN
+                && category != org.devlive.pipeforge.common.error.ErrorCategory.CONF;
+    }
+
+    /**
+     * Leaves the table of {@code split} out: drops the split, the connection (a failed statement may
+     * have spoiled its transaction) and every split of the table this reader holds or is given later.
+     * Another reader given one of its splits fails on it once and skips the table too. Rows of the
+     * table read before stay read.
+     */
+    private void skip(JdbcSplit split, Exception error) {
+        TableId table = java.util.Objects.requireNonNull(split.table());
+        String reason = error instanceof SQLException sql ? JdbcErrors.reason(sql) : String.valueOf(error.getMessage());
+        LOG.warn("{} skips table {} (table.failure-policy: skip): {}", config.node(), table.toQualifiedName(), reason);
+        try {
+            closeSplit();
+        } catch (SQLException ignored) {
+            // the statement failed already
+        }
+        Connection open = connection;
+        connection = null;
+        if (open != null) {
+            try {
+                open.close();
+            } catch (SQLException ignored) {
+                // a connection in a failed state
+            }
+        }
+        tables.remove(table);
+        skipped.add(table);
+        context.splitFinished(split.splitId());
+        dropSkipped();
+        request();
+    }
+
+    /** Finishes the splits of skipped tables this reader holds without reading them. */
+    private void dropSkipped() {
+        splits.removeIf(s -> {
+            boolean drop = s.table() != null && skipped.contains(s.table());
+            if (drop) {
+                context.splitFinished(s.splitId());
+            }
+            return drop;
+        });
+    }
+
     private ResultSet open(JdbcSplit split) throws SQLException {
+        opening = split;
         Connection open = connection();
         Target opened = target(open, split);
         String sql = split.table() == null
@@ -200,7 +280,7 @@ public final class JdbcSourceReader implements SourceReader<JdbcSplit> {
         PreparedStatement prepared =
                 open.prepareStatement(sql, ResultSet.TYPE_FORWARD_ONLY, ResultSet.CONCUR_READ_ONLY);
         statement = prepared;
-        dialect.prepareStreaming(open, prepared, config.fetchSize());
+        dialect.prepareStreaming(open, prepared, config.fetchSize(split.table()));
         List<Long> parameters = split.parameters();
         for (int i = 0; i < parameters.size(); i++) {
             prepared.setLong(i + 1, parameters.get(i));

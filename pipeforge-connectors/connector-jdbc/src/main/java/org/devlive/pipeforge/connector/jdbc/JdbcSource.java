@@ -34,6 +34,8 @@ public class JdbcSource
 
     private static final long serialVersionUID = 1L;
 
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(JdbcSource.class);
+
     private final JdbcSourceConfig config;
     private final JdbcDialect dialect;
 
@@ -70,15 +72,64 @@ public class JdbcSource
                         .param("reason", "no table of " + config.connection().target() + " matches")
                         .build();
             }
+            checkTableOptions(tables);
             List<CatalogTable> produced = new java.util.ArrayList<>();
             for (TableId table : tables) {
-                produced.add(JdbcSchemas.describe(
-                                connection, dialect, table, config.connection().target())
-                        .table());
+                try {
+                    produced.add(JdbcSchemas.describe(
+                                    connection,
+                                    dialect,
+                                    table,
+                                    config.connection().target())
+                            .table());
+                } catch (SQLException | PipeForgeException e) {
+                    if (!config.skipsFailedTables() || tables.size() == 1 || !aboutTheTable(e)) {
+                        throw e;
+                    }
+                    LOG.warn(
+                            "{} leaves out table {} (table.failure-policy: skip): {}",
+                            config.node(),
+                            table.toQualifiedName(),
+                            e instanceof SQLException sql ? JdbcErrors.reason(sql) : e.getMessage());
+                }
             }
             return produced;
         } catch (SQLException e) {
             throw JdbcErrors.of(e, dialect, config.connection(), false, config.table(), config.node(), true);
+        }
+    }
+
+    /** Whether an error describing a table is about that table, not the connection or the options. */
+    private boolean aboutTheTable(Exception error) {
+        if (error instanceof SQLException sql) {
+            JdbcErrorKind kind = dialect.classify(sql);
+            return kind != JdbcErrorKind.CONNECTION && kind != JdbcErrorKind.TRANSIENT;
+        }
+        org.devlive.pipeforge.common.error.ErrorCategory category =
+                ((PipeForgeException) error).code().category();
+        return category != org.devlive.pipeforge.common.error.ErrorCategory.CONN
+                && category != org.devlive.pipeforge.common.error.ErrorCategory.CONF;
+    }
+
+    /**
+     * Every table {@code table-options} names is one the source reads.
+     *
+     * @throws PipeForgeException {@code PF-CONF-0002} otherwise
+     */
+    private void checkTableOptions(List<TableId> tables) {
+        for (String name : config.tableOptions().keySet()) {
+            boolean read = tables.stream().anyMatch(t -> t.toQualifiedName().equalsIgnoreCase(name));
+            if (!read) {
+                throw JdbcTableOptions.invalid(
+                        config.node(),
+                        name,
+                        "the source reads no table of this name; it reads "
+                                + String.join(
+                                        ", ",
+                                        tables.stream()
+                                                .map(TableId::toQualifiedName)
+                                                .toList()));
+            }
         }
     }
 

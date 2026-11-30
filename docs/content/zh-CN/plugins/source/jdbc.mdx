@@ -83,6 +83,26 @@ sink:
 - 使用 `tables.include` 时，每张表单独切分，所有表的分片共用一个队列；`INFORMATION_SCHEMA` 永远不会被选中。
 - 每次读取 `fetch-size` 行。有些驱动只在特定条件下流式读取（在事务中、特殊的 fetch size），专用插件会处理这些条件，通用插件不会。
 
+### 多张表
+
+使用 `tables.include` 时，三个选项决定各表如何读取：
+
+- `table-options` 按限定名为单张表覆盖 `split.column`、`split.mode`、`split.count` 和 `fetch-size`；Source 不读取的表名或其他键在计划阶段以 `PF-CONF-0002` 拒绝。
+- `table-order: size-desc`（默认）先分发最大的表的分片，大小取 驱动在表统计信息中给出的行数（JDBC `getIndexInfo`）；驱动没有统计信息时按名称读取，避免最后只剩一张大表在读；`table-order: name` 按名称读取。
+- `table.failure-policy: skip` 跳过无法读取的表：计划阶段无法描述、无法切分或查询失败的表，例如没有读取权限。其他表完整读取；该表在失败前已读出的行仍然保留。日志中列出每一张被跳过的表。
+  连接断开、暂时性错误、坏行以及选项错误仍然让作业失败，与默认的 `fail` 相同。
+
+```yaml
+source:
+  - id: src
+    type: jdbc
+    tables.include: ["PUBLIC\\..*"]
+    table-order: size-desc
+    table.failure-policy: skip
+    table-options:
+      "PUBLIC.ORDER_ITEM": { split.column: id, split.count: 64 }
+```
+
 ## 一致性语义
 
 每个分片是一个独立的查询，因此读取期间仍在变化的表可能读到不同时刻的行；键在分片之间移动的行可能被读两次或者没有读到。
@@ -144,6 +164,7 @@ Source 报告标准的 Source 指标：`rowsRead`、读取速率，以及已分�
 
 ## 已知限制
 
+- `table.failure-policy: skip` 跳过的表目前只记录在日志中；按表的运行指标在后续版本提供。
 - 整张表、query 以及 NULL 值的分片恢复后从头读取（见一致性语义中的“续传”）。
 - 只支持 ANSI SQL：名称引用方式不同、或者驱动报告厂商类型的数据库需要专用插件。
 - 不支持数组、Map、Row 和 JSON。

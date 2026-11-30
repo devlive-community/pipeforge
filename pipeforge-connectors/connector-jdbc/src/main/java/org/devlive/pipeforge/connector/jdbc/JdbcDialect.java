@@ -140,6 +140,27 @@ public interface JdbcDialect extends java.io.Serializable {
         return "SELECT 1 FROM " + quote(table);
     }
 
+    /**
+     * How large {@code table} is by the database's statistics, to read the largest tables first;
+     * empty when it does not say. ANSI: the rows of the table statistic of JDBC metadata. Dialects
+     * may answer in bytes instead, as long as all their tables are measured alike.
+     */
+    default java.util.OptionalLong tableSize(Connection connection, TableId table) {
+        String[] place = catalogAndSchema(table);
+        try (java.sql.ResultSet rs =
+                connection.getMetaData().getIndexInfo(place[0], place[1], table.table(), false, true)) {
+            while (rs.next()) {
+                if (rs.getShort("TYPE") == java.sql.DatabaseMetaData.tableIndexStatistic) {
+                    long rows = rs.getLong("CARDINALITY");
+                    return rs.wasNull() ? java.util.OptionalLong.empty() : java.util.OptionalLong.of(rows);
+                }
+            }
+        } catch (SQLException e) {
+            // no statistics: the table goes after those with a size
+        }
+        return java.util.OptionalLong.empty();
+    }
+
     /** What an error means; ANSI looks at the SQLState. */
     JdbcErrorKind classify(SQLException error);
 }

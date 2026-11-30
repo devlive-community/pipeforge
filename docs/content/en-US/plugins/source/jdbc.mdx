@@ -94,6 +94,33 @@ schema of the plan. See [type mapping](../../concepts/type-mapping).
 - Rows are fetched `fetch-size` at a time. Some drivers stream only under conditions of their own
   (a transaction, a special fetch size); the dedicated plugins handle those, the generic one does not.
 
+### Many tables
+
+With `tables.include` three options shape how the tables are read:
+
+- `table-options` overrides `split.column`, `split.mode`, `split.count` and `fetch-size` for single
+  tables, by their qualified name; a name the source does not read, or another key, is refused with
+  `PF-CONF-0002` while planning.
+- `table-order: size-desc` (the default) hands out the splits of the largest tables first, by
+  the rows the driver reports in its table statistics (JDBC `getIndexInfo`); a driver without statistics reads its tables by name, so that a large table is not left to run alone at the end; `table-order: name` reads
+  them by name.
+- `table.failure-policy: skip` leaves out a table that cannot be read: one that cannot be described
+  while planning, split, or queried, for example without the privilege to read it. The others are
+  read in full; rows the table gave before it failed stay read. The log names every skipped table.
+  Losing the connection, transient errors, bad rows and mistakes in the options still fail the job,
+  as under the default `fail`.
+
+```yaml
+source:
+  - id: src
+    type: jdbc
+    tables.include: ["PUBLIC\\..*"]
+    table-order: size-desc
+    table.failure-policy: skip
+    table-options:
+      "PUBLIC.ORDER_ITEM": { split.column: id, split.count: 64 }
+```
+
 ## Consistency
 
 Each split is a separate query, so a table that changes while it is read can show rows from
@@ -165,6 +192,8 @@ finished. Rows whose values cannot be read count as bad rows and follow the job'
 
 ## Known limitations
 
+- A table skipped under `table.failure-policy: skip` shows only in the log; run metrics per table
+  follow in a later version.
 - A whole table, a query and the split of NULLs resume from their start after a restore (see Resume under Consistency).
 - ANSI SQL only: databases that quote names differently, or whose drivers report vendor types,
   need a dedicated plugin.

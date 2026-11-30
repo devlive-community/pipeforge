@@ -90,8 +90,20 @@ public final class JdbcSplitEnumerator implements SplitEnumerator<JdbcSplit, Lis
                     ? JdbcTables.discover(connection, dialect, config.include(), config.exclude())
                     : List.of(java.util.Objects.requireNonNull(config.table()));
             List<JdbcSplit> splits = new ArrayList<>();
-            for (TableId table : tables) {
-                splits.addAll(splits(connection, table));
+            for (TableId table : ordered(connection, tables)) {
+                try {
+                    splits.addAll(splits(connection, table));
+                } catch (SQLException | PipeForgeException e) {
+                    if (!skips(e)) {
+                        throw e;
+                    }
+                    String reason = e instanceof SQLException sql ? JdbcErrors.reason(sql) : e.getMessage();
+                    LOG.warn(
+                            "{} skips table {} (table.failure-policy: skip): {}",
+                            config.node(),
+                            table.toQualifiedName(),
+                            reason);
+                }
             }
             return splits;
         } catch (SQLException e) {
@@ -99,14 +111,59 @@ public final class JdbcSplitEnumerator implements SplitEnumerator<JdbcSplit, Lis
         }
     }
 
+    /**
+     * The tables in the order of {@code table-order}: the largest first by the dialect's statistics,
+     * those without statistics after them, ties and those by name; or all by name.
+     */
+    List<TableId> ordered(Connection connection, List<TableId> tables) {
+        java.util.Comparator<TableId> byName = java.util.Comparator.comparing(TableId::toQualifiedName);
+        if (tables.size() < 2) {
+            return tables;
+        }
+        if (config.tableOrder() == JdbcTableOrder.NAME) {
+            return tables.stream().sorted(byName).toList();
+        }
+        java.util.Map<TableId, Long> sizes = new java.util.HashMap<>();
+        for (TableId table : tables) {
+            sizes.put(table, dialect.tableSize(connection, table).orElse(-1));
+        }
+        List<TableId> ordered = tables.stream()
+                .sorted(java.util.Comparator.<TableId>comparingLong(sizes::get)
+                        .reversed()
+                        .thenComparing(byName))
+                .toList();
+        LOG.info("{} reads its tables largest first: {}", config.node(), ordered);
+        return ordered;
+    }
+
+    /**
+     * Whether {@code error} leaves the table out: under {@code table.failure-policy: skip}, unless it
+     * is about the connection or passes, which the job's restarts handle, about a row, or about the
+     * options.
+     */
+    boolean skips(Exception error) {
+        if (!config.skipsFailedTables()) {
+            return false;
+        }
+        if (error instanceof SQLException sql) {
+            JdbcErrorKind kind = dialect.classify(sql);
+            return kind != JdbcErrorKind.CONNECTION && kind != JdbcErrorKind.TRANSIENT && kind != JdbcErrorKind.DATA;
+        }
+        org.devlive.pipeforge.common.error.ErrorCategory category =
+                ((PipeForgeException) error).code().category();
+        // a mistake in the options is the user's to fix, not a table to leave out
+        return category != org.devlive.pipeforge.common.error.ErrorCategory.CONN
+                && category != org.devlive.pipeforge.common.error.ErrorCategory.CONF;
+    }
+
     /** The splits of one table. */
     private List<JdbcSplit> splits(Connection connection, TableId table) throws SQLException {
-        if (config.splitMode() == JdbcSplitMode.NONE) {
+        if (config.splitMode(table) == JdbcSplitMode.NONE) {
             return List.of(JdbcSplit.all(table));
         }
         JdbcSchemas.Described described = JdbcSchemas.describe(
                 connection, dialect, table, config.connection().target());
-        Column column = splitColumn(described.table());
+        Column column = splitColumn(described.table(), config.splitColumn(table));
         if (column == null) {
             return List.of(JdbcSplit.all(table));
         }
@@ -121,14 +178,13 @@ public final class JdbcSplitEnumerator implements SplitEnumerator<JdbcSplit, Lis
                 max = rs.wasNull() ? null : high;
             }
         }
-        int count = config.splitCount() > 0 ? config.splitCount() : 4 * context.parallelism();
+        int count = config.splitCount(table) > 0 ? config.splitCount(table) : 4 * context.parallelism();
         return JdbcSplitter.ranges(
                 table, column.name(), min, max, count, column.type().isNullable());
     }
 
     /** The split column: the configured one, else a primary key of one integer column. */
-    private @Nullable Column splitColumn(CatalogTable table) {
-        String name = config.splitColumn();
+    private @Nullable Column splitColumn(CatalogTable table, @Nullable String name) {
         if (name != null) {
             Column column = table.columns().stream()
                     .filter(c -> c.name().equalsIgnoreCase(name))

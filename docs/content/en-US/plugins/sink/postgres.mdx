@@ -257,7 +257,8 @@ The sink reports the standard sink metrics: `rowsWritten`, the write rate, the w
 - The writer keeps no state in a [checkpoint](../../concepts/checkpoint): after a restore, rows written after the last checkpoint are written again, which is harmless only with upserts.
 - Inserts only: no upsert, update or delete yet. Save modes do not change the columns of a table
   that exists.
-- One table per sink node.
+- One table per sink node: to copy the many tables of a source (`tables.include`), give each
+  table a sink of its own until the sink writes many tables.
 - At least once; exactly-once comes in a later milestone.
 - PostgreSQL 12, 13, 15 and 17 are not verified yet.
 

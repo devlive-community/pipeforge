@@ -127,6 +127,27 @@ public final class MySqlDialect extends AbstractJdbcDialect {
         return new MySqlTypes(name(), settings);
     }
 
+    /** The size of the table's data in bytes, from {@code information_schema.TABLES}. */
+    @Override
+    public java.util.OptionalLong tableSize(Connection connection, TableId table) {
+        String database = table.database() != null ? table.database() : table.schema();
+        try (java.sql.PreparedStatement query = connection.prepareStatement(
+                "SELECT DATA_LENGTH FROM information_schema.TABLES WHERE TABLE_SCHEMA = COALESCE(?, DATABASE())"
+                        + " AND TABLE_NAME = ?")) {
+            query.setString(1, database);
+            query.setString(2, table.table());
+            try (java.sql.ResultSet rs = query.executeQuery()) {
+                if (rs.next()) {
+                    long bytes = rs.getLong(1);
+                    return rs.wasNull() ? java.util.OptionalLong.empty() : java.util.OptionalLong.of(bytes);
+                }
+            }
+        } catch (SQLException e) {
+            // no statistics: the table goes after those with a size
+        }
+        return java.util.OptionalLong.empty();
+    }
+
     /** The table options a created table has unless {@code create-table-options} says otherwise. */
     static final Map<String, String> TABLE_DEFAULTS = Map.of("ENGINE", "InnoDB", "DEFAULT CHARSET", "utf8mb4");
 

@@ -100,6 +100,33 @@ schema of the plan. `type.zero-date` says what the zero date `0000-00-00` of MyS
   queue, so readers move on to the next table as they finish.
 - Each reader keeps one connection and streams one split at a time.
 
+### Many tables
+
+With `tables.include` three options shape how the tables are read:
+
+- `table-options` overrides `split.column`, `split.mode`, `split.count` and `fetch-size` for single
+  tables, by their qualified name; a name the source does not read, or another key, is refused with
+  `PF-CONF-0002` while planning.
+- `table-order: size-desc` (the default) hands out the splits of the largest tables first, by
+  `DATA_LENGTH` of `information_schema.TABLES`, which `ANALYZE TABLE` refreshes and MySQL 8 caches for `information_schema_stats_expiry`, so that a large table is not left to run alone at the end; `table-order: name` reads
+  them by name.
+- `table.failure-policy: skip` leaves out a table that cannot be read: one that cannot be described
+  while planning, split, or queried, for example without the privilege to read it. The others are
+  read in full; rows the table gave before it failed stay read. The log names every skipped table.
+  Losing the connection, transient errors, bad rows and mistakes in the options still fail the job,
+  as under the default `fail`.
+
+```yaml
+source:
+  - id: src
+    type: jdbc-mysql
+    tables.include: ["shop\\..*"]
+    table-order: size-desc
+    table.failure-policy: skip
+    table-options:
+      "shop.order_item": { split.column: id, split.count: 64 }
+```
+
 ## Consistency
 
 Each split is a separate query, so a table that changes while it is read can show rows from
@@ -195,6 +222,8 @@ finished. Rows whose values cannot be read count as bad rows and follow the job'
 
 ## Known limitations
 
+- A table skipped under `table.failure-policy: skip` shows only in the log; run metrics per table
+  follow in a later version.
 - A whole table, a query and the split of NULLs resume from their start after a restore (see Resume under Consistency).
 - Bounded reads only; changes are read by the MySQL CDC source (M5).
 - Tables added while a `tables.include` job runs are not read until the next run.

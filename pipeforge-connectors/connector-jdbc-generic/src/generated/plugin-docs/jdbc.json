@@ -188,6 +188,45 @@
       "deprecatedKeys" : [ ],
       "since" : null
     }, {
+      "key" : "table-options",
+      "type" : "map",
+      "requirement" : "optional",
+      "default" : null,
+      "description" : "Options of single tables of a source of many tables, by database.table: split.column, split.mode, split.count and fetch-size, e.g. {\"shop.order_item\": {split.column: id}}",
+      "group" : null,
+      "min" : null,
+      "max" : null,
+      "values" : [ ],
+      "sensitive" : false,
+      "deprecatedKeys" : [ ],
+      "since" : null
+    }, {
+      "key" : "table-order",
+      "type" : "enum",
+      "requirement" : "optional",
+      "default" : "SIZE_DESC",
+      "description" : "The order in which a source of many tables reads them: size-desc (the largest first, by the database's statistics) or name",
+      "group" : null,
+      "min" : null,
+      "max" : null,
+      "values" : [ "SIZE_DESC", "NAME" ],
+      "sensitive" : false,
+      "deprecatedKeys" : [ ],
+      "since" : null
+    }, {
+      "key" : "table.failure-policy",
+      "type" : "enum",
+      "requirement" : "optional",
+      "default" : "FAIL",
+      "description" : "What a source of many tables does with a table it cannot read: fail the job, or skip it and read the others",
+      "group" : null,
+      "min" : null,
+      "max" : null,
+      "values" : [ "FAIL", "SKIP" ],
+      "sensitive" : false,
+      "deprecatedKeys" : [ ],
+      "since" : null
+    }, {
       "key" : "type.zero-date",
       "type" : "enum",
       "requirement" : "optional",

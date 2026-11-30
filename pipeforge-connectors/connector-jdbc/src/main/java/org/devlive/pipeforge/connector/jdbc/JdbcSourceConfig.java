@@ -28,6 +28,9 @@ import org.jspecify.annotations.Nullable;
  *     exactly
  * @param node the node name, for errors
  * @param types the job's time zone and the type options of the node
+ * @param tableOptions what {@code table-options} overrides, by the qualified name of the table
+ * @param tableOrder in which order the tables are read
+ * @param failurePolicy what to do with a table that cannot be read
  */
 public record JdbcSourceConfig(
         JdbcConnectionConfig connection,
@@ -42,12 +45,51 @@ public record JdbcSourceConfig(
         int fetchSize,
         int maxGroupRows,
         String node,
-        JdbcTypeSettings types)
+        JdbcTypeSettings types,
+        java.util.Map<String, JdbcTableOptions> tableOptions,
+        JdbcTableOrder tableOrder,
+        JdbcTableFailurePolicy failurePolicy)
         implements Serializable {
 
     public JdbcSourceConfig {
         include = java.util.List.copyOf(include);
         exclude = java.util.List.copyOf(exclude);
+        // kept in the order written, which errors name
+        tableOptions = java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(tableOptions));
+    }
+
+    /** The overrides of {@code table}; none when {@code table-options} does not name it. */
+    public JdbcTableOptions optionsOf(@Nullable TableId table) {
+        return table == null ? JdbcTableOptions.NONE : JdbcTableOptions.of(tableOptions, table);
+    }
+
+    /** The split column of {@code table}: its override, else the node's. */
+    public @Nullable String splitColumn(@Nullable TableId table) {
+        String own = optionsOf(table).splitColumn();
+        return own != null ? own : splitColumn;
+    }
+
+    /** The split mode of {@code table}: its override, else the node's. */
+    public JdbcSplitMode splitMode(@Nullable TableId table) {
+        JdbcSplitMode own = optionsOf(table).splitMode();
+        return own != null ? own : splitMode;
+    }
+
+    /** The number of ranges of {@code table}: its override, else the node's. */
+    public int splitCount(@Nullable TableId table) {
+        Integer own = optionsOf(table).splitCount();
+        return own != null ? own : splitCount;
+    }
+
+    /** The fetch size of {@code table}: its override, else the node's. */
+    public int fetchSize(@Nullable TableId table) {
+        Integer own = optionsOf(table).fetchSize();
+        return own != null ? own : fetchSize;
+    }
+
+    /** Whether a table that cannot be read is skipped. */
+    public boolean skipsFailedTables() {
+        return failurePolicy == JdbcTableFailurePolicy.SKIP;
     }
 
     /** Whether the source reads the tables {@code tables.include} selects. */
@@ -77,6 +119,10 @@ public record JdbcSourceConfig(
                 config.get(JdbcOptions.FETCH_SIZE),
                 config.get(JdbcOptions.RESUME_MAX_GROUP_ROWS),
                 node,
-                JdbcTypeSettings.of(config, zone));
+                JdbcTypeSettings.of(config, zone),
+                JdbcTableOptions.parse(
+                        config.getOptional(JdbcOptions.TABLE_OPTIONS).orElse(java.util.Map.of()), node),
+                config.get(JdbcOptions.TABLE_ORDER),
+                config.get(JdbcOptions.TABLE_FAILURE_POLICY));
     }
 }

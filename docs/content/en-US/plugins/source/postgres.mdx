@@ -95,6 +95,33 @@ schema of the plan. See [type mapping](../../concepts/type-mapping).
 - Each reader keeps one connection and streams one split at a time, `fetch-size` rows per round
   trip, inside a transaction, which the driver needs to stream.
 
+### Many tables
+
+With `tables.include` three options shape how the tables are read:
+
+- `table-options` overrides `split.column`, `split.mode`, `split.count` and `fetch-size` for single
+  tables, by their qualified name; a name the source does not read, or another key, is refused with
+  `PF-CONF-0002` while planning.
+- `table-order: size-desc` (the default) hands out the splits of the largest tables first, by
+  `pg_relation_size` of each table, so that a large table is not left to run alone at the end; `table-order: name` reads
+  them by name.
+- `table.failure-policy: skip` leaves out a table that cannot be read: one that cannot be described
+  while planning, split, or queried, for example without the privilege to read it. The others are
+  read in full; rows the table gave before it failed stay read. The log names every skipped table.
+  Losing the connection, transient errors, bad rows and mistakes in the options still fail the job,
+  as under the default `fail`.
+
+```yaml
+source:
+  - id: src
+    type: jdbc-postgres
+    tables.include: ["public\\..*"]
+    table-order: size-desc
+    table.failure-policy: skip
+    table-options:
+      "public.order_item": { split.column: id, split.count: 64 }
+```
+
 ## Consistency
 
 Each split is a separate query in the reader's transaction, so different splits, and different
@@ -191,6 +218,8 @@ finished. Rows whose values cannot be read count as bad rows and follow the job'
 
 ## Known limitations
 
+- A table skipped under `table.failure-policy: skip` shows only in the log; run metrics per table
+  follow in a later version.
 - A whole table, a query and the split of NULLs resume from their start after a restore (see Resume under Consistency).
 - Bounded reads only; CDC comes in a later milestone.
 - Partitioned tables are read through their partitions; `tables.include` does not list the parent.

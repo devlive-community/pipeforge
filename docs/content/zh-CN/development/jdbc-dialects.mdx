@@ -40,6 +40,7 @@ Sink，其他功能都可以直接使用。
 | `minMaxQuery`、`selectQuery`、`insertStatement` | ANSI SQL | 语法不同 |
 | `createTable(definition)`、`columnDefinition(column)`、`primaryKey(columns)` | 一条 `CREATE TABLE`，包含各列（`name TYPE [NOT NULL]`）和 `PRIMARY KEY`，不带注释 | 数据库可以写注释、表选项或需要多条语句（见[写入模式](#写入模式)） |
 | `literal(text)`、`checkTableOptions(options)` | 单引号加倍；没有表选项 | 数据库需要更多转义，或接受 `create-table-options` |
+| `tableSize(connection, table)` | JDBC 元数据中表统计信息的行数，没有时为空 | 数据库有更好的度量，例如字节数；`table-order: size-desc` 先读取最大的表 |
 | `dropTable`、`truncateTable`、`anyRowQuery` | `DROP TABLE`、`TRUNCATE TABLE`、`SELECT 1 FROM` | 语法不同 |
 | `prepareStreaming(connection, statement, fetchSize)` | 设置 fetch size | 驱动以其他方式流式读取，例如需要事务或特殊的 fetch size |
 | `classify(error)` | 按 SQLState 类别：`08` 连接、`28` 登录、`22`/`23` 数据、`40001`/`40P01` 暂时性、`42S02`/`42P01` 不存在 | 驱动报告厂商错误码 |
@@ -72,8 +73,8 @@ Reader 在描述表时为每一列生成 `JdbcValueReader`，Writer 在准备插
 | 方言 | 模块 | 已验证 | 与 ANSI 的不同 |
 |---|---|---|---|
 | `jdbc`（`GenericDialect`） | `connector-jdbc` | H2 | 无 |
-| `mysql` | `connector-mysql` | MySQL 8.0、8.4，Connector/J 8.4 | 反引号；`db.t` 中 `db` 是 Catalog；无符号整数放宽一级，`BIGINT UNSIGNED` 为 `DECIMAL(20, 0)`，`YEAR` 为 `INT16`，`BIT(n)` 为 `BYTES`，`TIMESTAMP` 为时间点；会话使用 UTC、批量改写、UTF-8；逐行流式读取；`allowLoadLocalInfile`、`allowUrlInLocalInfile` 和 `autoReconnect` 为受控键；按 MySQL 错误码分类；表按 Catalog 命名为 `库.表`，`mysql`、`sys`、`information_schema` 和 `performance_schema` 是系统库；Source 使用的方言（`MySqlDialect.forReading()`）还通过二进制协议读取（`useServerPrepStmts`），因为文本协议会丢失 `FLOAT` 的位数；建表时带上列注释和表注释、`ENGINE=InnoDB DEFAULT CHARSET=utf8mb4` 以及 `create-table-options` 中的表选项（`COMMENT` 除外），可空的 `TIMESTAMP` 写为 `NULL`，字面量中的反斜杠会被转义 |
-| `postgres` | `connector-postgres` | PostgreSQL 14、16，PostgreSQL JDBC 驱动 42.7 | 双引号；`s.t` 中 `s` 为 Schema；`pg_catalog` 和 `pg_toast` 是系统 Schema；`timestamptz` 是时刻，`json`/`jsonb` 是 `JSON`；没有精度或超过 38 位的 `numeric` 为 `STRING`，精确保留包括 `NaN` 在内的值；`uuid`、`interval`、`money`、网络地址、位串、`xml` 和 `timetz` 读作文本；布尔、整数、浮点和文本的数组为 `ARRAY`；在事务中按 fetch size 流式读取；改写批次，文本参数不带类型发送（`stringtype=unspecified`），因此 `jsonb`、`uuid` 和枚举列可以接收文本；会加载类（`socketFactory`、`sslfactory` 等）或写文件（`loggerFile`）的属性是受控属性；按 PostgreSQL 的 SQLState 识别库不存在、关闭、连接过多和锁超时；建表时把 `create-table-options` 中的存储参数写为 `WITH (...)`、`tablespace` 写为 `TABLESPACE`，注释用 `COMMENT ON` 语句 |
+| `mysql` | `connector-mysql` | MySQL 8.0、8.4，Connector/J 8.4 | 反引号；`db.t` 中 `db` 是 Catalog；无符号整数放宽一级，`BIGINT UNSIGNED` 为 `DECIMAL(20, 0)`，`YEAR` 为 `INT16`，`BIT(n)` 为 `BYTES`，`TIMESTAMP` 为时间点；会话使用 UTC、批量改写、UTF-8；逐行流式读取；`allowLoadLocalInfile`、`allowUrlInLocalInfile` 和 `autoReconnect` 为受控键；按 MySQL 错误码分类；表按 Catalog 命名为 `库.表`，`mysql`、`sys`、`information_schema` 和 `performance_schema` 是系统库；Source 使用的方言（`MySqlDialect.forReading()`）还通过二进制协议读取（`useServerPrepStmts`），因为文本协议会丢失 `FLOAT` 的位数；建表时带上列注释和表注释、`ENGINE=InnoDB DEFAULT CHARSET=utf8mb4` 以及 `create-table-options` 中的表选项（`COMMENT` 除外），可空的 `TIMESTAMP` 写为 `NULL`，字面量中的反斜杠会被转义；按 `DATA_LENGTH` 度量表的大小 |
+| `postgres` | `connector-postgres` | PostgreSQL 14、16，PostgreSQL JDBC 驱动 42.7 | 双引号；`s.t` 中 `s` 为 Schema；`pg_catalog` 和 `pg_toast` 是系统 Schema；`timestamptz` 是时刻，`json`/`jsonb` 是 `JSON`；没有精度或超过 38 位的 `numeric` 为 `STRING`，精确保留包括 `NaN` 在内的值；`uuid`、`interval`、`money`、网络地址、位串、`xml` 和 `timetz` 读作文本；布尔、整数、浮点和文本的数组为 `ARRAY`；在事务中按 fetch size 流式读取；改写批次，文本参数不带类型发送（`stringtype=unspecified`），因此 `jsonb`、`uuid` 和枚举列可以接收文本；会加载类（`socketFactory`、`sslfactory` 等）或写文件（`loggerFile`）的属性是受控属性；按 PostgreSQL 的 SQLState 识别库不存在、关闭、连接过多和锁超时；建表时把 `create-table-options` 中的存储参数写为 `WITH (...)`、`tablespace` 写为 `TABLESPACE`，注释用 `COMMENT ON` 语句；按 `pg_relation_size` 度量表的大小 |
 
 ## 接入插件
 

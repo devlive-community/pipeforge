@@ -62,6 +62,25 @@ public final class JdbcOptions {
             .defaultValue(List.of())
             .withDescription("Regular expressions of qualified table names that tables.include does not read");
 
+    public static final Option<java.util.Map<String, String>> TABLE_OPTIONS = Options.key("table-options")
+            .mapType()
+            .noDefault()
+            .withDescription("Options of single tables of a source of many tables, by database.table:"
+                    + " split.column, split.mode, split.count and fetch-size, e.g. {\"shop.order_item\":"
+                    + " {split.column: id}}");
+
+    public static final Option<JdbcTableOrder> TABLE_ORDER = Options.key("table-order")
+            .enumType(JdbcTableOrder.class)
+            .defaultValue(JdbcTableOrder.SIZE_DESC)
+            .withDescription("The order in which a source of many tables reads them: size-desc (the largest first,"
+                    + " by the database's statistics) or name");
+
+    public static final Option<JdbcTableFailurePolicy> TABLE_FAILURE_POLICY = Options.key("table.failure-policy")
+            .enumType(JdbcTableFailurePolicy.class)
+            .defaultValue(JdbcTableFailurePolicy.FAIL)
+            .withDescription("What a source of many tables does with a table it cannot read: fail the job, or"
+                    + " skip it and read the others");
+
     public static final Option<String> SPLIT_COLUMN = Options.key("split.column")
             .stringType()
             .noDefault()
@@ -150,7 +169,7 @@ public final class JdbcOptions {
                 .required(URL)
                 .exclusive(TABLE, QUERY, TABLES_INCLUDE)
                 .optional(USERNAME, PASSWORD, DRIVER, TABLES_EXCLUDE, SPLIT_COLUMN, SPLIT_MODE, SPLIT_COUNT, FETCH_SIZE)
-                .optional(RESUME_MAX_GROUP_ROWS)
+                .optional(RESUME_MAX_GROUP_ROWS, TABLE_OPTIONS, TABLE_ORDER, TABLE_FAILURE_POLICY)
                 .optional(org.devlive.pipeforge.api.type.TypeOptions.SOURCE.toArray(Option<?>[]::new))
                 .optional(extra)
                 .nativeNamespaces(PROPERTIES);

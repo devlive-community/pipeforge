@@ -76,6 +76,22 @@ public final class PostgresDialect extends AbstractJdbcDialect {
         return new PostgresTypes(name(), settings);
     }
 
+    /** The size of the table's main data in bytes, {@code pg_relation_size}. */
+    @Override
+    public java.util.OptionalLong tableSize(Connection connection, org.devlive.pipeforge.api.row.TableId table) {
+        try (java.sql.PreparedStatement query = connection.prepareStatement("SELECT pg_relation_size(?::regclass)")) {
+            query.setString(1, quote(table));
+            try (java.sql.ResultSet rs = query.executeQuery()) {
+                if (rs.next()) {
+                    return java.util.OptionalLong.of(rs.getLong(1));
+                }
+            }
+        } catch (SQLException e) {
+            // no statistics: the table goes after those with a size
+        }
+        return java.util.OptionalLong.empty();
+    }
+
     private static final java.util.regex.Pattern PARAMETER = java.util.regex.Pattern.compile("[a-z][a-z0-9_.]*");
     private static final java.util.regex.Pattern PLAIN_VALUE = java.util.regex.Pattern.compile("[A-Za-z0-9_.]+");
 
