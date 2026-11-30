@@ -7,14 +7,14 @@ template: plugin
 
 ## Introduction
 
-The MySQL sink (`type: jdbc-mysql`) inserts the rows of its input into an existing MySQL table over
-JDBC. It writes in batches, each in a transaction of its own, which Connector/J sends as multi-row
+The MySQL sink (`type: jdbc-mysql`) inserts the rows of its input into a MySQL table over JDBC,
+and creates the table when it is missing. It writes in batches, each in a transaction of its own, which Connector/J sends as multi-row
 inserts. A batch that fails for a passing reason is tried again; a batch with rows MySQL refuses is
 split until those rows are found, and they follow the job's dirty data policy.
 
 Use it to load data from any source into MySQL, or to copy between MySQL databases with the
-[MySQL source](../source/mysql). Updates and deletes (upsert), creating the table and changing its
-schema come in later milestones.
+[MySQL source](../source/mysql). Updates and deletes (upsert) and changing the schema of a table
+come in later milestones.
 
 ## Capabilities
 
@@ -26,7 +26,8 @@ schema come in later milestones.
 
 ## Quick start
 
-Install the driver plugin (see [Prerequisites](#prerequisites)) and create the target table, then:
+Install the driver plugin (see [Prerequisites](#prerequisites)), then run the job; the sink creates
+`shop.orders` if it does not exist:
 
 ```yaml
 version: 1
@@ -55,9 +56,12 @@ sink:
 - **The MySQL Connector/J driver plugin**, `mysql-connector-j`, installed as a
   [driver plugin](../../concepts/plugins#driver-plugins); the plugin does not ship it. Without it the
   job fails with `PF-PLUG-0003`.
-- **The target table.** Every column of the input must exist in it, matched by name (exactly, else
-  ignoring case); columns of the table that the input lacks get their defaults.
-- **A user with `INSERT`** on the table, and network access from the master and the workers.
+- **The target table, or the right to create it.** In an existing table every column of the input
+  must exist, matched by name (exactly, else ignoring case); columns of the table that the input
+  lacks get their defaults. A missing table is created (see
+  [creating the target table](#creating-the-target-table)).
+- **A user with `INSERT`** on the table, `CREATE` to create it, `DROP` for `save-mode: RECREATE`
+  and `data-save-mode: TRUNCATE`, and network access from the master and the workers.
 
 ## Data source configuration
 
@@ -72,8 +76,52 @@ Values are written into the columns of the target as the mapping says, with one 
 column when the first batch is written. An instant (`TIMESTAMP_LTZ`) written into a column without
 a time zone is the local time of the job's `env.timezone`; a local `TIMESTAMP` written into a column
 with one is taken in that zone. `type.lossy`, `type.string-length-unit` and `type-hints` are
-checked while planning; they choose native types once the sink creates tables, which arrives with
-save modes (see [type mapping](../../concepts/type-mapping)).
+checked while planning, and choose the native types of the tables the sink creates (see
+[type mapping](../../concepts/type-mapping)).
+
+### Creating the target table
+
+The sink prepares its table with [save modes](../../concepts/save-modes) (`save-mode`, by default
+`CREATE_IF_NOT_EXISTS`, and `data-save-mode`, by default `APPEND`), before the first write of a run
+that does not start from a checkpoint. A table it creates gets:
+
+- the columns of the input in their order, with the types of the [type mapping](#type-mapping) after
+  `type-hints`: an unbounded `STRING` is `LONGTEXT`, a `STRING(n)` up to 16,383 characters
+  `VARCHAR(n)`, a `TIMESTAMP` `DATETIME(p)`, a `TIMESTAMP_LTZ` `TIMESTAMP(p) NULL`;
+- `NOT NULL` for columns that do not allow NULL and for the primary key, and the primary key;
+- the comments of the columns and of the table, and `ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`.
+
+```yaml
+sink:
+  - id: out
+    type: jdbc-mysql
+    url: jdbc:mysql://db.example.com:3306/shop
+    table: shop.orders
+    create-table-options: { row_format: DYNAMIC, collate: utf8mb4_bin }
+    type-hints.columns: { shop.orders.note: VARCHAR(500) }
+```
+
+```text
+CREATE TABLE `shop`.`orders` (
+  `id` BIGINT NOT NULL COMMENT 'the order''s id',
+  `amount` DECIMAL(10, 2),
+  `note` VARCHAR(500),
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 DEFAULT COLLATE=utf8mb4_bin ROW_FORMAT=DYNAMIC
+```
+
+`create-table-options` takes MySQL table options by name (`engine`, `charset`, `collate`,
+`row_format`, `key_block_size`, …); they replace the defaults or follow them in the order of their
+names, and `COMMENT` comes from the input's comment. `ddl-template` replaces the whole statement,
+with `${table}`, `${columns}`, `${primaryKey}` and `${comment}`:
+
+```yaml
+    ddl-template: "CREATE TABLE ${table} (${columns}, ${primaryKey}) ENGINE=InnoDB COMMENT=${comment}"
+```
+
+`pipeforge run job.yaml --dry-run` shows the statement without running it. A primary key column that
+would be `LONGTEXT`, `LONGBLOB` or `JSON` is a warning while planning, since MySQL cannot index it as
+a whole; give it a length in the source or a type hint.
 
 ## Node options
 
@@ -205,6 +253,8 @@ The sink reports the standard sink metrics: `rowsWritten`, the write rate, the w
 | `PF-PLUG-0003` | The `mysql-connector-j` driver plugin is not installed |
 | `PF-META-0001` | The target table does not exist or the user cannot see it |
 | `PF-META-0002` | An input column is missing from the target table; add it or map the columns with a transform |
+| `PF-META-0003`, `PF-META-0004` | The table exists under `save-mode: ERROR_IF_EXISTS`, or has rows under `data-save-mode: ERROR_IF_NOT_EMPTY` |
+| `PF-META-0005` | Creating, dropping or emptying the table failed, for example without `CREATE` or `DROP`, or for a key MySQL cannot index (error 1170); the message has the statement |
 | `PF-PLAN-0012` | More than one table comes into the sink; give each table a sink of its own |
 | `PF-DATA-0009` | MySQL refused a row (too long, out of range, duplicate key); the message has MySQL's reason. Fix the data or the table, or set `env.dirty.policy: skip` |
 | `PF-DATA-0010` | More rows were refused than `env.dirty.max-rows` allows |
@@ -213,7 +263,8 @@ The sink reports the standard sink metrics: `rowsWritten`, the write rate, the w
 ## Known limitations
 
 - The writer keeps no state in a [checkpoint](../../concepts/checkpoint): after a restore, rows written after the last checkpoint are written again, which is harmless only with upserts.
-- Inserts only: no upsert, update or delete yet (M4), and the table must exist (creating it: M3).
+- Inserts only: no upsert, update or delete yet (M4). Save modes do not change the columns of a
+  table that exists.
 - One table per sink node.
 - At least once: exactly-once with XA transactions arrives in M4.
 - MySQL 5.7 is not verified yet.

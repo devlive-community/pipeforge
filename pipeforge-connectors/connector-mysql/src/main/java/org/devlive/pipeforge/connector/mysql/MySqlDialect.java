@@ -127,6 +127,99 @@ public final class MySqlDialect extends AbstractJdbcDialect {
         return new MySqlTypes(name(), settings);
     }
 
+    /** The table options a created table has unless {@code create-table-options} says otherwise. */
+    static final Map<String, String> TABLE_DEFAULTS = Map.of("ENGINE", "InnoDB", "DEFAULT CHARSET", "utf8mb4");
+
+    private static final java.util.regex.Pattern OPTION_NAME = java.util.regex.Pattern.compile("[A-Za-z][A-Za-z_ ]*");
+    private static final java.util.regex.Pattern PLAIN_VALUE = java.util.regex.Pattern.compile("[A-Za-z0-9_.]+");
+
+    /** MySQL also escapes with backslashes, unless {@code NO_BACKSLASH_ESCAPES} is set. */
+    @Override
+    public String literal(String text) {
+        return "'" + text.replace("\\", "\\\\").replace("'", "''") + "'";
+    }
+
+    /**
+     * {@code name TYPE [NOT NULL] [COMMENT '...']}; a nullable {@code TIMESTAMP} is written {@code
+     * NULL}, which MySQL 5.7 needs without {@code explicit_defaults_for_timestamp}.
+     */
+    @Override
+    public String columnDefinition(org.devlive.pipeforge.connector.jdbc.JdbcTableDefinition.ColumnDefinition column) {
+        StringBuilder definition =
+                new StringBuilder(quote(column.name())).append(' ').append(column.type());
+        if (!column.nullable()) {
+            definition.append(" NOT NULL");
+        } else if (column.type().toUpperCase(java.util.Locale.ROOT).startsWith("TIMESTAMP")) {
+            definition.append(" NULL");
+        }
+        if (column.comment() != null && !column.comment().isEmpty()) {
+            definition.append(" COMMENT ").append(literal(column.comment()));
+        }
+        return definition.toString();
+    }
+
+    /**
+     * One {@code CREATE TABLE} with the columns and their comments, the primary key, {@code
+     * ENGINE=InnoDB DEFAULT CHARSET=utf8mb4} unless {@code create-table-options} replaces them, the
+     * other table options by name, and the table comment.
+     */
+    @Override
+    public java.util.List<String> createTable(org.devlive.pipeforge.connector.jdbc.JdbcTableDefinition table) {
+        java.util.List<String> lines = new java.util.ArrayList<>();
+        table.columns().forEach(c -> lines.add("  " + columnDefinition(c)));
+        if (!table.primaryKey().isEmpty()) {
+            lines.add("  " + primaryKey(table.primaryKey()));
+        }
+        Map<String, String> options = new java.util.LinkedHashMap<>();
+        options.put("ENGINE", TABLE_DEFAULTS.get("ENGINE"));
+        options.put("DEFAULT CHARSET", TABLE_DEFAULTS.get("DEFAULT CHARSET"));
+        new java.util.TreeMap<>(table.options()).forEach((key, value) -> options.put(optionName(key), value));
+        StringBuilder statement = new StringBuilder("CREATE TABLE ")
+                .append(quote(table.table()))
+                .append(" (\n")
+                .append(String.join(",\n", lines))
+                .append("\n)");
+        options.forEach((key, value) -> statement
+                .append(' ')
+                .append(key)
+                .append('=')
+                .append(PLAIN_VALUE.matcher(value).matches() ? value : literal(value)));
+        if (table.comment() != null && !table.comment().isEmpty()) {
+            statement.append(" COMMENT=").append(literal(table.comment()));
+        }
+        return java.util.List.of(statement.toString());
+    }
+
+    /** A table option as MySQL names it: upper case, words apart; {@code CHARSET} is the default one. */
+    static String optionName(String key) {
+        String name = key.strip().replace('_', ' ').replaceAll("\\s+", " ").toUpperCase(java.util.Locale.ROOT);
+        return switch (name) {
+            case "CHARSET", "CHARACTER SET", "DEFAULT CHARACTER SET" -> "DEFAULT CHARSET";
+            case "COLLATE" -> "DEFAULT COLLATE";
+            case "ROW FORMAT" -> "ROW_FORMAT";
+            case "AUTO INCREMENT" -> "AUTO_INCREMENT";
+            case "KEY BLOCK SIZE" -> "KEY_BLOCK_SIZE";
+            default -> name;
+        };
+    }
+
+    /** Names of table options, without {@code COMMENT}, which comes from the table's comment. */
+    @Override
+    public @Nullable String checkTableOptions(Map<String, String> options) {
+        for (Map.Entry<String, String> option : options.entrySet()) {
+            if (!OPTION_NAME.matcher(option.getKey()).matches()) {
+                return "'" + option.getKey() + "' is not the name of a MySQL table option";
+            }
+            if (optionName(option.getKey()).equals("COMMENT")) {
+                return "the comment of a created table is the comment of its input table";
+            }
+            if (option.getValue() == null || option.getValue().isBlank()) {
+                return "table option '" + option.getKey() + "' has no value";
+            }
+        }
+        return null;
+    }
+
     /** Connector/J streams a result row by row only with this fetch size; otherwise it loads it all. */
     @Override
     public void prepareStreaming(Connection connection, Statement statement, int fetchSize) throws SQLException {

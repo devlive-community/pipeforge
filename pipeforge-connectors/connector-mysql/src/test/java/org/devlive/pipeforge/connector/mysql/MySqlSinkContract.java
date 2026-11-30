@@ -53,6 +53,18 @@ abstract class MySqlSinkContract extends SinkContract {
             }
 
             @Override
+            public Optional<Map<String, Object>> optionsCreating(TestTable table) throws Exception {
+                mysql.drop(table.table().id());
+                return Optional.of(mysql.options(table.table().id()));
+            }
+
+            @Override
+            public Optional<Map<String, String>> nativeTypes(TestTable table, Map<String, Object> options)
+                    throws Exception {
+                return Optional.of(mysql.columnTypes(table.table().id()));
+            }
+
+            @Override
             public Optional<List<Row>> readBack(TestTable table, Map<String, Object> options) throws Exception {
                 return Optional.of(mysql.rows(table.table()));
             }

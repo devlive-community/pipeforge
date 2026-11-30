@@ -164,4 +164,34 @@ class MySqlDialectTest {
         assertThat(org.devlive.pipeforge.connector.jdbc.JdbcTypeMappings.mismatches(DIALECT, table))
                 .isEmpty();
     }
+
+    @Test
+    void createsTablesWithCommentsUtf8mb4AndTheTableOptionsGiven() {
+        var table = new org.devlive.pipeforge.connector.jdbc.JdbcTableDefinition(
+                org.devlive.pipeforge.api.row.TableId.of("shop", "orders"),
+                java.util.List.of(
+                        new org.devlive.pipeforge.connector.jdbc.JdbcTableDefinition.ColumnDefinition(
+                                "id", "BIGINT", false, "the order's id"),
+                        new org.devlive.pipeforge.connector.jdbc.JdbcTableDefinition.ColumnDefinition(
+                                "paid_at", "TIMESTAMP(6)", true, null),
+                        new org.devlive.pipeforge.connector.jdbc.JdbcTableDefinition.ColumnDefinition(
+                                "note", "VARCHAR(255)", true, "a \\ b")),
+                java.util.List.of("id"),
+                "orders, 2026",
+                java.util.Map.of("row_format", "DYNAMIC", "collate", "utf8mb4_bin", "engine", "MyISAM"));
+        assertThat(DIALECT.createTable(table))
+                .containsExactly("CREATE TABLE `shop`.`orders` (\n"
+                        + "  `id` BIGINT NOT NULL COMMENT 'the order''s id',\n"
+                        + "  `paid_at` TIMESTAMP(6) NULL,\n"
+                        + "  `note` VARCHAR(255) COMMENT 'a \\\\ b',\n"
+                        + "  PRIMARY KEY (`id`)\n"
+                        + ") ENGINE=MyISAM DEFAULT CHARSET=utf8mb4 DEFAULT COLLATE=utf8mb4_bin ROW_FORMAT=DYNAMIC"
+                        + " COMMENT='orders, 2026'");
+        assertThat(DIALECT.checkTableOptions(java.util.Map.of("engine", "InnoDB")))
+                .isNull();
+        assertThat(DIALECT.checkTableOptions(java.util.Map.of("comment", "x"))).contains("comment");
+        assertThat(DIALECT.checkTableOptions(java.util.Map.of("engine; DROP", "x")))
+                .contains("not the name");
+        assertThat(DIALECT.literal("it's \\")).isEqualTo("'it''s \\\\'");
+    }
 }

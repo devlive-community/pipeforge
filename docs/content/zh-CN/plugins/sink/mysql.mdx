@@ -7,11 +7,11 @@ template: plugin
 
 ## 简介
 
-MySQL Sink（`type: jdbc-mysql`）通过 JDBC 把输入的行插入一张已有的 MySQL 表。它按批次写入，每个批次一个独立事务，Connector/J
+MySQL Sink（`type: jdbc-mysql`）通过 JDBC 把输入的行插入一张 MySQL 表，表不存在时会自动创建。它按批次写入，每个批次一个独立事务，Connector/J
 把批次作为多行插入发送。因暂时性原因失败的批次会重试；含有 MySQL 拒绝的行的批次会被拆分，直到找出这些行，它们按作业的脏数据策略处理。
 
-适用于把任意数据源的数据装载到 MySQL，或者配合 [MySQL Source](../source/mysql) 在 MySQL 数据库之间复制。更新与删除（upsert）、
-自动建表和 Schema 变更在后续里程碑提供。
+适用于把任意数据源的数据装载到 MySQL，或者配合 [MySQL Source](../source/mysql) 在 MySQL 数据库之间复制。更新与删除（upsert）以及表的
+Schema 变更在后续里程碑提供。
 
 ## 能力
 
@@ -23,7 +23,7 @@ MySQL Sink（`type: jdbc-mysql`）通过 JDBC 把输入的行插入一张已有�
 
 ## 快速开始
 
-安装驱动插件（见[前置条件](#前置条件)）并建好目标表，然后：
+安装驱动插件（见[前置条件](#前置条件)）后运行作业；`shop.orders` 不存在时 Sink 会创建它：
 
 ```yaml
 version: 1
@@ -51,8 +51,9 @@ sink:
 
 - **MySQL Connector/J 驱动插件** `mysql-connector-j`，作为[驱动插件](../../concepts/plugins#驱动插件)安装；插件本身不打包它。
   没有安装时作业以 `PF-PLUG-0003` 失败。
-- **目标表。** 输入的每一列都必须在表中存在，按名称匹配（先精确匹配，否则忽略大小写）；输入中没有的列取默认值。
-- **对该表有 `INSERT` 权限的用户**，以及 Master 和 Worker 到数据库的网络连通。
+- **目标表，或者建表的权限。** 已有的表中必须包含输入的每一列，按名称匹配（先精确匹配，否则忽略大小写）；输入中没有的列取默认值。
+  不存在的表会被创建（见[创建目标表](#创建目标表)）。
+- **有权限的用户**：对该表的 `INSERT`，建表需要 `CREATE`，`save-mode: RECREATE` 和 `data-save-mode: TRUNCATE` 需要 `DROP`；以及 Master 和 Worker 到数据库的网络连通。
 
 ## 数据源配置
 
@@ -63,7 +64,46 @@ sink:
 
 写入时按映射把值写进目标表的列，每一列的写入器在写第一批数据时生成一次。写入不带时区的列时，瞬时值（`TIMESTAMP_LTZ`）取作业
 `env.timezone` 下的本地时间；把本地 `TIMESTAMP` 写入带时区的列时，按该时区解释。`type.lossy`、`type.string-length-unit` 和 `type-hints`
-在计划阶段校验；Sink 能够建表（随保存模式加入）后，由它们决定所建表的原生类型（见[类型映射](../../concepts/type-mapping)）。
+在计划阶段校验，并决定 Sink 所建表的原生类型（见[类型映射](../../concepts/type-mapping)）。
+
+### 创建目标表
+
+Sink 用[写入模式](../../concepts/save-modes)准备目标表（`save-mode`，默认 `CREATE_IF_NOT_EXISTS`；`data-save-mode`，默认 `APPEND`），
+时机是不从 checkpoint 启动的运行在首次写入之前。它创建的表：
+
+- 按输入的顺序包含各列，类型按[类型映射](#类型映射)并经 `type-hints` 覆盖：没有长度的 `STRING` 为 `LONGTEXT`，不超过 16,383 个字符的
+  `STRING(n)` 为 `VARCHAR(n)`，`TIMESTAMP` 为 `DATETIME(p)`，`TIMESTAMP_LTZ` 为 `TIMESTAMP(p) NULL`；
+- 不允许 NULL 的列和主键列为 `NOT NULL`，并带主键；
+- 带上列和表的注释，以及 `ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`。
+
+```yaml
+sink:
+  - id: out
+    type: jdbc-mysql
+    url: jdbc:mysql://db.example.com:3306/shop
+    table: shop.orders
+    create-table-options: { row_format: DYNAMIC, collate: utf8mb4_bin }
+    type-hints.columns: { shop.orders.note: VARCHAR(500) }
+```
+
+```text
+CREATE TABLE `shop`.`orders` (
+  `id` BIGINT NOT NULL COMMENT 'the order''s id',
+  `amount` DECIMAL(10, 2),
+  `note` VARCHAR(500),
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 DEFAULT COLLATE=utf8mb4_bin ROW_FORMAT=DYNAMIC
+```
+
+`create-table-options` 按名称接受 MySQL 的表选项（`engine`、`charset`、`collate`、`row_format`、`key_block_size` 等）；它们替换默认值，或按名称顺序排在默认值之后，
+`COMMENT` 来自输入表的注释。`ddl-template` 替换整条语句，可以使用 `${table}`、`${columns}`、`${primaryKey}` 和 `${comment}`：
+
+```yaml
+    ddl-template: "CREATE TABLE ${table} (${columns}, ${primaryKey}) ENGINE=InnoDB COMMENT=${comment}"
+```
+
+`pipeforge run job.yaml --dry-run` 显示该语句而不执行。主键列将成为 `LONGTEXT`、`LONGBLOB` 或 `JSON` 时，计划阶段会给出告警，因为 MySQL
+无法对它们整体建索引；请在源端给出长度或使用类型提示。
 
 ## 节点选项
 
@@ -181,6 +221,8 @@ Sink 报告标准的 Sink 指标：`rowsWritten`、写入速率、写入队列�
 | `PF-PLUG-0003` | 没有安装 `mysql-connector-j` 驱动插件 |
 | `PF-META-0001` | 目标表不存在，或者用户看不到它 |
 | `PF-META-0002` | 目标表缺少输入中的某一列；添加该列，或者用 Transform 映射列 |
+| `PF-META-0003`、`PF-META-0004` | `save-mode: ERROR_IF_EXISTS` 时表已存在，或 `data-save-mode: ERROR_IF_NOT_EMPTY` 时表中已有数据 |
+| `PF-META-0005` | 建表、删表或清空表失败，例如没有 `CREATE` 或 `DROP` 权限，或者主键无法建索引（错误 1170）；消息中带有该语句 |
 | `PF-PLAN-0012` | 有多张表进入这个 Sink；为每张表配置一个 Sink |
 | `PF-DATA-0009` | MySQL 拒绝了某一行（过长、超出范围、重复键），消息中带有 MySQL 的原因。修正数据或表，或者设置 `env.dirty.policy: skip` |
 | `PF-DATA-0010` | 被拒绝的行数超过了 `env.dirty.max-rows` |
@@ -189,7 +231,7 @@ Sink 报告标准的 Sink 指标：`rowsWritten`、写入速率、写入队列�
 ## 已知限制
 
 - Writer 在 [checkpoint](../../concepts/checkpoint) 中不保存状态：恢复后，最近一个 checkpoint 之后写入的行会再写一次，只有 upsert 写入时才不受影响。
-- 只支持插入：暂不支持 upsert、更新和删除（M4），表必须已经存在（自动建表：M3）。
+- 只支持插入：暂不支持 upsert、更新和删除（M4）。写入模式不会修改已有表的列。
 - 每个 Sink 节点只写一张表。
 - 至少一次：基于 XA 事务的精确一次在 M4 提供。
 - 尚未验证 MySQL 5.7。

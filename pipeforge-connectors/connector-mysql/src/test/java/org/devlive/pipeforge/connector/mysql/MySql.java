@@ -176,6 +176,31 @@ final class MySql {
 
     static final java.time.Instant LAST_TIMESTAMP = java.time.Instant.parse("2038-01-19T03:14:07.999999Z");
 
+    /**
+     * The column types of {@code table} as {@code information_schema} has them, in the names of the
+     * mapping table: {@code tinyint(1)} is {@code BOOLEAN}, integers without their display width.
+     */
+    Map<String, String> columnTypes(TableId table) throws SQLException {
+        Map<String, String> types = new java.util.LinkedHashMap<>();
+        try (Connection connection = connect();
+                PreparedStatement query = connection.prepareStatement("SELECT COLUMN_NAME, COLUMN_TYPE FROM"
+                        + " information_schema.COLUMNS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? ORDER BY"
+                        + " ORDINAL_POSITION")) {
+            query.setString(1, table.database());
+            query.setString(2, table.table());
+            try (java.sql.ResultSet rs = query.executeQuery()) {
+                while (rs.next()) {
+                    String type = rs.getString(2).toUpperCase(java.util.Locale.ROOT);
+                    type = type.equals("TINYINT(1)")
+                            ? "BOOLEAN"
+                            : type.replaceFirst("^(TINYINT|SMALLINT|MEDIUMINT|INT|BIGINT)\\(\\d+\\)", "$1");
+                    types.put(rs.getString(1), type);
+                }
+            }
+        }
+        return types;
+    }
+
     void drop(TableId table) throws SQLException {
         if (table.database() != null) {
             execute("CREATE DATABASE IF NOT EXISTS " + DIALECT.quote(table.database()));

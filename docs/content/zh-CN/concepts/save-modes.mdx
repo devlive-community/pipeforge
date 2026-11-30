@@ -40,21 +40,21 @@ Sink 写入之前，目标表可能还不存在、可能已有之前的数据，
 
 ## 快速上手
 
-以支持写入模式的 Sink 为例，这里是支持建表之后的 PostgreSQL Sink（见[限制](#限制)）：
+以支持写入模式的 Sink 为例，这里是 [MySQL Sink](../plugins/sink/mysql)：
 
 ```yaml
 version: 1
 name: orders-copy
 source:
   - id: src
-    type: mysql
+    type: jdbc-mysql
     url: jdbc:mysql://db:3306/shop
     table: orders
 sink:
   - id: dst
-    type: postgres
-    url: jdbc:postgresql://dw:5432/dw
-    table: public.orders
+    type: jdbc-mysql
+    url: jdbc:mysql://dw:3306/dw
+    table: dw.orders
     save-mode: CREATE_IF_NOT_EXISTS
     data-save-mode: TRUNCATE
 ```
@@ -65,8 +65,8 @@ pipeforge run orders-copy.yaml --dry-run
 
 ```text
 Tables (prepared before the first write; not when a run starts from a checkpoint or savepoint)
-  [dst] -> public.orders  exists  save-mode=CREATE_IF_NOT_EXISTS  data-save-mode=TRUNCATE
-    truncate  TRUNCATE TABLE "public"."orders"
+  [dst] -> dw.orders  exists  save-mode=CREATE_IF_NOT_EXISTS  data-save-mode=TRUNCATE
+    truncate  TRUNCATE TABLE `dw`.`orders`
 ```
 
 `--dry-run` 规划作业并打印计划（包括这些语句），不执行任何操作。
@@ -87,20 +87,20 @@ Tables (prepared before the first write; not when a run starts from a checkpoint
 ```yaml
 sink:
   - id: dst
-    type: postgres
-    table: public.orders_snapshot
+    type: jdbc-mysql
+    table: dw.orders_snapshot
     save-mode: RECREATE
 ```
 
-每次从头开始的运行都会删除 `public.orders_snapshot`，按输入的 Schema 重新建表并写入新表。从 savepoint 恢复的运行保留这张表和其中的数据。
+每次从头开始的运行都会删除 `dw.orders_snapshot`，按输入的 Schema 重新建表并写入新表。从 savepoint 恢复的运行保留这张表和其中的数据。
 
 ### 只写入空表
 
 ```yaml
 sink:
   - id: dst
-    type: postgres
-    table: public.orders
+    type: jdbc-mysql
+    table: dw.orders
     save-mode: IGNORE
     data-save-mode: ERROR_IF_NOT_EMPTY
 ```
@@ -139,7 +139,7 @@ sink:
 
 - `OVERWRITE_PARTITION` 在之后的版本提供，`UPSERT` 随 upsert 写入提供。
 - 配置 `on-failure: rollback` 时，`RECREATE` 和 `TRUNCATE` 将改为通过暂存表实现，失败的运行不改变目标表；在此之前，失败的运行会让目标表为空或只有部分数据。
-- MySQL 和 PostgreSQL Sink 在接下来的版本中支持建表；在此之前没有内置 Sink 接受这两个选项。
+- 内置 Sink 中 [MySQL Sink](../plugins/sink/mysql) 支持写入模式；PostgreSQL Sink 随后提供。
 
 ## 版本
 
