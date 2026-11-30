@@ -5,7 +5,8 @@ order: 10
 ---
 
 The server provides the REST API and hosts the Web UI. It validates and explains jobs (the plan,
-with the statements of [save modes](../concepts/save-modes) a run would run), describes the
+with the statements of [save modes](../concepts/save-modes) a run would run and how each column is
+written), describes the
 installed plugins, lists functions and error codes, evaluates expressions, submits runs to the
 master and keeps their history in the [metastore](./metastore). Saving jobs arrives in a later
 version; the endpoints that exist now keep their paths and fields.

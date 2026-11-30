@@ -183,6 +183,23 @@ curl -s localhost:8080/api/v1/runs/<run>/schemas
 
 ## Observability
 
+- `pipeforge schema mapping -f job.yaml [--table db.t]` shows the whole mapping of every column a
+  sink receives: the source column and its native type, the logical type, the transforms that
+  changed it, the target column, the target's native type and the rule that chose it
+  (`mapping table`, `type-hints.columns: …`, `type-hints.rules[i]: …`, `type.lossy: allow` or
+  `existing table`), with the warnings of each table:
+
+```text
+[created] <- crm.users  -> dw.users  does not exist  CREATE_IF_NOT_EXISTS / APPEND
+  COLUMN   SOURCE               SOURCE TYPE  LOGICAL         CONVERSIONS                  TARGET   TARGET TYPE   RULE
+  user_id  -                    -            INT64 NOT NULL  [tidy] produces user_id      user_id  bigint        mapping table
+  email    src.crm.users.email  STRING(24)   STRING          [tidy] STRING(24) -> STRING  email    text          mapping table
+  note     src.crm.users.note   STRING       STRING          -                            note     VARCHAR(500)  type-hints.columns: dw.users.note
+  ! column 'note' (STRING) written as STRING(500): values longer than 500 are truncated
+```
+
+  A column is followed back by its name; one a transform produces or renames is followed to that
+  transform. Sinks without [save modes](./save-modes) do not say how they write the columns.
 - `pipeforge explain` lists the warnings of `warn` and `allow` with every affected column, and the
   type errors with their code, column and target type.
 - A column read from an unknown native type carries the option `unsupported-native-type` with the

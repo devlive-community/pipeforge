@@ -478,7 +478,14 @@ public final class TestComponents {
                             && c.type().length() == null)
                     .map(c -> "column '" + c.name() + "' has no length and is created as TEXT")
                     .toList();
-            return List.of(new Plan(target, exists, statements, warnings));
+            List<ColumnMapping> columns = input.columns().stream()
+                    .map(c -> new ColumnMapping(
+                            c.name(),
+                            c.name(),
+                            c.type().nullable().toString().toLowerCase(java.util.Locale.ROOT),
+                            exists && schemaSaveMode != SchemaSaveMode.RECREATE ? "existing table" : "mapping table"))
+                    .toList();
+            return List.of(new Plan(target, exists, statements, warnings, columns));
         }
 
         private String create(CatalogTable input) {

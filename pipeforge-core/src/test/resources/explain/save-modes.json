@@ -150,6 +150,26 @@
           ],
           "warnings" : [
             "column 'channel' has no length and is created as TEXT"
+          ],
+          "columns" : [
+            {
+              "column" : "id",
+              "target" : "id",
+              "nativeType" : "int32",
+              "rule" : "mapping table"
+            },
+            {
+              "column" : "name",
+              "target" : "name",
+              "nativeType" : "string(40)",
+              "rule" : "mapping table"
+            },
+            {
+              "column" : "channel",
+              "target" : "channel",
+              "nativeType" : "string",
+              "rule" : "mapping table"
+            }
           ]
         }
       ]
@@ -237,6 +257,26 @@
           ],
           "warnings" : [
             "column 'channel' has no length and is created as TEXT"
+          ],
+          "columns" : [
+            {
+              "column" : "id",
+              "target" : "id",
+              "nativeType" : "int32",
+              "rule" : "existing table"
+            },
+            {
+              "column" : "name",
+              "target" : "name",
+              "nativeType" : "string(40)",
+              "rule" : "existing table"
+            },
+            {
+              "column" : "channel",
+              "target" : "channel",
+              "nativeType" : "string",
+              "rule" : "existing table"
+            }
           ]
         }
       ]
@@ -328,6 +368,26 @@
           ],
           "warnings" : [
             "column 'channel' has no length and is created as TEXT"
+          ],
+          "columns" : [
+            {
+              "column" : "id",
+              "target" : "id",
+              "nativeType" : "int32",
+              "rule" : "mapping table"
+            },
+            {
+              "column" : "name",
+              "target" : "name",
+              "nativeType" : "string(40)",
+              "rule" : "mapping table"
+            },
+            {
+              "column" : "channel",
+              "target" : "channel",
+              "nativeType" : "string",
+              "rule" : "mapping table"
+            }
           ]
         }
       ]
@@ -410,6 +470,26 @@
           "statements" : [ ],
           "warnings" : [
             "column 'channel' has no length and is created as TEXT"
+          ],
+          "columns" : [
+            {
+              "column" : "id",
+              "target" : "id",
+              "nativeType" : "int32",
+              "rule" : "existing table"
+            },
+            {
+              "column" : "name",
+              "target" : "name",
+              "nativeType" : "string(40)",
+              "rule" : "existing table"
+            },
+            {
+              "column" : "channel",
+              "target" : "channel",
+              "nativeType" : "string",
+              "rule" : "existing table"
+            }
           ]
         }
       ]

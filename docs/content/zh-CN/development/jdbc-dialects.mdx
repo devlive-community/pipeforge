@@ -123,7 +123,7 @@ public JdbcSaveModeSink createSink(FactoryContext context) {
 ```
 
 Sink 按输入规划不存在的表：每一列的原生类型由 `types(settings).toNative` 在类型提示之后决定；不允许 NULL 或属于主键的列加 `NOT NULL`；方言能写注释时带上列注释。
-`type.lossy: warn` 或 `allow` 下放不下的列成为计划的告警。计划阶段还会拒绝模式不允许的情况，`run --dry-run` 会显示这些语句。将要新建的表不与输入比对，`RECREATE` 将要替换的表也是如此。
+`type.lossy: warn` 或 `allow` 下放不下的列成为计划的告警。计划阶段还会拒绝模式不允许的情况，`run --dry-run` 会显示这些语句。将要新建的表不与输入比对，`RECREATE` 将要替换的表也是如此。计划中列出输入的每一列及其目标列、原生类型和规则：`types(settings).map` 的选择（`mapping table`、命中的类型提示、`type.lossy: allow`），或者已有表中的类型，规则为 `existing table`。
 
 `ddl-template` 代替方言的语句；`${table}`、`${columns}`、`${primaryKey}`、`${comment}` 分别替换为加引号的表名、列定义、主键子句（没有时为空）和作为字面量的表注释。
 不含 `${columns}` 的模板以 `PF-CONF-0002` 拒绝，方言不接受的 `create-table-options` 也是如此。

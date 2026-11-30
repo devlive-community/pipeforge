@@ -133,7 +133,9 @@ A sink that creates, drops or empties its target tables implements `SupportsSave
 and refuses what the modes do not allow with `PF-META-0001`, `PF-META-0003` or `PF-META-0004`.
 When a run starts for the first time the master calls `applySaveMode` with those plans, before any
 writer starts; a run from a checkpoint or savepoint never calls it. A failing statement is
-`PF-META-0005`. See [save modes](../concepts/save-modes).
+`PF-META-0005`. A `Plan` may also list a `ColumnMapping` per input column: the target column, its
+native type and the rule that chose it, which `pipeforge schema mapping` shows. See
+[save modes](../concepts/save-modes).
 
 ```java
 @Override

@@ -93,13 +93,21 @@ public record ExplainDocument(
             String dataSaveMode,
             boolean exists,
             List<Statement> statements,
-            List<String> warnings) {
+            List<String> warnings,
+            @JsonInclude(JsonInclude.Include.NON_EMPTY) List<Mapping> columns) {
 
         public SaveMode {
             statements = List.copyOf(statements);
             warnings = List.copyOf(warnings);
+            columns = List.copyOf(columns);
         }
     }
+
+    /**
+     * How a column of the input of a sink with save modes is written: its target column, the native
+     * type and the rule that chose it, such as {@code mapping table} or a type hint.
+     */
+    public record Mapping(String column, String target, String nativeType, String rule) {}
 
     /** A statement of a save mode: {@code create}, {@code drop} or {@code truncate}, and its text. */
     public record Statement(String action, String text) {}

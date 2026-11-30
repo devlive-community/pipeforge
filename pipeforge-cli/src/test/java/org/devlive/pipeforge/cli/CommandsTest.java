@@ -105,6 +105,25 @@ class CommandsTest {
     }
 
     @Test
+    void showsTheColumnMappingsAndTheStatementsOfAJob() throws Exception {
+        Shell.Result mapping = shell.run("schema", "mapping", "-f", "jobs/users.yaml");
+        assertThat(mapping.exit()).as(mapping.err()).isZero();
+        shell.assertGolden("schema-mapping.txt", mapping.out());
+        Shell.Result ddl = shell.run("schema", "ddl", "-f", "jobs/users.yaml");
+        assertThat(ddl.exit()).isZero();
+        shell.assertGolden("schema-ddl.txt", ddl.out());
+        Shell.Result json = shell.run("-o", "json", "schema", "mapping", "-f", "jobs/users.yaml");
+        assertThat(json.out()).contains("\"tables\" : [").contains("\"source\" : \"src.crm.users.email\"");
+
+        Shell.Result missing = shell.run("schema", "mapping", "-f", "jobs/users.yaml", "--table", "crm.nobody");
+        assertThat(missing.exit()).isEqualTo(6);
+        assertThat(missing.err()).startsWith("ERROR PF-META-0001 Table crm.nobody does not exist");
+        assertThat(shell.run("schema", "ddl", "-f", "jobs/broken.yaml").exit()).isEqualTo(3);
+        assertThat(shell.run("schema", "mapping").exit()).as("-f is required").isEqualTo(2);
+        assertThat(shell.run("schema").exit()).isEqualTo(2);
+    }
+
+    @Test
     void runsAJobLocally() throws Exception {
         Shell.Result result = shell.run("run", "--local", "jobs/users.yaml");
         assertThat(result.exit()).isZero();

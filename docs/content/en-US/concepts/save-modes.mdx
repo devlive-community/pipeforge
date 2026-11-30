@@ -138,7 +138,11 @@ The table must exist and be empty, or planning fails before anything is read.
   statements that will run; `nothing to run` when there are none.
 - The JSON plan (`pipeforge explain -o json`, `POST /api/v1/explain`) has the same in `saveModes`
   of each sink node: `table`, `saveMode`, `dataSaveMode`, `exists`, `statements` (`action`,
-  `text`) and `warnings`.
+  `text`), `warnings`, and `columns`: how each input column is written (`column`, `target`,
+  `nativeType`, `rule`), when the sink says.
+- `pipeforge schema ddl -f job.yaml [--table db.t]` prints only the statements, each ending with
+  `;`, after a comment that names the sink, the table and the modes; `pipeforge schema mapping`
+  shows how each column is written ([type mapping](./type-mapping#observability)).
 - The master logs how many statements it ran for each sink, or that a run starting from a
   checkpoint applied none.
 - Warnings of the sink, such as a type that loses precision in the created table, are warnings of

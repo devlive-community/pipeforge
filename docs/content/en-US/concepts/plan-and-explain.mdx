@@ -130,7 +130,9 @@ JSON output). The job is streaming, because `live` never ends.
 
 - **Tables** lists, for sinks with [save modes](./save-modes), every target table with its modes,
   whether it exists and the statements that run before the first write; the JSON output has them in
-  each sink's `saveModes`. The section is left out when no sink has save modes.
+  each sink's `saveModes`, with the mapping of every column. The section is left out when no sink
+  has save modes. `pipeforge schema mapping` and `pipeforge schema ddl` show the same per table
+  (see [type mapping](./type-mapping#observability)).
 - Planning never reads data and never writes to a target; it creates each component once to ask
   for its schema and discards it.
 - The first problem stops planning and is reported with its error code; the node is named in the

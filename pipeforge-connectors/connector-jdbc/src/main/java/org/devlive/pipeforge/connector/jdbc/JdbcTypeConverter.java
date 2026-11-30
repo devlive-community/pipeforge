@@ -263,20 +263,34 @@ public class JdbcTypeConverter implements TypeConverter<JdbcColumn> {
      */
     public JdbcColumn toNative(
             @Nullable TableId table, Column logical, TypeHints hints, java.util.List<String> warnings) {
+        return map(table, logical, hints, warnings).column();
+    }
+
+    /**
+     * A native column and what chose it: {@code mapping table}, the type hint that matched, as
+     * {@code type-hints.columns: <pattern>} or {@code type-hints.rules[i]: <logical>}, or {@code
+     * type.lossy: allow} for a column written as a string.
+     */
+    public record Mapped(JdbcColumn column, String rule) {}
+
+    /** {@link #toNative(TableId, Column, TypeHints, java.util.List)} with what chose the type. */
+    public Mapped map(@Nullable TableId table, Column logical, TypeHints hints, java.util.List<String> warnings) {
         DataType type = logical.type();
-        String hinted = null;
+        TypeHints.Hit hit = null;
         if (table != null) {
-            hinted =
-                    hints.resolve(table, logical).map(TypeHints.Hit::nativeType).orElse(null);
+            hit = hints.resolve(table, logical).orElse(null);
         } else {
             // without a table only the rules apply
-            hinted = hints.rules().stream()
-                    .filter(rule -> rule.logical().matches(type))
-                    .map(TypeHints.Rule::nativeType)
-                    .findFirst()
-                    .orElse(null);
+            for (int i = 0; i < hints.rules().size() && hit == null; i++) {
+                TypeHints.Rule rule = hints.rules().get(i);
+                if (rule.logical().matches(type)) {
+                    hit = new TypeHints.Hit(rule.nativeType(), "rules[" + i + "]: " + rule.logical());
+                }
+            }
         }
-        JdbcColumn chosen = hinted != null ? parseNative(logical.name(), hinted, type.isNullable()) : nativeOf(type);
+        String rule = hit != null ? "type-hints." + hit.source() : "mapping table";
+        JdbcColumn chosen =
+                hit != null ? parseNative(logical.name(), hit.nativeType(), type.isNullable()) : nativeOf(type);
         if (chosen == null) {
             if (settings.lossy() != LossyPolicy.ALLOW) {
                 throw PipeForgeException.of(ErrorCode.TYPE_UNSUPPORTED)
@@ -288,12 +302,13 @@ public class JdbcTypeConverter implements TypeConverter<JdbcColumn> {
             }
             warnings.add("column '" + logical.name() + "' of type " + type + " has no " + dialect
                     + " type and is written as a string (type.lossy: allow)");
-            return named(logical.name(), nativeOf(DataTypes.STRING()), type.isNullable());
+            return new Mapped(
+                    named(logical.name(), nativeOf(DataTypes.STRING()), type.isNullable()), "type.lossy: allow");
         }
         DataType back = logical(chosen);
         if (back == null) {
             // a hint the dialect cannot read back: the user's choice
-            return named(logical.name(), chosen, type.isNullable());
+            return new Mapped(named(logical.name(), chosen, type.isNullable()), rule);
         }
         LossyPolicy.Resolution resolution = settings.lossy().resolve(logical.name(), type, back);
         if (resolution.warning() != null) {
@@ -301,8 +316,9 @@ public class JdbcTypeConverter implements TypeConverter<JdbcColumn> {
         }
         if (resolution.type().root() == TypeRoot.STRING && back.root() != TypeRoot.STRING) {
             chosen = nativeOf(resolution.type());
+            rule = "type.lossy: allow";
         }
-        return named(logical.name(), chosen, type.isNullable());
+        return new Mapped(named(logical.name(), chosen, type.isNullable()), rule);
     }
 
     private static JdbcColumn named(String name, @Nullable JdbcColumn column, boolean nullable) {

@@ -117,7 +117,8 @@ sink:
 ## 可观测性
 
 - `explain` 和 `run --dry-run` 列出每张目标表的模式、表是否存在以及将要执行的语句；没有语句时显示 `nothing to run`。
-- JSON 计划（`pipeforge explain -o json`、`POST /api/v1/explain`）中每个 Sink 节点的 `saveModes` 包含相同内容：`table`、`saveMode`、`dataSaveMode`、`exists`、`statements`（`action`、`text`）和 `warnings`。
+- JSON 计划（`pipeforge explain -o json`、`POST /api/v1/explain`）中每个 Sink 节点的 `saveModes` 包含相同内容：`table`、`saveMode`、`dataSaveMode`、`exists`、`statements`（`action`、`text`）、`warnings`，以及 Sink 给出时的 `columns`：输入的每一列如何写入（`column`、`target`、`nativeType`、`rule`）。
+- `pipeforge schema ddl -f job.yaml [--table 库.表]` 只打印语句，每条以 `;` 结尾，前面有一行注释说明 Sink、表和模式；`pipeforge schema mapping` 显示每一列如何写入（[类型映射](./type-mapping#可观测性)）。
 - Master 的日志记录它为每个 Sink 执行了多少条语句，或者从 checkpoint 启动的运行没有执行任何语句。
 - Sink 的告警（例如新建的表中某个类型会丢失精度）也是计划的告警。
 

@@ -1,0 +1,2 @@
+-- [out] crm.users: the sink does not prepare tables
+

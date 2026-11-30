@@ -25,7 +25,8 @@ data: api
   empty list for one that has nothing yet, such as the checkpoints or table schemas of a run that
   has not started.
 - `POST /api/v1/explain` answers the plan as `plan` and as `text`; a sink node of `plan`
-  has `saveModes` only when the sink has [save modes](../concepts/save-modes).
+  has `saveModes` only when the sink has [save modes](../concepts/save-modes), each with the
+  `columns` the sink maps when it says how.
 - The OpenAPI document is served at `/api/v1/openapi.json`. The TypeScript client
   `@pipeforge/client`, which the Web UI uses, is generated from it and has a helper for every
   operation, named after its operation id (`validateJob`, `getJobSchema`, …).

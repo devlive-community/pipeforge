@@ -111,7 +111,9 @@ public class JdbcSaveModeSink extends JdbcSink implements SupportsSaveMode {
             if (kept && dataSaveMode == DataSaveMode.ERROR_IF_NOT_EMPTY && hasRows(connection)) {
                 throw refused(ErrorCode.TABLE_NOT_EMPTY);
             }
-            return List.of(new Plan(config.table(), exists, statements, warnings));
+            boolean creates = statements.stream().anyMatch(st -> st.action() == Action.CREATE);
+            List<ColumnMapping> columns = creates ? created(input) : exists ? existing(connection, input) : List.of();
+            return List.of(new Plan(config.table(), exists, statements, warnings, columns));
         } catch (SQLException e) {
             throw JdbcErrors.of(e, dialect(), config.connection(), false, config.table(), config.node(), false);
         }
@@ -205,6 +207,37 @@ public class JdbcSaveModeSink extends JdbcSink implements SupportsSaveMode {
         }
         return new JdbcTableDefinition(
                 config().table(), columns, input.primaryKey(), input.comment(), config().tableOptions());
+    }
+
+    /** How the columns of {@code input} go into a table the sink creates. */
+    private List<ColumnMapping> created(CatalogTable input) {
+        JdbcTypeConverter types = dialect().types(config().types());
+        List<ColumnMapping> columns = new ArrayList<>();
+        for (Column column : input.columns()) {
+            JdbcTypeConverter.Mapped mapped =
+                    types.map(config().table(), column, config().types().hints(), new ArrayList<>());
+            columns.add(new ColumnMapping(column.name(), column.name(), types.ddl(mapped.column()), mapped.rule()));
+        }
+        return columns;
+    }
+
+    /** How the columns of {@code input} go into the table that exists: the columns they match. */
+    private List<ColumnMapping> existing(Connection connection, CatalogTable input) throws SQLException {
+        JdbcSchemas.Described target = JdbcSchemas.describe(
+                connection, dialect(), config().table(), config().connection().target());
+        JdbcTypeConverter types = dialect().types(config().types());
+        List<ColumnMapping> columns = new ArrayList<>();
+        for (Column column : input.columns()) {
+            target.natives().stream()
+                    .filter(c -> c.name().equals(column.name()))
+                    .findFirst()
+                    .or(() -> target.natives().stream()
+                            .filter(c -> c.name().equalsIgnoreCase(column.name()))
+                            .findFirst())
+                    .ifPresent(match -> columns.add(
+                            new ColumnMapping(column.name(), match.name(), types.ddl(match), "existing table")));
+        }
+        return columns;
     }
 
     private boolean exists(Connection connection) throws SQLException {

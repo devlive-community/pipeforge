@@ -35,6 +35,7 @@ import picocli.CommandLine.ScopeType;
             ExplainCommand.class,
             RunCommand.class,
             org.devlive.pipeforge.cli.command.JobCommand.class,
+            org.devlive.pipeforge.cli.command.SchemaCommand.class,
             org.devlive.pipeforge.cli.command.ClusterCommand.class,
             ExprCommand.class,
             UiCommand.class,

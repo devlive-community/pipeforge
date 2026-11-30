@@ -67,6 +67,25 @@ public interface SupportsSaveMode {
     }
 
     /**
+     * How a column of the input is written (unified schema design, section 11).
+     *
+     * @param column the column of the input
+     * @param target the column of the target table it is written into
+     * @param nativeType the target's type of that column, as DDL writes it
+     * @param rule what chose the type: {@code mapping table}, a type hint such as {@code
+     *     type-hints.columns: shop.orders.note}, {@code type.lossy: allow}, or {@code existing table}
+     *     for a column of a table that exists
+     */
+    record ColumnMapping(String column, String target, String nativeType, String rule) {
+        public ColumnMapping {
+            Objects.requireNonNull(column, "column");
+            Objects.requireNonNull(target, "target");
+            Objects.requireNonNull(nativeType, "nativeType");
+            Objects.requireNonNull(rule, "rule");
+        }
+    }
+
+    /**
      * What saving into one target table needs.
      *
      * @param table the target table
@@ -74,12 +93,25 @@ public interface SupportsSaveMode {
      * @param statements what to run before the first write, in order; empty when nothing is needed
      * @param warnings problems that do not stop the run, such as a type hint that cannot hold the
      *     values of its column
+     * @param columns how each column of the input is written, in the order of the input; empty when
+     *     the sink does not say
      */
-    record Plan(TableId table, boolean exists, List<Statement> statements, List<String> warnings) {
+    record Plan(
+            TableId table,
+            boolean exists,
+            List<Statement> statements,
+            List<String> warnings,
+            List<ColumnMapping> columns) {
         public Plan {
             Objects.requireNonNull(table, "table");
             statements = List.copyOf(statements);
             warnings = List.copyOf(warnings);
+            columns = List.copyOf(columns);
+        }
+
+        /** A plan that does not say how the columns are written. */
+        public Plan(TableId table, boolean exists, List<Statement> statements, List<String> warnings) {
+            this(table, exists, statements, warnings, List.of());
         }
     }
 

@@ -106,7 +106,7 @@ Master 先用 `SinkCommitter`、再用 `GlobalCommitter` 提交这些待提交�
 需要建表、删表或清空目标表的 Sink 实现 `SupportsSaveMode`，并在选项规则中声明 `SaveModeOptions.ALL`（`save-mode`、`data-save-mode`）。计划阶段 `planSaveMode`
 说明每张目标表需要做什么，每张表一个 `Plan`：表是否存在、要执行的 `Statement`（`CREATE`、`DROP`、`TRUNCATE` 及其文本）和告警；它不做任何修改，
 对模式不允许的情况以 `PF-META-0001`、`PF-META-0003` 或 `PF-META-0004` 拒绝。运行首次启动时，Master 在任何 Writer 启动之前用这些计划调用
-`applySaveMode`；从 checkpoint 或 savepoint 启动的运行不会调用它。语句执行失败为 `PF-META-0005`。见[写入模式](../concepts/save-modes)。
+`applySaveMode`；从 checkpoint 或 savepoint 启动的运行不会调用它。语句执行失败为 `PF-META-0005`。`Plan` 还可以为输入的每一列给出一个 `ColumnMapping`：目标列、它的原生类型以及决定该类型的规则，`pipeforge schema mapping` 会显示它们。见[写入模式](../concepts/save-modes)。
 
 ```java
 @Override

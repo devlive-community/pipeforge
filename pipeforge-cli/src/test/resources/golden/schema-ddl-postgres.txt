@@ -1,0 +1,8 @@
+-- [created] dw.users does not exist, create_if_not_exists, append
+CREATE TABLE "dw"."users" (
+  "user_id" bigint NOT NULL,
+  "email" text,
+  "note" VARCHAR(500),
+  PRIMARY KEY ("user_id")
+);
+

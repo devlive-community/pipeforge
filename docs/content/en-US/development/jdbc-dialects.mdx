@@ -137,7 +137,10 @@ The sink plans a missing table from its input: every column gets the native type
 primary key, and its comment where the dialect writes comments. What does not fit under
 `type.lossy: warn` or `allow` is a warning of the plan. While planning it also refuses what the
 modes do not allow, and `run --dry-run` shows the statements. A missing table that will be created
-is not checked against the input, nor a table that `RECREATE` replaces.
+is not checked against the input, nor a table that `RECREATE` replaces. Its plan lists every input
+column with its target column, native type and rule: what `types(settings).map` chose (`mapping
+table`, the type hint that matched, `type.lossy: allow`), or `existing table` with the type the
+table has.
 
 `ddl-template` replaces the dialect's statement; `${table}`, `${columns}`, `${primaryKey}` and
 `${comment}` become the quoted name, the column definitions, the primary key clause (or nothing)

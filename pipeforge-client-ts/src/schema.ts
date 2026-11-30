@@ -904,6 +904,12 @@ export interface components {
             offset?: number;
             text?: string;
         };
+        Mapping: {
+            column?: string;
+            nativeType?: string;
+            rule?: string;
+            target?: string;
+        };
         Master: {
             address?: string;
             protocol?: string;
@@ -1150,6 +1156,7 @@ export interface components {
             rowsWritten?: number;
         };
         SaveMode: {
+            columns?: components["schemas"]["Mapping"][];
             dataSaveMode?: string;
             exists?: boolean;
             saveMode?: string;

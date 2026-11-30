@@ -271,7 +271,7 @@ public final class PlanExplainer {
     }
 
     /** Columns padded to the widest cell; trailing blanks are trimmed. */
-    private static final class Table {
+    static final class Table {
         private final List<String[]> rows = new ArrayList<>();
 
         void row(String... cells) {
@@ -362,7 +362,10 @@ public final class PlanExplainer {
                             .map(s -> new ExplainDocument.Statement(
                                     s.action().name().toLowerCase(Locale.ROOT), s.text()))
                             .toList(),
-                    plan.warnings()));
+                    plan.warnings(),
+                    plan.columns().stream()
+                            .map(c -> new ExplainDocument.Mapping(c.column(), c.target(), c.nativeType(), c.rule()))
+                            .toList()));
         }
         return modes;
     }

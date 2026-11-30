@@ -165,6 +165,19 @@ curl -s localhost:8080/api/v1/runs/<run>/schemas
 
 ## 可观测性
 
+- `pipeforge schema mapping -f job.yaml [--table 库.表]` 显示 Sink 收到的每一列的完整映射：源列及其原生类型、逻辑类型、改变它的 Transform、目标列、目标端原生类型，以及决定该类型的规则
+  （`mapping table`、`type-hints.columns: …`、`type-hints.rules[i]: …`、`type.lossy: allow` 或 `existing table`），并列出每张表的告警：
+
+```text
+[created] <- crm.users  -> dw.users  does not exist  CREATE_IF_NOT_EXISTS / APPEND
+  COLUMN   SOURCE               SOURCE TYPE  LOGICAL         CONVERSIONS                  TARGET   TARGET TYPE   RULE
+  user_id  -                    -            INT64 NOT NULL  [tidy] produces user_id      user_id  bigint        mapping table
+  email    src.crm.users.email  STRING(24)   STRING          [tidy] STRING(24) -> STRING  email    text          mapping table
+  note     src.crm.users.note   STRING       STRING          -                            note     VARCHAR(500)  type-hints.columns: dw.users.note
+  ! column 'note' (STRING) written as STRING(500): values longer than 500 are truncated
+```
+
+  列按名称向上追溯；由 Transform 产生或改名的列追溯到该 Transform 为止。不带[写入模式](./save-modes)的 Sink 不说明它如何写入各列。
 - `pipeforge explain` 列出 `warn` 和 `allow` 产生的告警及每一个受影响的列，以及带错误码、列和目标类型的类型错误。
 - 从未知原生类型读取的列，在计划的 Schema 中带有选项 `unsupported-native-type`，值为原生类型。
 - `fail` 时读到的零日期，以及运行时放不下的值，都是坏行，错误码为 `PF-TYPE-0004` 和 `PF-TYPE-0005`：计入 `rowsDirty`，并出现在坏行样本中。

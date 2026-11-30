@@ -691,6 +691,108 @@
       }
     } ]
   }, {
+    "name" : "schema",
+    "anchor" : "cmd-schema",
+    "synopsis" : "pipeforge schema <command>",
+    "description" : {
+      "en-US" : "Show how the columns of a job's tables map from the sources to the sinks, and the statements the sinks run to prepare their tables.",
+      "zh-CN" : "显示作业中各表的列如何从 Source 映射到 Sink，以及 Sink 为准备目标表执行的语句。"
+    },
+    "arguments" : [ ],
+    "options" : [ ]
+  }, {
+    "name" : "schema mapping",
+    "anchor" : "cmd-schema-mapping",
+    "synopsis" : "pipeforge schema mapping [options]",
+    "description" : {
+      "en-US" : "Show every column a sink receives: its source column and native type, its logical types and the transforms that changed it, the target column, its native type and the rule that chose it.",
+      "zh-CN" : "显示 Sink 收到的每一列：源列及其原生类型、逻辑类型和改变它的 Transform、目标列、目标原生类型以及决定该类型的规则。"
+    },
+    "arguments" : [ ],
+    "options" : [ {
+      "names" : [ "-f", "--file" ],
+      "label" : "<file>",
+      "default" : null,
+      "repeatable" : false,
+      "description" : {
+        "en-US" : "The job file.",
+        "zh-CN" : "作业文件。"
+      }
+    }, {
+      "names" : [ "--table" ],
+      "label" : "<table>",
+      "default" : null,
+      "repeatable" : false,
+      "description" : {
+        "en-US" : "Only the tables of this name: the table a sink receives or the one it writes into, as database.table.",
+        "zh-CN" : "只显示这个名称的表：Sink 收到的表或它写入的表，写作 库.表。"
+      }
+    }, {
+      "names" : [ "--var" ],
+      "label" : "<name=value>",
+      "default" : null,
+      "repeatable" : true,
+      "description" : {
+        "en-US" : "A job variable, as name=value; repeat it for more. Wins over env.variables of the job.",
+        "zh-CN" : "作业变量，写成 name=value，可以重复使用；优先于作业的 env.variables。"
+      }
+    }, {
+      "names" : [ "--scheduled-time" ],
+      "label" : "<time>",
+      "default" : null,
+      "repeatable" : false,
+      "description" : {
+        "en-US" : "The planned time of the run, the base of null, as an ISO-8601 time such as 2026-11-07T00:00:00Z. Defaults to now.",
+        "zh-CN" : "本次运行的计划时间，即 null 的基准，写成 ISO-8601 时间，例如 2026-11-07T00:00:00Z。默认为当前时间。"
+      }
+    } ]
+  }, {
+    "name" : "schema ddl",
+    "anchor" : "cmd-schema-ddl",
+    "synopsis" : "pipeforge schema ddl [options]",
+    "description" : {
+      "en-US" : "Show the statements the sinks would run before their first write to create, drop or empty their tables, without running them.",
+      "zh-CN" : "显示 Sink 在首次写入之前为建表、删表或清空表将要执行的语句，但不执行。"
+    },
+    "arguments" : [ ],
+    "options" : [ {
+      "names" : [ "-f", "--file" ],
+      "label" : "<file>",
+      "default" : null,
+      "repeatable" : false,
+      "description" : {
+        "en-US" : "The job file.",
+        "zh-CN" : "作业文件。"
+      }
+    }, {
+      "names" : [ "--table" ],
+      "label" : "<table>",
+      "default" : null,
+      "repeatable" : false,
+      "description" : {
+        "en-US" : "Only the tables of this name: the table a sink receives or the one it writes into, as database.table.",
+        "zh-CN" : "只显示这个名称的表：Sink 收到的表或它写入的表，写作 库.表。"
+      }
+    }, {
+      "names" : [ "--var" ],
+      "label" : "<name=value>",
+      "default" : null,
+      "repeatable" : true,
+      "description" : {
+        "en-US" : "A job variable, as name=value; repeat it for more. Wins over env.variables of the job.",
+        "zh-CN" : "作业变量，写成 name=value，可以重复使用；优先于作业的 env.variables。"
+      }
+    }, {
+      "names" : [ "--scheduled-time" ],
+      "label" : "<time>",
+      "default" : null,
+      "repeatable" : false,
+      "description" : {
+        "en-US" : "The planned time of the run, the base of null, as an ISO-8601 time such as 2026-11-07T00:00:00Z. Defaults to now.",
+        "zh-CN" : "本次运行的计划时间，即 null 的基准，写成 ISO-8601 时间，例如 2026-11-07T00:00:00Z。默认为当前时间。"
+      }
+    } ]
+  }, {
     "name" : "cluster",
     "anchor" : "cmd-cluster",
     "synopsis" : "pipeforge cluster <command>",

@@ -124,6 +124,24 @@
             <type>zip</type>
             <scope>provided</scope>
         </dependency>
+        <!-- A sink with save modes for the schema commands; copied apart so that the other tests see four plugins. -->
+        <dependency>
+            <groupId>org.devlive.pipeforge</groupId>
+            <artifactId>connector-postgres</artifactId>
+            <version>${project.version}</version>
+            <type>zip</type>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-postgresql</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
+            <scope>test</scope>
+        </dependency>
 
         <!-- Staged by the invoker for the plugin project of the integration test. -->
         <dependency>
@@ -202,7 +220,20 @@
                         </goals>
                         <configuration>
                             <includeTypes>zip</includeTypes>
+                            <excludeArtifactIds>connector-postgres</excludeArtifactIds>
                             <outputDirectory>${project.build.directory}/test-plugins</outputDirectory>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>test-plugins-postgres</id>
+                        <phase>generate-test-resources</phase>
+                        <goals>
+                            <goal>copy-dependencies</goal>
+                        </goals>
+                        <configuration>
+                            <includeTypes>zip</includeTypes>
+                            <includeArtifactIds>connector-postgres</includeArtifactIds>
+                            <outputDirectory>${project.build.directory}/test-plugins-postgres</outputDirectory>
                         </configuration>
                     </execution>
                     <execution>
