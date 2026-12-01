@@ -165,7 +165,7 @@ curl -s localhost:8080/api/v1/runs/<run>/schemas
 
 ## 可观测性
 
-- `pipeforge schema mapping -f job.yaml [--table 库.表]` 显示 Sink 收到的每一列的完整映射：源列及其原生类型、逻辑类型、改变它的 Transform、目标列、目标端原生类型，以及决定该类型的规则
+- `pipeforge schema mapping -f job.yaml [--table 库.表]` 显示 Sink 收到的每一列的完整映射：源列及其原生类型（JDBC Source 会为每一列记录）、逻辑类型、改变它的 Transform、目标列、目标端原生类型，以及决定该类型的规则
   （`mapping table`、`type-hints.columns: …`、`type-hints.rules[i]: …`、`type.lossy: allow` 或 `existing table`），并列出每张表的告警：
 
 ```text

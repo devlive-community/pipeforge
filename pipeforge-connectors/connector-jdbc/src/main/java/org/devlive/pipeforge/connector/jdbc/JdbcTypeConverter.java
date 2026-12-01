@@ -130,7 +130,9 @@ public class JdbcTypeConverter implements TypeConverter<JdbcColumn> {
                     column.nullable() ? DataTypes.STRING() : DataTypes.STRING().notNull(),
                     column.typeName());
         }
-        return Column.of(column.name(), column.nullable() ? type : type.notNull());
+        // the native type goes with the column, for explain and the field mapper's match-type
+        return NativeTypes.withNativeType(
+                Column.of(column.name(), column.nullable() ? type : type.notNull()), ddl(column));
     }
 
     /**

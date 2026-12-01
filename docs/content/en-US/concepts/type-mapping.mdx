@@ -184,7 +184,8 @@ curl -s localhost:8080/api/v1/runs/<run>/schemas
 ## Observability
 
 - `pipeforge schema mapping -f job.yaml [--table db.t]` shows the whole mapping of every column a
-  sink receives: the source column and its native type, the logical type, the transforms that
+  sink receives: the source column and its native type (JDBC sources record it for every column),
+  the logical type, the transforms that
   changed it, the target column, the target's native type and the rule that chose it
   (`mapping table`, `type-hints.columns: …`, `type-hints.rules[i]: …`, `type.lossy: allow` or
   `existing table`), with the warnings of each table:

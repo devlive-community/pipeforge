@@ -13,7 +13,7 @@ Sink，其他功能都可以直接使用。
 | 部分 | 内容 |
 |---|---|
 | 连接 | 用插件 ClassLoader 中的驱动打开连接，按 `driver` 或按 URL 查找；驱动属性依次合并方言默认值、`username` 和 `password`、`jdbc.properties.*`；方言控制的属性会被拒绝（`PF-CONF-0003`） |
-| Schema | 根据 JDBC 元数据描述表（列、类型、是否可空、主键），数据库把名称存为大写或小写时也能找到；不执行即可描述 `query` 的结果 |
+| Schema | 根据 JDBC 元数据描述表（列、类型、是否可空、主键），数据库把名称存为大写或小写时也能找到；不执行即可描述 `query` 的结果。每一列都按方言在 DDL 中的写法记录原生类型（`native-type`，例如 `VARCHAR(40)`、`DECIMAL(10, 2)`），`schema mapping` 会显示它，字段映射的 `match-type` 按它匹配 |
 | 表 | 一张 `table`、一个 `query`，或者限定名（`db.table`）匹配 `tables.include` 中某个正则表达式、且不匹配 `tables.exclude` 的所有表；这些表在规划作业和作业启动时从元数据中查找，系统 Schema 除外；每一行都带有所属表的名称。`table.failure-policy: skip` 下无法切分或查询的表会被跳过，并通过 `reportTableSkipped` 报告，运行的[表级指标](../reference/metrics#table-metrics)把它显示为 `SKIPPED` |
 | 分片 | 每张表单独切分，所有表的分片共用一个队列。`split.mode: range` 时，探测分片列（`split.column`，否则为只有一个整数列的主键）的 MIN 和 MAX，切成 `split.count` 个范围，第一个和最后一个范围不设边界，另加一个读取 NULL 的分片；否则以及 `query` 时只有一个分片。Reader 每次拉取一个分片，读得快的 Reader 读得多 |
 | 读取 | 用 `fetch-size` 流式读取每个分片；方言无法读取的值让这一行成为坏行，Reader 继续读后面的行 |
