@@ -6,7 +6,17 @@
  */
 
 import { parse } from "yaml";
-import { addEntry, flowText, readMapper, removeEntry, setEntry, setOption } from "@/features/field-mapping/yamlEdit";
+import {
+  addEntry,
+  flowText,
+  readMapper,
+  removeEntry,
+  setAddColumns,
+  setEntry,
+  setOption,
+  setPerTable,
+  setRules,
+} from "@/features/field-mapping/yamlEdit";
 
 const JOB = `version: 1
 name: orders   # the job
@@ -46,6 +56,9 @@ describe("readMapper", () => {
       unmapped: "fail",
       nameCase: "keep",
       order: "source",
+      rules: [],
+      addColumns: [],
+      perTable: {},
     });
     expect(readMapper(JOB, "src")).toBeNull();
     expect(
@@ -135,5 +148,46 @@ describe("edits", () => {
     const broken = "transform:\n  - id: map\n    mapping: [\n";
     expect(addEntry(broken, "map", { from: "a" })).toBe(broken);
     expect(addEntry(JOB, "nope", { from: "a" })).toBe(JOB);
+  });
+});
+
+describe("rules for many tables", () => {
+  it("writes rules, added columns and per-table one per line and reads them back", () => {
+    let text = setRules(JOB, "map", [
+      { "match-column": "^is_(.*)$", to: "${1}_flag" },
+      { "match-type": "TINYINT(1)", type: "BOOLEAN", to: "" },
+      { "match-column": "(?i).*password.*", drop: "true" },
+    ]);
+    expect(diff(JOB, text).added).toEqual([
+      "    rules:",
+      '      - { match-column: ^is_(.*)$, to: "${1}_flag" }',
+      "      - { match-type: TINYINT(1), type: BOOLEAN }",
+      "      - { match-column: (?i).*password.*, drop: true }",
+    ]);
+    text = setAddColumns(text, "map", [
+      ["_source_table", "${table}"],
+      ["", "ignored"],
+    ]);
+    text = setPerTable(text, "map", {
+      "shop.user": { mapping: [{ from: "mobile", to: "phone" }], drop: ["id_card"] },
+      "shop.empty": {},
+    });
+    expect(diff(JOB, text).removed).toEqual([]);
+    const read = readMapper(text, "map");
+    expect(read?.rules).toEqual([
+      { "match-column": "^is_(.*)$", to: "${1}_flag" },
+      { "match-type": "TINYINT(1)", type: "BOOLEAN" },
+      { "match-column": "(?i).*password.*", drop: "true" },
+    ]);
+    expect(read?.addColumns).toEqual([["_source_table", "${table}"]]);
+    expect(read?.perTable).toEqual({ "shop.user": { mapping: [{ from: "mobile", to: "phone" }], drop: ["id_card"] } });
+    const node = (parse(text) as { transform: Record<string, unknown>[] }).transform[0] ?? {};
+    expect(node["per-table"]).toEqual({
+      "shop.user": { mapping: [{ from: "mobile", to: "phone" }], drop: ["id_card"] },
+    });
+
+    // the last of each removes its key
+    const cleared = setPerTable(setAddColumns(setRules(text, "map", []), "map", []), "map", {});
+    expect(cleared).toBe(JOB);
   });
 });

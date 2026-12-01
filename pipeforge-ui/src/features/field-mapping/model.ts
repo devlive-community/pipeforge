@@ -5,7 +5,7 @@
  * project root for full license text.
  */
 
-import type { MapperOptions, MappingEntry } from "./yamlEdit";
+import type { MapperOptions, MappingEntry, TableSettings } from "./yamlEdit";
 
 /** A column of a table in the plan. */
 export interface SchemaColumn {
@@ -35,6 +35,67 @@ export interface MappingRow {
   value?: string;
   /** The declared type, or undefined to keep the type of the input or expression. */
   type?: string;
+  /** What made the column, as the plan says: a rule, an entry, name-case or add-columns. */
+  rule?: string;
+  /** A column of add-columns, edited in the rules. */
+  added?: boolean;
+}
+
+/** An output column of the plan, with what made it. */
+export interface PlanColumn {
+  name?: string;
+  type?: string;
+  mappedFrom?: string;
+  mappedBy?: string;
+}
+
+/** The settings {@code table} is mapped with: its own in per-table, over the node's. */
+export function scopeOptions(options: MapperOptions, table: string | undefined): MapperOptions {
+  const own: TableSettings | undefined = table ? options.perTable[table] : undefined;
+  if (!own) return options;
+  return {
+    ...options,
+    entries: own.mapping ?? options.entries,
+    drop: own.drop ?? options.drop,
+    others: own.others ?? options.others,
+  };
+}
+
+/**
+ * The rows with what the plan made of them: a kept column takes the name and the rule the plan
+ * gives it, a kept column the rules drop is left out, and the columns of add-columns follow. The
+ * rules themselves are applied by the server; the plan is their preview.
+ */
+export function withPlan(rows: MappingRow[], output: PlanColumn[] | undefined, options: MapperOptions): MappingRow[] {
+  if (!output) return rows;
+  const out: MappingRow[] = [];
+  for (const row of rows) {
+    if (row.entry === null) {
+      const planned = output.find(
+        (c) => c.mappedFrom === row.input || (c.mappedFrom === undefined && c.name === row.input),
+      );
+      if (!planned) {
+        // a column a rule drops; without rules the plan may just be behind
+        if (options.rules.length === 0) out.push(row);
+        continue;
+      }
+      out.push({ ...row, name: planned.name ?? row.name, rule: planned.mappedBy });
+    } else {
+      const planned = output.find((c) => c.name === row.name);
+      out.push(planned?.mappedBy ? { ...row, rule: planned.mappedBy } : row);
+    }
+  }
+  for (const column of output) {
+    if (column.mappedBy === "add-columns") {
+      out.push({ name: column.name ?? "", entry: null, source: "constant", rule: "add-columns", added: true });
+    }
+  }
+  return out;
+}
+
+/** The different rules that made the rows, in the order the rows have them. */
+export function rulesOf(rows: MappingRow[]): string[] {
+  return [...new Set(rows.map((r) => r.rule).filter((r): r is string => r !== undefined))];
 }
 
 /** What happens to an input column. */

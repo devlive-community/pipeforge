@@ -30,6 +30,23 @@ export const MAPPED_SHOT = EXAMPLE_JOB.replace(
   ].join("\n"),
 );
 
+/** The job of the rules screenshot: rules for many tables and columns every table gets. */
+export const RULES_SHOT = EXAMPLE_JOB.replace(
+  "  - id: rename\n    type: field-mapper\n",
+  [
+    "  - id: rename",
+    "    type: field-mapper",
+    "    rules:",
+    '      - { match-column: "^(name)$", to: "customer_${1}" }',
+    '      - { match-table: "demo\\\\.log_.*", match-column: "^raw_.*", drop: true }',
+    '      - { match-type: "TINYINT(1)", type: BOOLEAN }',
+    "    add-columns:",
+    '      _source_table: "${table}"',
+    '      _synced_at: "${run:start-time}"',
+    "",
+  ].join("\n"),
+);
+
 /** The job of the recovery screenshot: frequent checkpoints, backed-off restarts and run retries. */
 export const RECOVERY_SHOT = EXAMPLE_JOB.replace(
   "  parallelism: 2\n",

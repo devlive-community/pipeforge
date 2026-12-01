@@ -7,7 +7,7 @@
 
 import type { Page } from "@playwright/test";
 import { deriveRows, findColumn } from "../src/features/field-mapping/model";
-import { readMapper } from "../src/features/field-mapping/yamlEdit";
+import { readMapper, type MappingRule } from "../src/features/field-mapping/yamlEdit";
 import { JOB_SCHEMA } from "../test/features/job-editor/schema-fixture";
 // The function and error code catalogs as the server answers them, in both languages.
 import ERRORS_EN from "./fixtures/errors.en-US.json" with { type: "json" };
@@ -158,6 +158,32 @@ function explain(body: string) {
   return { ...planned, mappings: mappings(definition, planned) };
 }
 
+/**
+ * A kept column as the rules of the plugin make it, for the mocks: the first rule whose
+ * match-table and match-column match the whole names renames it (with ${1}) or drops it.
+ */
+function ruled(
+  rules: MappingRule[],
+  table: string,
+  input: string,
+  column: { name: string; type: string; nullable: boolean },
+) {
+  for (const [index, rule] of rules.entries()) {
+    if (rule["match-table"] && !new RegExp(`^(?:${rule["match-table"]})$`).test(table)) continue;
+    const match = rule["match-column"] ? new RegExp(`^(?:${rule["match-column"]})$`).exec(input) : null;
+    if (rule["match-column"] && !match) continue;
+    if (!rule["match-column"] && !rule["match-table"]) continue;
+    const label = `rules[${index + 1}]: ${["match-table", "match-column"]
+      .filter((key) => rule[key as keyof MappingRule])
+      .map((key) => `${key} ${rule[key as keyof MappingRule]}`)
+      .join(", ")} -> ${rule.drop === "true" ? "drop" : `to ${rule.to ?? ""}`}`;
+    if (rule.drop === "true") return [];
+    const name = (rule.to ?? column.name).replace(/\$\{(\d)\}/g, (_, n: string) => match?.[Number(n)] ?? "");
+    return [{ ...column, name, mappedFrom: input, mappedBy: label }];
+  }
+  return [column];
+}
+
 function explainPlan(definition: string) {
   const plan = structuredClone(PLAN);
   const [orders, rename, print] = plan.plan.nodes;
@@ -168,13 +194,19 @@ function explainPlan(definition: string) {
   const output = {
     ...input,
     primaryKey: [],
-    columns: deriveRows(options, columns).map((row) => ({
-      name: row.name,
-      type:
-        row.type ??
-        (row.source === "column" && row.input ? (findColumn(columns, row.input)?.type ?? "STRING") : "STRING"),
-      nullable: true,
-    })),
+    columns: [
+      ...deriveRows(options, columns).flatMap((row) => {
+        const column = {
+          name: row.name,
+          type:
+            row.type ??
+            (row.source === "column" && row.input ? (findColumn(columns, row.input)?.type ?? "STRING") : "STRING"),
+          nullable: true,
+        };
+        return row.entry === null && row.input ? ruled(options.rules, input.id, row.input, column) : [column];
+      }),
+      ...options.addColumns.map(([name]) => ({ name, type: "STRING", nullable: false, mappedBy: "add-columns" })),
+    ],
   };
   (rename as { inputTables: unknown[] }).inputTables = [input];
   (rename as { outputTables: unknown[] }).outputTables = [output];

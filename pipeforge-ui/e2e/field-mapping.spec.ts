@@ -6,7 +6,7 @@
  */
 
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { MAPPED_JOB } from "./jobs";
+import { MAPPED_JOB, RULES_SHOT } from "./jobs";
 import { mockServer } from "./mocks";
 
 let problems: string[] = [];
@@ -80,4 +80,31 @@ test("drops a column, changes the naming and keeps the rest of the definition", 
   await expect(outputs.getByRole("button", { name: /^NAME, / })).toBeVisible();
   await expect(outputs.getByRole("button", { name: /^id, / })).toHaveCount(0);
   await expect(editorText(page)).toContainText('biz_date: "${date:yyyy-MM-dd,-1d}"');
+});
+
+test("edits the rules for many tables and previews what they make of a table", async ({ page }) => {
+  await page.addInitScript((draft) => localStorage.setItem("pipeforge-job-draft", draft), RULES_SHOT);
+  await page.goto("/editor");
+  await expect(page.getByText("Valid", { exact: true })).toBeVisible();
+  await page.getByRole("tab", { name: "Mapping" }).click();
+  const outputs = page.getByRole("region", { name: "Output columns" });
+  await expect(outputs.getByRole("button", { name: /^customer_name,/ })).toBeVisible();
+  await expect(outputs.getByText("rules[1]")).toBeVisible();
+  await expect(outputs.getByRole("button", { name: /^_source_table,/ })).toBeVisible();
+
+  await page.getByRole("radio", { name: "Rules (3)" }).click();
+  const first = page.getByRole("listitem", { name: "Rule 1" });
+  await first.getByRole("textbox", { name: "to" }).fill("buyer_${1}");
+  await first.getByRole("textbox", { name: "to" }).press("Enter");
+  await expect(editorText(page)).toContainText('- { match-column: ^(name)$, to: "buyer_${1}" }');
+  await page.getByRole("button", { name: "Remove _synced_at" }).click();
+  await expect(editorText(page)).not.toContainText("_synced_at");
+
+  await page.getByRole("radio", { name: "Columns" }).click();
+  // explained again: the plan has the new name
+  await expect(outputs.getByRole("button", { name: /^buyer_name,/ })).toBeVisible();
+  await page.getByRole("button", { name: "Filter by rule" }).click();
+  await page.getByRole("menuitemradio", { name: "add-columns" }).click();
+  await expect(outputs.getByRole("button", { name: /^buyer_name,/ })).toHaveCount(0);
+  await expect(outputs.getByRole("button", { name: /^_source_table,/ })).toBeVisible();
 });

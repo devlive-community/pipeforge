@@ -6,20 +6,10 @@
  */
 
 import type { components } from "@pipeforge/client";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { useT } from "@/i18n";
-import {
-  Badge,
-  type BadgeTone,
-  Button,
-  cx,
-  DropdownMenu,
-  Empty,
-  IconButton,
-  Input,
-  RowButton,
-  SegmentedControl,
-} from "@/ui";
+import { CommitInput } from "./CommitInput";
+import { Badge, type BadgeTone, Button, cx, DropdownMenu, Empty, IconButton, RowButton, SegmentedControl } from "@/ui";
 import {
   applyCase,
   compatibility,
@@ -27,6 +17,9 @@ import {
   findColumn,
   freeName,
   inputStates,
+  rulesOf,
+  scopeOptions,
+  withPlan,
   type Compatibility,
   type MappingRow,
   type RowSource,
@@ -38,9 +31,12 @@ import {
   removeEntry,
   setEntry,
   setOption,
+  setPerTable,
   type MapperOptions,
   type MappingEntry,
+  type TableSettings,
 } from "./yamlEdit";
+import { RulesPanel } from "./RulesPanel";
 
 type PlanNode = components["schemas"]["Node"];
 
@@ -50,38 +46,6 @@ const COMPAT_TONES: Record<Compatibility, BadgeTone> = {
   narrows: "warning",
   converts: "info",
 };
-
-/** An input that commits its value on Enter or when it loses the focus. */
-function CommitInput({
-  value,
-  onCommit,
-  mono = false,
-  ...rest
-}: {
-  label: string;
-  value: string;
-  onCommit: (value: string) => void;
-  mono?: boolean;
-  placeholder?: string;
-}) {
-  const [draft, setDraft] = useState(value);
-  useEffect(() => setDraft(value), [value]);
-  return (
-    <Input
-      {...rest}
-      value={draft}
-      className={mono ? "[&_input]:font-mono" : undefined}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={() => {
-        if (draft !== value) onCommit(draft);
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-        if (e.key === "Escape") setDraft(value);
-      }}
-    />
-  );
-}
 
 interface Line {
   key: string;
@@ -114,17 +78,36 @@ export function MappingEditor({
   const tables = node?.inputTables ?? [];
   const [tableIndex, setTableIndex] = useState(0);
   const input = tables[Math.min(tableIndex, Math.max(0, tables.length - 1))];
+  const tableName = input?.id;
   const columns: SchemaColumn[] = useMemo(
     () => (input?.columns ?? []).map((c) => ({ name: c.name ?? "", type: c.type ?? "", nullable: c.nullable })),
     [input],
   );
   const output = node?.outputTables?.find((o) => o.id === input?.id);
-  const rows = useMemo(() => (options ? deriveRows(options, columns) : []), [options, columns]);
-  const states = useMemo(() => (options ? inputStates(options, columns, rows) : new Map()), [options, columns, rows]);
+  const [view, setView] = useState<"columns" | "rules">("columns");
+  const [chosenScope, setChosenScope] = useState<"all" | "table" | null>(null);
+  const own = options && tableName ? options.perTable[tableName] : undefined;
+  // a table with settings of its own is edited there unless all tables are chosen
+  const scope = chosenScope ?? (own ? "table" : "all");
+  const effective = useMemo(
+    () => (options ? (scope === "table" ? scopeOptions(options, tableName) : options) : null),
+    [options, scope, tableName],
+  );
+  const rows = useMemo(
+    () => (effective ? withPlan(deriveRows(effective, columns), output?.columns, effective) : []),
+    [effective, columns, output],
+  );
+  const states = useMemo(
+    () => (effective ? inputStates(effective, columns, rows) : new Map()),
+    [effective, columns, rows],
+  );
+  const [ruleFilter, setRuleFilter] = useState<string>("");
+  const ruleNames = rulesOf(rows);
+  const shown = ruleFilter ? rows.filter((r) => r.rule === ruleFilter) : rows;
   const [selected, setSelected] = useState<string | null>(null);
   const row = rows.find((r) => r.name === selected) ?? null;
 
-  if (!options) return null;
+  if (!options || !effective) return null;
   if (!node) {
     return <Empty icon="code" title={t("mapping.needsPlan")} />;
   }
@@ -139,154 +122,272 @@ export function MappingEditor({
     if (select !== undefined) setSelected(select);
   };
 
+  /**
+   * Writes the entries, drop and others of the scope: the node's, or those of the table in
+   * per-table, which start from the node's when the table has none of its own.
+   */
+  const writer = {
+    entries: (entries: MappingEntry[]) => (text: string) =>
+      scope === "all" ? replaceEntries(text, nodeId, options.entries, entries) : writeOwn(text, { mapping: entries }),
+    drop: (drop: string[]) => (text: string) =>
+      scope === "all" ? setOption(text, nodeId, "drop", drop) : writeOwn(text, { drop }),
+    others: (others: "keep" | "drop") => (text: string) =>
+      scope === "all"
+        ? setOption(text, nodeId, "others", others === "keep" ? undefined : others)
+        : writeOwn(text, { others }),
+  };
+  function writeOwn(text: string, change: TableSettings): string {
+    const base: TableSettings = own ?? {};
+    const next: TableSettings = {
+      mapping: base.mapping ?? (change.mapping ? undefined : effective?.entries),
+      drop: base.drop ?? (change.drop ? undefined : effective?.drop),
+      others: base.others,
+      ...change,
+    };
+    if (next.mapping && next.mapping.length === 0 && !change.mapping) delete next.mapping;
+    return setPerTable(text, nodeId, { ...options!.perTable, [tableName ?? ""]: next });
+  }
+
   /** The entry a row stands for: its own, or a new one that takes the kept column. */
   const entryOf = (r: MappingRow): MappingEntry =>
-    r.entry !== null ? { ...options.entries[r.entry] } : { from: r.input };
+    r.entry !== null ? { ...effective.entries[r.entry] } : { from: r.input };
   const commit = (r: MappingRow, change: Partial<MappingEntry>) => {
     const entry: MappingEntry = { ...entryOf(r), ...change };
     for (const key of Object.keys(entry) as (keyof MappingEntry)[]) {
       if (entry[key] === undefined || (entry[key] === "" && key !== "value")) delete entry[key];
     }
-    const name = entry.to ?? applyCase(options.nameCase, entry.from ?? r.name);
-    apply((text) => (r.entry !== null ? setEntry(text, nodeId, r.entry, entry) : addEntry(text, nodeId, entry)), name);
+    const name = entry.to ?? applyCase(effective.nameCase, entry.from ?? r.name);
+    const entries =
+      r.entry !== null ? effective.entries.map((e, i) => (i === r.entry ? entry : e)) : [...effective.entries, entry];
+    apply(writer.entries(entries), name);
   };
 
   const connect = (from: string, target: string) => {
     if (target === "new") {
       const kept = states.get(from) === "kept";
-      const name = kept ? applyCase(options.nameCase, from) : freeName(rows, applyCase(options.nameCase, from));
-      apply((text) => addEntry(text, nodeId, kept ? { from } : { from, to: name }), name);
+      const name = kept ? applyCase(effective.nameCase, from) : freeName(rows, applyCase(effective.nameCase, from));
+      apply(writer.entries([...effective.entries, kept ? { from } : { from, to: name }]), name);
       return;
     }
     const r = rows.find((x) => x.name === target);
-    if (!r || r.input === from) return;
+    if (!r || r.input === from || r.added) return;
     if (r.entry !== null) {
-      const entry = { ...options.entries[r.entry], from, to: options.entries[r.entry]?.to ?? r.name };
+      const entry = { ...effective.entries[r.entry], from, to: effective.entries[r.entry]?.to ?? r.name };
       delete entry.expr;
       delete entry.value;
-      apply((text) => setEntry(text, nodeId, r.entry ?? 0, entry), r.name);
+      apply(writer.entries(effective.entries.map((e, i) => (i === r.entry ? entry : e))), r.name);
     } else {
       const replaced = r.input;
       apply(
         (text) =>
-          setOption(addEntry(text, nodeId, { from, to: r.name }), nodeId, "drop", [
-            ...options.drop,
-            ...(replaced ? [replaced] : []),
-          ]),
+          writer.drop([...effective.drop, ...(replaced ? [replaced] : [])])(
+            writer.entries([...effective.entries, { from, to: r.name }])(text),
+          ),
         r.name,
       );
     }
   };
 
   const setDrop = (column: string, drop: boolean) =>
-    apply((text) =>
-      setOption(
-        text,
-        nodeId,
-        "drop",
-        drop ? [...options.drop, column] : options.drop.filter((d) => findColumn(columns, d)?.name !== column),
+    apply(
+      writer.drop(
+        drop ? [...effective.drop, column] : effective.drop.filter((d) => findColumn(columns, d)?.name !== column),
       ),
     );
 
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-2">
+        <SegmentedControl
+          label={t("mapping.view")}
+          value={view}
+          onChange={(id) => setView(id as "columns" | "rules")}
+          segments={[
+            { id: "columns", label: t("mapping.views.columns") },
+            {
+              id: "rules",
+              label:
+                options.rules.length > 0
+                  ? t("mapping.views.rulesCount", { count: options.rules.length })
+                  : t("mapping.views.rules"),
+            },
+          ]}
+        />
         {tables.length > 1 ? (
           <SegmentedControl
             label={t("mapping.table")}
             value={String(tableIndex)}
-            onChange={(id) => setTableIndex(Number(id))}
+            onChange={(id) => {
+              setTableIndex(Number(id));
+              setChosenScope(null);
+              setSelected(null);
+            }}
             segments={tables.map((table, i) => ({ id: String(i), label: table.id ?? String(i) }))}
           />
         ) : null}
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-fg-muted">{t("mapping.others")}</span>
-          <SegmentedControl
-            label={t("mapping.others")}
-            value={options.others}
-            onChange={(value) =>
-              apply((text) => setOption(text, nodeId, "others", value === "keep" ? undefined : value))
-            }
-            segments={[
-              { id: "keep", label: t("mapping.othersKeep") },
-              { id: "drop", label: t("mapping.othersDrop") },
-            ]}
-          />
-        </div>
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-fg-muted">{t("mapping.nameCase")}</span>
-          <SegmentedControl
-            label={t("mapping.nameCase")}
-            value={options.nameCase}
-            onChange={(value) =>
-              apply((text) => setOption(text, nodeId, "name-case", value === "keep" ? undefined : value))
-            }
-            segments={(["keep", "lower", "upper", "snake", "camel"] as const).map((id) => ({
-              id,
-              label: t(`mapping.cases.${id}`),
-            }))}
-          />
-        </div>
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-fg-muted">{t("mapping.order")}</span>
-          <SegmentedControl
-            label={t("mapping.order")}
-            value={options.order}
-            onChange={(value) =>
-              apply((text) => setOption(text, nodeId, "order", value === "source" ? undefined : value))
-            }
-            segments={[
-              { id: "source", label: t("mapping.orders.source") },
-              { id: "mapping", label: t("mapping.orders.mapping") },
-            ]}
-          />
-        </div>
+        {view === "columns" ? (
+          <>
+            {tables.length > 1 || own ? (
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-fg-muted">{t("mapping.scope")}</span>
+                <SegmentedControl
+                  label={t("mapping.scope")}
+                  value={scope}
+                  onChange={(id) => setChosenScope(id as "all" | "table")}
+                  segments={[
+                    { id: "all", label: t("mapping.scopes.all") },
+                    { id: "table", label: t("mapping.scopes.table", { table: tableName ?? "" }) },
+                  ]}
+                />
+              </div>
+            ) : null}
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-fg-muted">{t("mapping.others")}</span>
+              <SegmentedControl
+                label={t("mapping.others")}
+                value={effective.others}
+                onChange={(value) => apply(writer.others(value as "keep" | "drop"))}
+                segments={[
+                  { id: "keep", label: t("mapping.othersKeep") },
+                  { id: "drop", label: t("mapping.othersDrop") },
+                ]}
+              />
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-fg-muted">{t("mapping.nameCase")}</span>
+              <SegmentedControl
+                label={t("mapping.nameCase")}
+                value={options.nameCase}
+                onChange={(value) =>
+                  apply((text) => setOption(text, nodeId, "name-case", value === "keep" ? undefined : value))
+                }
+                segments={(["keep", "lower", "upper", "snake", "camel"] as const).map((id) => ({
+                  id,
+                  label: t(`mapping.cases.${id}`),
+                }))}
+              />
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-fg-muted">{t("mapping.order")}</span>
+              <SegmentedControl
+                label={t("mapping.order")}
+                value={options.order}
+                onChange={(value) =>
+                  apply((text) => setOption(text, nodeId, "order", value === "source" ? undefined : value))
+                }
+                segments={[
+                  { id: "source", label: t("mapping.orders.source") },
+                  { id: "mapping", label: t("mapping.orders.mapping") },
+                ]}
+              />
+            </div>
+            {ruleNames.length > 0 ? (
+              <DropdownMenu
+                label={t("mapping.ruleFilter")}
+                align="start"
+                value={ruleFilter}
+                items={[
+                  { id: "", label: t("mapping.allRules") },
+                  ...ruleNames.map((rule) => ({ id: rule, label: rule })),
+                ]}
+                onSelect={setRuleFilter}
+                trigger={(props) => (
+                  <Button {...props} size="sm" icon="search">
+                    {ruleFilter ? t("mapping.madeBy", { rule: ruleFilter }) : t("mapping.ruleFilter")}
+                  </Button>
+                )}
+              />
+            ) : null}
+          </>
+        ) : null}
         {stale ? <Badge tone="warning">{t("mapping.stale")}</Badge> : null}
       </div>
-      <div className="grid min-h-0 flex-1 gap-4 overflow-auto p-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <Connections
-          columns={columns}
-          rows={rows}
-          states={states}
-          typeOf={typeOf}
-          selected={selected}
-          onSelect={setSelected}
-          onConnect={connect}
-          onDrop={setDrop}
-        />
-        {row ? (
-          <Details
-            key={row.name}
-            row={row}
+      {view === "rules" ? (
+        <div className="min-h-0 flex-1 overflow-auto p-4">
+          <RulesPanel
             options={options}
-            columns={columns}
-            outputType={typeOf(row.name)}
-            onCommit={(change) => commit(row, change)}
-            onRemove={() =>
-              row.entry !== null
-                ? apply((text) => removeEntry(text, nodeId, row.entry ?? 0), "")
-                : row.input && setDrop(row.input, true)
-            }
+            nodeId={nodeId}
+            tables={tables.map((table) => table.id ?? "")}
+            apply={(change) => apply(change)}
           />
-        ) : (
-          <p className="text-sm text-fg-muted">{t("mapping.chooseRow")}</p>
-        )}
-      </div>
-      <div className="flex items-center justify-between gap-2 border-t border-border px-4 py-2 text-xs text-fg-muted">
-        <span>{t("mapping.dragHint")}</span>
-        <Button
-          size="sm"
-          icon="plus"
-          onClick={() => {
-            const name = freeName(rows, "new_column");
-            apply((text) => addEntry(text, nodeId, { value: "", to: name }), name);
-          }}
-        >
-          {t("mapping.addColumn")}
-        </Button>
-      </div>
+        </div>
+      ) : (
+        <div className="grid min-h-0 flex-1 gap-4 overflow-auto p-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          <Connections
+            columns={columns}
+            rows={shown}
+            states={states}
+            typeOf={typeOf}
+            selected={selected}
+            onSelect={setSelected}
+            onConnect={connect}
+            onDrop={setDrop}
+          />
+          {row?.added ? (
+            <p className="text-sm text-fg-muted">{t("mapping.addedRow", { name: row.name })}</p>
+          ) : row ? (
+            <div className="space-y-3">
+              {row.rule && row.entry === null ? (
+                <p className="text-xs text-fg-muted">{t("mapping.madeByRule", { rule: row.rule })}</p>
+              ) : null}
+              <Details
+                key={row.name}
+                row={row}
+                options={effective}
+                columns={columns}
+                outputType={typeOf(row.name)}
+                onCommit={(change) => commit(row, change)}
+                onRemove={() =>
+                  row.entry !== null
+                    ? apply(writer.entries(effective.entries.filter((_, i) => i !== row.entry)), "")
+                    : row.input && setDrop(row.input, true)
+                }
+              />
+            </div>
+          ) : (
+            <p className="text-sm text-fg-muted">{t("mapping.chooseRow")}</p>
+          )}
+        </div>
+      )}
+      {view === "columns" ? (
+        <div className="flex items-center justify-between gap-2 border-t border-border px-4 py-2 text-xs text-fg-muted">
+          <span>{t("mapping.dragHint")}</span>
+          <Button
+            size="sm"
+            icon="plus"
+            onClick={() => {
+              const name = freeName(rows, "new_column");
+              apply(writer.entries([...effective.entries, { value: "", to: name }]), name);
+            }}
+          >
+            {t("mapping.addColumn")}
+          </Button>
+        </div>
+      ) : null}
     </div>
   );
+}
+
+/**
+ * The node's mapping list as {@code next}: an entry changed, added or removed with the small edits
+ * that keep the style and comments of the others.
+ */
+function replaceEntries(text: string, nodeId: string, before: MappingEntry[], next: MappingEntry[]): string {
+  if (next.length === before.length + 1 && before.every((e, i) => e === next[i])) {
+    return addEntry(text, nodeId, next[next.length - 1] ?? {});
+  }
+  if (next.length === before.length - 1) {
+    const removed = before.findIndex((e, i) => e !== next[i]);
+    return removeEntry(text, nodeId, removed < 0 ? before.length - 1 : removed);
+  }
+  if (next.length === before.length) {
+    let out = text;
+    next.forEach((entry, i) => {
+      if (entry !== before[i]) out = setEntry(out, nodeId, i, entry);
+    });
+    return out;
+  }
+  return text;
 }
 
 /** The two columns of the mapping and the lines between them; input columns are dragged onto outputs. */
@@ -493,9 +594,15 @@ function RowSummary({ row, type, columns }: { row: MappingRow; type: string | un
         {t("mapping.missing", { column: row.missing })}
       </Badge>
     ) : null,
-    row.source !== "column" ? (
+    row.source !== "column" && !row.added ? (
       <Badge key="source" tone="info">
         {t(`mapping.sources.${row.source}`)}
+      </Badge>
+    ) : null,
+    // a rule or add-columns made it: the short name, the whole rule is in the filter
+    row.rule && (row.rule.startsWith("rules[") || row.added) ? (
+      <Badge key="rule" tone="primary">
+        {row.added ? "add-columns" : row.rule.slice(0, row.rule.indexOf(":"))}
       </Badge>
     ) : null,
     compat && compat !== "same" ? (

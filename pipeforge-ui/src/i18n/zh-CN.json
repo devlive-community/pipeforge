@@ -892,6 +892,58 @@
       "narrows": "可能丢失数据",
       "converts": "运行时转换"
     },
-    "rowLabel": "{name}，{type}"
+    "rowLabel": "{name}，{type}",
+    "view": "视图",
+    "views": {
+      "columns": "列",
+      "rules": "规则",
+      "rulesCount": "规则（{count}）"
+    },
+    "scope": "修改作用于",
+    "scopes": {
+      "all": "所有表",
+      "table": "仅 {table}"
+    },
+    "ruleFilter": "按规则筛选",
+    "allRules": "所有列",
+    "madeBy": "由 {rule} 产生",
+    "addedRow": "{name} 来自 add-columns，请在“规则”中修改。",
+    "madeByRule": "由 {rule} 产生。在这里修改会写入一个条目，条目先于规则生效。",
+    "rules": {
+      "title": "规则",
+      "hint": "按顺序作用于没有被条目或 drop 提到的列，第一条命中的规则生效。",
+      "add": "添加规则",
+      "none": "没有规则：每张表按条目映射。",
+      "rule": "规则 {index}",
+      "up": "上移规则 {index}",
+      "down": "下移规则 {index}",
+      "remove": "删除规则 {index}",
+      "action": "规则 {index} 的动作",
+      "keep": "改名或改类型",
+      "drop": "删除",
+      "placeholders": {
+        "match-table": "shop\\.log_.*",
+        "match-column": "^is_(.*)$",
+        "match-type": "TINYINT(1)",
+        "match-logical": "DECIMAL(38,*)"
+      }
+    },
+    "added": {
+      "title": "追加的列",
+      "hint": "每张表都追加的 STRING 常量列，取值可以使用 ${db}、${schema}、${table} 和作业变量。",
+      "add": "添加列",
+      "none": "没有追加的列。",
+      "name": "名称",
+      "value": "取值",
+      "remove": "删除 {name}"
+    },
+    "perTable": {
+      "title": "有单独配置的表",
+      "hint": "在“列”视图中选择一张表并选择“仅该表”，即可为它单独配置条目、drop 和 others。",
+      "unknown": "不是输入表",
+      "summary": "{entries} 个条目，删除 {drops} 列，others：{others}",
+      "inherits": "使用节点的配置",
+      "clear": "改用节点的配置"
+    }
   }
 }

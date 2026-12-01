@@ -63,6 +63,36 @@ The bar above the lists sets the options of the whole node: **Other columns** (`
 (`name-case`) and **Order** (`order`). Choosing the default removes the option from the YAML. See
 [column mapping](../reference/mapping) for the exact rules.
 
+## Many tables
+
+The **Columns** and **Rules** buttons at the top switch between the columns of one table and the
+rules for all of them ([rules for a whole database](../plugins/transform/field-mapper#rules-for-a-whole-database)).
+
+**Rules** has three parts, each written back into the YAML one item per line:
+
+- **Rules**, in order: the conditions `match-table`, `match-column`, `match-type` and
+  `match-logical`, and what the rule does: a new name (`to`, with `${1}` for a group of
+  `match-column`), a new type (`type`), or **Drop**. The arrows change the order, which matters:
+  the first rule that matches a column applies.
+- **Added columns** (`add-columns`): a name and a value for each, such as `${table}` or
+  `${run:start-time}`.
+- **Tables with their own settings** (`per-table`): which tables have their own entries, drop or
+  other columns, and a button that removes them so the table uses the node's again.
+
+<Screenshot name="field-mapping-rules" alt="The rules of a field mapper for many tables" />
+
+**Columns** shows one table as the plan made it, so it is the preview of the rules: choose the table
+at the top, and every column a rule renamed or retyped carries a badge with the rule (`rules[1]`), a
+column a rule dropped is gone, and the added columns follow at the end. **Filter by rule** shows only
+the columns one rule made. Choosing a column a rule made and changing it writes an entry, which comes
+before the rules.
+
+With several tables, **Edits apply to** says where changes go: **All tables** writes the node's
+`mapping`, `drop` and `others`; **only** the chosen table writes them into its `per-table` settings,
+starting from the node's. A table with settings of its own opens in that scope.
+
+<Screenshot name="field-mapping-preview" alt="The columns of a table as the rules made them" />
+
 ## Troubleshooting
 
 | Problem | What to do |
@@ -70,3 +100,4 @@ The bar above the lists sets the options of the whole node: **Other columns** (`
 | "The mapping editor needs the plan" | Fix the problems of the job until it is valid once; the columns come from the plan |
 | An output column is marked `no column …` | Its `from` names a column the input does not have: drag the right input column onto it |
 | The types look outdated | The job has problems; the badge at the top says the columns are from the last valid version |
+| A rule shows no effect in **Columns** | The plan applies the rules; wait for the job to be explained again, and check that the rule's conditions match the whole names |

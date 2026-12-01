@@ -12,7 +12,7 @@
 import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
 import { EXAMPLE_JOB } from "../src/features/job-editor/example";
-import { MAPPED_SHOT, RECOVERY_SHOT, SCHEMA_SHOT } from "./jobs";
+import { MAPPED_SHOT, RULES_SHOT, RECOVERY_SHOT, SCHEMA_SHOT } from "./jobs";
 import { mockServer, RUN_ID } from "./mocks";
 
 const OUT = fileURLToPath(new URL("../../docs/public/screenshots/ui/", import.meta.url));
@@ -135,6 +135,22 @@ const PAGES: Shot[] = [
     draft: MAPPED_SHOT,
     tab: { "en-US": "Mapping", "zh-CN": "映射" },
     click: { button: { "en-US": "amount_cents, DECIMAL(14, 2)", "zh-CN": "amount_cents，DECIMAL(14, 2)" } },
+  },
+  {
+    name: "field-mapping-rules",
+    path: "/editor",
+    ready: { "en-US": "Valid", "zh-CN": "合法" },
+    draft: RULES_SHOT,
+    tab: { "en-US": "Mapping", "zh-CN": "映射" },
+    pick: { "en-US": "Rules (3)", "zh-CN": "规则（3）" },
+  },
+  {
+    name: "field-mapping-preview",
+    path: "/editor",
+    ready: { "en-US": "Valid", "zh-CN": "合法" },
+    draft: RULES_SHOT,
+    tab: { "en-US": "Mapping", "zh-CN": "映射" },
+    click: { button: { "en-US": "customer_name, STRING(20)", "zh-CN": "customer_name，STRING(20)" } },
   },
   {
     name: "job-editor-options",

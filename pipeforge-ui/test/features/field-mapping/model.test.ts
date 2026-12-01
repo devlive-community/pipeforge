@@ -28,6 +28,9 @@ const options = (change: Partial<MapperOptions>): MapperOptions => ({
   others: "keep",
   unmapped: "fail",
   nameCase: "keep",
+  rules: [],
+  addColumns: [],
+  perTable: {},
   order: "source",
   ...change,
 });

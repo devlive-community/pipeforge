@@ -22,6 +22,27 @@ export interface MappingEntry {
 /** The order the keys of an entry are written in. */
 export const ENTRY_KEYS = ["from", "expr", "value", "to", "type", "nullable", "default", "comment"] as const;
 
+/** A rule of {@code rules}: its conditions and what it does, as written (strings). */
+export interface MappingRule {
+  "match-table"?: string;
+  "match-column"?: string;
+  "match-type"?: string;
+  "match-logical"?: string;
+  to?: string;
+  type?: string;
+  drop?: string;
+}
+
+/** The order the keys of a rule are written in. */
+export const RULE_KEYS = ["match-table", "match-column", "match-type", "match-logical", "to", "type", "drop"] as const;
+
+/** The settings of one table in {@code per-table}; a key it leaves out is the node's. */
+export interface TableSettings {
+  mapping?: MappingEntry[];
+  drop?: string[];
+  others?: "keep" | "drop";
+}
+
 /** The options of a field mapper node as written in the job. */
 export interface MapperOptions {
   entries: MappingEntry[];
@@ -30,6 +51,11 @@ export interface MapperOptions {
   unmapped: "fail" | "drop";
   nameCase: "keep" | "lower" | "upper" | "snake" | "camel";
   order: "source" | "mapping";
+  rules: MappingRule[];
+  /** The columns of {@code add-columns}, in order: name and value. */
+  addColumns: [string, string][];
+  /** {@code per-table}, by qualified table name. */
+  perTable: Record<string, TableSettings>;
 }
 
 /** Node option keys the editor changes. */
@@ -80,6 +106,38 @@ function entryOf(node: unknown): MappingEntry {
   return entry;
 }
 
+function ruleOf(node: unknown): MappingRule {
+  const rule: MappingRule = {};
+  if (!isMap(node)) return rule;
+  for (const key of RULE_KEYS) {
+    const text = scalar(node.get(key, true));
+    if (text !== undefined) rule[key] = text;
+  }
+  return rule;
+}
+
+function namesOf(node: unknown): string[] {
+  if (isSeq(node)) return node.items.map(scalar).filter((d): d is string => !!d);
+  const text = scalar(node);
+  return text
+    ? text
+        .split(",")
+        .map((d) => d.trim())
+        .filter(Boolean)
+    : [];
+}
+
+function tableSettingsOf(node: unknown): TableSettings {
+  const settings: TableSettings = {};
+  if (!isMap(node)) return settings;
+  const mapping = node.get("mapping", true);
+  if (isSeq(mapping)) settings.mapping = mapping.items.map(entryOf);
+  if (node.has("drop")) settings.drop = namesOf(node.get("drop", true));
+  const others = scalar(node.get("others", true))?.toLowerCase();
+  if (others === "keep" || others === "drop") settings.others = others;
+  return settings;
+}
+
 function choice<T extends string>(map: YAMLMap, key: string, allowed: readonly T[], fallback: T): T {
   const text = scalar(map.get(key, true))?.toLowerCase().replace(/_/g, "-");
   return allowed.find((a) => a === text) ?? fallback;
@@ -90,17 +148,26 @@ export function readMapper(source: string, nodeId: string): MapperOptions | null
   const node = findNode(parseDocument(source, PARSE), nodeId);
   if (!node) return null;
   const mapping = node.get("mapping", true);
-  const drop = node.get("drop", true);
+  const rules = node.get("rules", true);
+  const added = node.get("add-columns", true);
+  const tables = node.get("per-table", true);
+  const perTable: Record<string, TableSettings> = {};
+  if (isMap(tables)) {
+    for (const pair of tables.items) {
+      const name = scalar(pair.key);
+      if (name !== undefined) perTable[name] = tableSettingsOf(pair.value);
+    }
+  }
   return {
     entries: isSeq(mapping) ? mapping.items.map(entryOf) : [],
-    drop: isSeq(drop)
-      ? drop.items.map(scalar).filter((d): d is string => !!d)
-      : scalar(drop)
-        ? String(scalar(drop))
-            .split(",")
-            .map((d) => d.trim())
-            .filter(Boolean)
-        : [],
+    drop: namesOf(node.get("drop", true)),
+    rules: isSeq(rules) ? rules.items.map(ruleOf) : [],
+    addColumns: isMap(added)
+      ? added.items
+          .map((pair): [string, string] => [scalar(pair.key) ?? "", scalar(pair.value) ?? ""])
+          .filter(([name]) => name !== "")
+      : [],
+    perTable,
     others: choice(node, "others", ["keep", "drop"] as const, "keep"),
     unmapped: choice(node, "unmapped", ["fail", "drop"] as const, "fail"),
     nameCase: choice(node, "name-case", ["keep", "lower", "upper", "snake", "camel"] as const, "keep"),
@@ -347,6 +414,91 @@ export function removeEntry(source: string, nodeId: string, index: number): stri
     const item = list.items[index] as YamlNode;
     return removeLines(text, item.range?.[0] ?? 0, contentEnd(item));
   });
+}
+
+/**
+ * Writes {@code key} as a block list with one flow item per line, e.g. the rules of a field mapper;
+ * an empty list removes the key. Comments inside the old list are not kept.
+ */
+function writeFlowList(node: YAMLMap, source: string, key: string, items: Record<string, unknown>[]): string {
+  if (items.length === 0) return setPair(node, source, key, undefined);
+  const indent = " ".repeat(keyColumn(node, source) + 2);
+  return writeBlock(node, source, key, items.map((item) => indent + "- " + flowText(item)).join("\n"));
+}
+
+/** Writes {@code key} as a block map with one flow value per line; an empty map removes the key. */
+function writeFlowMap(node: YAMLMap, source: string, key: string, entries: [string, unknown][]): string {
+  if (entries.length === 0) return setPair(node, source, key, undefined);
+  const indent = " ".repeat(keyColumn(node, source) + 2);
+  return writeBlock(
+    node,
+    source,
+    key,
+    entries.map(([name, value]) => indent + flowText(name) + ": " + flowText(value)).join("\n"),
+  );
+}
+
+function writeBlock(node: YAMLMap, source: string, key: string, lines: string): string {
+  const pair = pairOf(node, key);
+  if (pair) {
+    const keyStart = pair.key.range?.[0] ?? 0;
+    const end = pair.value ? contentEnd(pair.value) : (pair.key.range?.[1] ?? keyStart);
+    const colon = source.indexOf(":", pair.key.range?.[1] ?? keyStart);
+    return splice(source, colon + 1, end, "\n" + lines);
+  }
+  return insertLines(source, contentEnd(node), " ".repeat(keyColumn(node, source)) + key + ":\n" + lines);
+}
+
+function plainRule(rule: MappingRule): Record<string, string | boolean> {
+  const out: Record<string, string | boolean> = {};
+  for (const key of RULE_KEYS) {
+    const value = rule[key];
+    if (value === undefined || value.trim() === "") continue;
+    out[key] = key === "drop" ? value === "true" : value;
+  }
+  return out;
+}
+
+/** Writes the rules of field mapper {@code nodeId}, one per line; none removes {@code rules}. */
+export function setRules(source: string, nodeId: string, rules: MappingRule[]): string {
+  return edit(source, nodeId, (node, text) => writeFlowList(node, text, "rules", rules.map(plainRule)));
+}
+
+/** Writes {@code add-columns}, one column per line; none removes it. */
+export function setAddColumns(source: string, nodeId: string, columns: [string, string][]): string {
+  return edit(source, nodeId, (node, text) =>
+    writeFlowMap(
+      node,
+      text,
+      "add-columns",
+      columns.filter(([name]) => name.trim() !== ""),
+    ),
+  );
+}
+
+function plainSettings(settings: TableSettings): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  if (settings.mapping && settings.mapping.length > 0) out.mapping = settings.mapping.map(plain);
+  if (settings.drop && settings.drop.length > 0) out.drop = settings.drop;
+  if (settings.others) out.others = settings.others;
+  return out;
+}
+
+/**
+ * Writes {@code per-table}, one table per line; a table without settings is left out, and none
+ * removes the key. Comments inside the old block are not kept.
+ */
+export function setPerTable(source: string, nodeId: string, tables: Record<string, TableSettings>): string {
+  return edit(source, nodeId, (node, text) =>
+    writeFlowMap(
+      node,
+      text,
+      "per-table",
+      Object.entries(tables)
+        .map(([name, settings]): [string, unknown] => [name, plainSettings(settings)])
+        .filter(([, value]) => Object.keys(value as object).length > 0),
+    ),
+  );
 }
 
 /** Appends a node to its top-level section. Block sequences keep their original text and comments. */

@@ -892,6 +892,58 @@
       "narrows": "may lose data",
       "converts": "converted at run time"
     },
-    "rowLabel": "{name}, {type}"
+    "rowLabel": "{name}, {type}",
+    "view": "View",
+    "views": {
+      "columns": "Columns",
+      "rules": "Rules",
+      "rulesCount": "Rules ({count})"
+    },
+    "scope": "Edits apply to",
+    "scopes": {
+      "all": "All tables",
+      "table": "{table} only"
+    },
+    "ruleFilter": "Filter by rule",
+    "allRules": "All columns",
+    "madeBy": "By {rule}",
+    "addedRow": "{name} comes from add-columns; edit it under Rules.",
+    "madeByRule": "Made by {rule}. Changes here write an entry, which comes before the rules.",
+    "rules": {
+      "title": "Rules",
+      "hint": "In order, for the columns no entry and no drop names; the first that matches a column applies.",
+      "add": "Add a rule",
+      "none": "No rules: every table is mapped by its entries.",
+      "rule": "Rule {index}",
+      "up": "Move rule {index} up",
+      "down": "Move rule {index} down",
+      "remove": "Remove rule {index}",
+      "action": "What rule {index} does",
+      "keep": "Rename or retype",
+      "drop": "Drop",
+      "placeholders": {
+        "match-table": "shop\\.log_.*",
+        "match-column": "^is_(.*)$",
+        "match-type": "TINYINT(1)",
+        "match-logical": "DECIMAL(38,*)"
+      }
+    },
+    "added": {
+      "title": "Added columns",
+      "hint": "Constant STRING columns every table gets; values may use ${db}, ${schema}, ${table} and job variables.",
+      "add": "Add a column",
+      "none": "No added columns.",
+      "name": "Name",
+      "value": "Value",
+      "remove": "Remove {name}"
+    },
+    "perTable": {
+      "title": "Tables with their own settings",
+      "hint": "Choose a table and \"only\" that table in Columns to give it its own entries, drop and others.",
+      "unknown": "not an input table",
+      "summary": "{entries} entries, {drops} dropped, others: {others}",
+      "inherits": "uses the node's settings",
+      "clear": "Use the node's settings"
+    }
   }
 }
