@@ -172,6 +172,14 @@ public final class MySqlDialect extends AbstractJdbcDialect {
         return java.util.OptionalLong.empty();
     }
 
+    /** MySQL has no {@code OFFSET ... FETCH}: {@code LIMIT 1 OFFSET n}. */
+    @Override
+    public String nextCutQuery(TableId table, String column, boolean after, long skip) {
+        String quoted = quote(column);
+        return "SELECT " + quoted + " FROM " + quote(table) + " WHERE " + quoted + " IS NOT NULL"
+                + (after ? " AND " + quoted + " > ?" : "") + " ORDER BY " + quoted + " LIMIT 1 OFFSET " + skip;
+    }
+
     /** The table options a created table has unless {@code create-table-options} says otherwise. */
     static final Map<String, String> TABLE_DEFAULTS = Map.of("ENGINE", "InnoDB", "DEFAULT CHARSET", "utf8mb4");
 

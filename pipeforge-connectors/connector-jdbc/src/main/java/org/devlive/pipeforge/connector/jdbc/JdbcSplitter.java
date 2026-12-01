@@ -65,4 +65,32 @@ public final class JdbcSplitter {
         }
         return splits;
     }
+
+    /**
+     * The ranges between sampled cut points: the first open below, the last open above, plus one
+     * for NULLs. Integer cuts make {@link JdbcSplit.Kind#RANGE} splits, which resume in order;
+     * string cuts {@link JdbcSplit.Kind#TEXT_RANGE} splits, which the source compares in its
+     * collation.
+     *
+     * @param cuts ascending in the source's order, all {@code Long} or all {@code String}
+     */
+    public static List<JdbcSplit> quantiles(
+            TableId table, String column, List<Object> cuts, boolean text, boolean nullable) {
+        String prefix = table.toQualifiedName() + "/";
+        JdbcSplit.Kind kind = text ? JdbcSplit.Kind.TEXT_RANGE : JdbcSplit.Kind.RANGE;
+        List<JdbcSplit> splits = new ArrayList<>();
+        for (int i = 0; i <= cuts.size(); i++) {
+            splits.add(new JdbcSplit(
+                    prefix + "range-" + i,
+                    table,
+                    kind,
+                    column,
+                    i == 0 ? null : cuts.get(i - 1),
+                    i == cuts.size() ? null : cuts.get(i)));
+        }
+        if (nullable) {
+            splits.add(new JdbcSplit(prefix + "nulls", table, JdbcSplit.Kind.NULLS, column, null, null));
+        }
+        return splits;
+    }
 }

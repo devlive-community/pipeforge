@@ -95,7 +95,10 @@ public final class JdbcOptions {
     public static final Option<JdbcSplitMode> SPLIT_MODE = Options.key("split.mode")
             .enumType(JdbcSplitMode.class)
             .defaultValue(JdbcSplitMode.RANGE)
-            .withDescription("range: ranges of the split column between its MIN and MAX; none: one split");
+            .withDescription(
+                    "range: equal ranges of an integer split column between its MIN and MAX; sampling: ranges of"
+                            + " about the same rows, cut at the quantiles of an integer or string column the source samples;"
+                            + " none: one split");
 
     public static final Option<Integer> SPLIT_COUNT = Options.key("split.count")
             .intType()

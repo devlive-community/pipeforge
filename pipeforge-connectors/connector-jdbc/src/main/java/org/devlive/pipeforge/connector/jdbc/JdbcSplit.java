@@ -26,8 +26,9 @@ import org.jspecify.annotations.Nullable;
  * @param kind which part
  * @param column the split column of {@link Kind#RANGE} and {@link Kind#NULLS}; {@code null} for {@link
  *     Kind#ALL}
- * @param lower with {@link Kind#RANGE}: the smallest value, inclusive; {@code null} for no bound
- * @param upper with {@link Kind#RANGE}: the bound, exclusive; {@code null} for no bound
+ * @param lower with {@link Kind#RANGE} and {@link Kind#TEXT_RANGE}: the smallest value, inclusive, a
+ *     {@code Long} or for a text range a {@code String}; {@code null} for no bound
+ * @param upper the bound, exclusive, of the same type; {@code null} for no bound
  * @param watermark with {@link Kind#RANGE}: the split column's value up to which every row was
  *     read; a resumed split reads only the rows above it, in the order of the column. {@code null}
  *     before the first row
@@ -37,10 +38,20 @@ public record JdbcSplit(
         @Nullable TableId table,
         Kind kind,
         @Nullable String column,
-        @Nullable Long lower,
-        @Nullable Long upper,
+        @Nullable Object lower,
+        @Nullable Object upper,
         @Nullable Long watermark)
         implements SourceSplit {
+
+    public JdbcSplit {
+        Class<?> bound = kind == Kind.TEXT_RANGE ? String.class : Long.class;
+        for (Object value : java.util.Arrays.asList(lower, upper)) {
+            if (value != null && !bound.isInstance(value)) {
+                throw new IllegalArgumentException(
+                        "A " + kind + " split has " + bound.getSimpleName() + " bounds, not " + value.getClass());
+            }
+        }
+    }
 
     /** A split that starts at its beginning. */
     public JdbcSplit(
@@ -48,8 +59,8 @@ public record JdbcSplit(
             @Nullable TableId table,
             Kind kind,
             @Nullable String column,
-            @Nullable Long lower,
-            @Nullable Long upper) {
+            @Nullable Object lower,
+            @Nullable Object upper) {
         this(splitId, table, kind, column, lower, upper, null);
     }
 
@@ -80,7 +91,12 @@ public record JdbcSplit(
         /** Rows whose split column is in a range. */
         RANGE,
         /** Rows whose split column is NULL. */
-        NULLS
+        NULLS,
+        /**
+         * Rows whose string split column is in a range: the source compares the bounds in its
+         * collation, so values it holds equal fall in the same split. Read from its start when resumed.
+         */
+        TEXT_RANGE
     }
 
     /** All of {@code table}, or of the query when it is {@code null}. */
@@ -109,10 +125,10 @@ public record JdbcSplit(
         return watermark == null ? range : range + " AND " + quoted + " > ?";
     }
 
-    /** The values of the {@code ?} of {@link #predicate}, in order. */
-    public List<Long> parameters() {
-        List<Long> values = new ArrayList<>(2);
-        if (kind == Kind.RANGE) {
+    /** The values of the {@code ?} of {@link #predicate}, in order: {@code Long}s, or {@code String}s. */
+    public List<Object> parameters() {
+        List<Object> values = new ArrayList<>(2);
+        if (kind == Kind.RANGE || kind == Kind.TEXT_RANGE) {
             if (lower != null) {
                 values.add(lower);
             }
@@ -126,13 +142,13 @@ public record JdbcSplit(
         return values;
     }
 
-    /** Writes splits; version 2 adds the table, version 3 the watermark. */
+    /** Writes splits; version 2 adds the table, version 3 the watermark, version 4 text bounds. */
     public static final class Serializer implements VersionedSerializer<JdbcSplit> {
         public static final Serializer INSTANCE = new Serializer();
 
         @Override
         public int version() {
-            return 3;
+            return 4;
         }
 
         @Override
@@ -166,8 +182,8 @@ public record JdbcSplit(
             if (split.column() != null) {
                 out.writeUTF(split.column());
             }
-            writeBound(out, split.lower());
-            writeBound(out, split.upper());
+            writeValue(out, split.lower());
+            writeValue(out, split.upper());
             writeBound(out, split.watermark());
         }
 
@@ -179,8 +195,8 @@ public record JdbcSplit(
             }
             Kind kind = Kind.valueOf(in.readUTF());
             String column = in.readBoolean() ? in.readUTF() : null;
-            Long lower = readBound(in);
-            Long upper = readBound(in);
+            Object lower = version >= 4 ? readValue(in) : readBound(in);
+            Object upper = version >= 4 ? readValue(in) : readBound(in);
             Long watermark = version >= 3 ? readBound(in) : null;
             return new JdbcSplit(id, table, kind, column, lower, upper, watermark);
         }
@@ -196,6 +212,28 @@ public record JdbcSplit(
             return in.readBoolean() ? in.readUTF() : null;
         }
 
+        /** A bound: 0 none, 1 a long, 2 a string. */
+        private static void writeValue(DataOutputStream out, @Nullable Object value) throws IOException {
+            if (value == null) {
+                out.writeByte(0);
+            } else if (value instanceof Long number) {
+                out.writeByte(1);
+                out.writeLong(number);
+            } else {
+                out.writeByte(2);
+                out.writeUTF((String) value);
+            }
+        }
+
+        private static @Nullable Object readValue(DataInputStream in) throws IOException {
+            return switch (in.readByte()) {
+                case 0 -> null;
+                case 1 -> in.readLong();
+                case 2 -> in.readUTF();
+                default -> throw new IOException("bad bound");
+            };
+        }
+
         private static void writeBound(DataOutputStream out, @Nullable Long bound) throws IOException {
             out.writeBoolean(bound != null);
             if (bound != null) {
@@ -208,13 +246,13 @@ public record JdbcSplit(
         }
     }
 
-    /** Writes the remaining splits of an enumerator; version 2 adds their tables, version 3 watermarks. */
+    /** Writes the remaining splits of an enumerator; version 2 adds tables, 3 watermarks, 4 text bounds. */
     public static final class ListSerializer implements VersionedSerializer<List<JdbcSplit>> {
         public static final ListSerializer INSTANCE = new ListSerializer();
 
         @Override
         public int version() {
-            return 3;
+            return 4;
         }
 
         @Override

@@ -283,9 +283,13 @@ public final class JdbcSourceReader implements SourceReader<JdbcSplit> {
                 open.prepareStatement(sql, ResultSet.TYPE_FORWARD_ONLY, ResultSet.CONCUR_READ_ONLY);
         statement = prepared;
         dialect.prepareStreaming(open, prepared, config.fetchSize(split.table()));
-        List<Long> parameters = split.parameters();
+        List<Object> parameters = split.parameters();
         for (int i = 0; i < parameters.size(); i++) {
-            prepared.setLong(i + 1, parameters.get(i));
+            if (parameters.get(i) instanceof Long number) {
+                prepared.setLong(i + 1, number);
+            } else {
+                prepared.setString(i + 1, (String) parameters.get(i));
+            }
         }
         ResultSet result = prepared.executeQuery();
         rows = result;

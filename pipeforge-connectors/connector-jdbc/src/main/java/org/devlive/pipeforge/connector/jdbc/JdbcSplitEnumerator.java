@@ -164,9 +164,17 @@ public final class JdbcSplitEnumerator implements SplitEnumerator<JdbcSplit, Lis
         }
         JdbcSchemas.Described described = JdbcSchemas.describe(
                 connection, dialect, table, config.connection().target());
-        Column column = splitColumn(described.table(), config.splitColumn(table));
+        boolean sampling = config.splitMode(table) == JdbcSplitMode.SAMPLING;
+        Column column = splitColumn(described.table(), config.splitColumn(table), sampling);
         if (column == null) {
             return List.of(JdbcSplit.all(table));
+        }
+        int parts = config.splitCount(table) > 0 ? config.splitCount(table) : 4 * context.parallelism();
+        if (sampling) {
+            boolean text = column.type().root() == org.devlive.pipeforge.api.type.TypeRoot.STRING;
+            List<Object> cuts = JdbcSampler.cuts(connection, dialect, described.physical(), column.name(), parts, text);
+            return JdbcSplitter.quantiles(
+                    table, column.name(), cuts, text, column.type().isNullable());
         }
         Long min = null;
         Long max = null;
@@ -179,13 +187,15 @@ public final class JdbcSplitEnumerator implements SplitEnumerator<JdbcSplit, Lis
                 max = rs.wasNull() ? null : high;
             }
         }
-        int count = config.splitCount(table) > 0 ? config.splitCount(table) : 4 * context.parallelism();
         return JdbcSplitter.ranges(
-                table, column.name(), min, max, count, column.type().isNullable());
+                table, column.name(), min, max, parts, column.type().isNullable());
     }
 
-    /** The split column: the configured one, else a primary key of one integer column. */
-    private @Nullable Column splitColumn(CatalogTable table, @Nullable String name) {
+    /**
+     * The split column: the configured one, else a primary key of one integer column; with {@code
+     * sampling} a string column, or key, too.
+     */
+    private @Nullable Column splitColumn(CatalogTable table, @Nullable String name, boolean sampling) {
         if (name != null) {
             Column column = table.columns().stream()
                     .filter(c -> c.name().equalsIgnoreCase(name))
@@ -194,12 +204,15 @@ public final class JdbcSplitEnumerator implements SplitEnumerator<JdbcSplit, Lis
                             .param("table", table.id().toQualifiedName())
                             .param("column", name)
                             .build());
-            if (!integral(column.type())) {
+            if (!splittable(column.type(), sampling)) {
                 throw PipeForgeException.of(ErrorCode.OPTION_INVALID)
                         .param("option", JdbcOptions.SPLIT_COLUMN.key())
                         .param("node", config.node())
                         .param("value", name)
-                        .param("reason", "the column is " + column.type() + ", not an integer")
+                        .param(
+                                "reason",
+                                "the column is " + column.type()
+                                        + (sampling ? ", not an integer or a string" : ", not an integer"))
                         .build();
             }
             return column;
@@ -208,7 +221,12 @@ public final class JdbcSplitEnumerator implements SplitEnumerator<JdbcSplit, Lis
             return null;
         }
         Column key = table.column(table.primaryKey().get(0)).orElse(null);
-        return key != null && integral(key.type()) ? key : null;
+        return key != null && splittable(key.type(), sampling) ? key : null;
+    }
+
+    /** Whether a column of {@code type} can be split: integers always, strings by sampling. */
+    static boolean splittable(DataType type, boolean sampling) {
+        return integral(type) || (sampling && type.root() == org.devlive.pipeforge.api.type.TypeRoot.STRING);
     }
 
     static boolean integral(DataType type) {

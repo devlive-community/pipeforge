@@ -171,6 +171,8 @@ sink:
 
 The sink writes with as many writers as its parallelism, each with its own connection and
 transactions. Rows reach the writers in no particular order.
+How evenly the writers are busy depends on how the source splits its tables: with skewed keys, set
+`split.mode: sampling` on the source ([splits](../source/postgres#splits-and-parallelism)).
 
 ## Consistency
 

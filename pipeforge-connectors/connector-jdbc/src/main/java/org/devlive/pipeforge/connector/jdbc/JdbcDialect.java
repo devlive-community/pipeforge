@@ -182,6 +182,27 @@ public interface JdbcDialect extends java.io.Serializable {
         return java.util.OptionalLong.empty();
     }
 
+    /**
+     * The value of {@code column} {@code skip} rows on, in the column's order, among the non-NULL
+     * values of {@code table} after a bound when {@code after}: {@code ?} binds the bound. The
+     * source orders and compares in its collation. ANSI uses {@code OFFSET ... FETCH}.
+     */
+    default String nextCutQuery(TableId table, String column, boolean after, long skip) {
+        String quoted = quote(column);
+        return "SELECT " + quoted + " FROM " + quote(table) + " WHERE " + quoted + " IS NOT NULL"
+                + (after ? " AND " + quoted + " > ?" : "") + " ORDER BY " + quoted + " OFFSET " + skip
+                + " ROWS FETCH NEXT 1 ROWS ONLY";
+    }
+
+    /**
+     * A sample of about {@code percent} of the non-NULL values of {@code column}, sorted by the
+     * source, or {@code null} when the database cannot sample ({@code TABLESAMPLE}); then the cut
+     * points are read by skipping along the column.
+     */
+    default @Nullable String sampleQuery(TableId table, String column, double percent) {
+        return null;
+    }
+
     /** The statement that counts the rows of {@code table} exactly, for {@code pre-count}. */
     default String countQuery(TableId table) {
         return "SELECT COUNT(*) FROM " + quote(table);

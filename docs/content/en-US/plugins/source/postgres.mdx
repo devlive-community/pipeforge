@@ -89,6 +89,12 @@ schema of the plan. See [type mapping](../../concepts/type-mapping).
   when that is a single integer column. The source reads its `MIN` and `MAX` and cuts the range into
   `split.count` parts (four per reader by default), plus one split for `NULL` values when the
   column is nullable.
+- With `split.mode: sampling` the cuts are the quantiles of the column instead, so every range holds
+  about the same rows however the values spread, for example ids with large gaps: PostgreSQL samples about 100 values per range with `TABLESAMPLE BERNOULLI`, which takes rows from every page and so scans the table once while planning, and every k-th value of the sorted sample is a cut point. The
+  column may be an integer or a string (a single-column primary key of either is used when
+  `split.column` is not set). The database orders the cut points and compares the ranges in its
+  collation, so with a case- or accent-insensitive collation values it holds equal stay in one split.
+  A range of a string column is read again from its start after a restore.
 - A table without such a column, `split.mode: none` and a `query` are read in one split.
 - With `tables.include` every table is split on its own and the splits of all tables share one
   queue.

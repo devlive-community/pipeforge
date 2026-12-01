@@ -113,6 +113,20 @@ public final class PostgresDialect extends AbstractJdbcDialect {
         return java.util.OptionalLong.empty();
     }
 
+    /**
+     * {@code TABLESAMPLE BERNOULLI}: rows at random from every page, so that the quantiles are not
+     * those of a few pages of neighbouring keys, as {@code SYSTEM} gives; it scans the table once but
+     * returns only the sample. {@code REPEATABLE} keeps the cut points the same on every planning of
+     * the same data.
+     */
+    @Override
+    public String sampleQuery(org.devlive.pipeforge.api.row.TableId table, String column, double percent) {
+        String quoted = quote(column);
+        return "SELECT " + quoted + " FROM " + quote(table) + " TABLESAMPLE BERNOULLI ("
+                + java.math.BigDecimal.valueOf(percent).toPlainString() + ") REPEATABLE (17) WHERE " + quoted
+                + " IS NOT NULL ORDER BY " + quoted;
+    }
+
     private static final java.util.regex.Pattern PARAMETER = java.util.regex.Pattern.compile("[a-z][a-z0-9_.]*");
     private static final java.util.regex.Pattern PLAIN_VALUE = java.util.regex.Pattern.compile("[A-Za-z0-9_.]+");
 
