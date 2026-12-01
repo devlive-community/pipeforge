@@ -56,6 +56,19 @@ abstract class PostgresSinkContract extends SinkContract {
             }
 
             @Override
+            public Optional<Map<String, Object>> options(List<TestTable> tables) throws Exception {
+                for (TestTable table : tables) {
+                    postgres.drop(table.table().id());
+                    postgres.create(table.table(), List.of());
+                }
+                // one open table at a time, so that the tables close and open again on one connection
+                Map<String, Object> options = new java.util.HashMap<>(
+                        postgres.options(org.devlive.pipeforge.api.row.TableId.of("testkit", "${table}")));
+                options.put("max-open-tables", 1);
+                return Optional.of(options);
+            }
+
+            @Override
             public Optional<Map<String, Object>> optionsCreating(TestTable table) throws Exception {
                 postgres.drop(table.table().id());
                 return Optional.of(postgres.options(table.table().id()));

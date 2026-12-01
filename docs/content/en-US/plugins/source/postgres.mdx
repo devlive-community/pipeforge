@@ -97,6 +97,9 @@ schema of the plan. See [type mapping](../../concepts/type-mapping).
 
 ### Many tables
 
+The [PostgreSQL sink](../sink/postgres#many-tables) writes the tables into tables of their own,
+with `table: ods.${schema}_${table}` naming each target after its source table.
+
 With `tables.include` three options shape how the tables are read:
 
 - `table-options` overrides `split.column`, `split.mode`, `split.count` and `fetch-size` for single

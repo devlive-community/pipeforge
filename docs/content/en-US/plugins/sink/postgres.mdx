@@ -8,7 +8,7 @@ template: plugin
 ## Introduction
 
 The PostgreSQL sink (`type: jdbc-postgres`) inserts the rows of its input into a PostgreSQL table over
-JDBC, and creates the table when it is missing. It writes in batches, each in a transaction of its own, which the driver sends as
+JDBC, or into one table per input table when many come in, and creates a table when it is missing. It writes in batches, each in a transaction of its own, which the driver sends as
 multi-row inserts. A batch that fails for a passing reason is tried again; a batch with rows
 PostgreSQL refuses is split until those rows are found, and they follow the job's dirty data policy.
 
@@ -114,6 +114,46 @@ COMMENT ON TABLE "dw"."orders" IS 'orders of the shop'
 `ddl-template` replaces the `CREATE TABLE` statement, with `${table}`, `${columns}`,
 `${primaryKey}` and `${comment}`; comments are then left out unless the template writes them.
 `pipeforge run job.yaml --dry-run` shows the statements without running them.
+
+### Many tables
+
+When many tables come in, for example from a PostgreSQL source with `tables.include`, the sink
+writes each into a table of its own. `table` names the targets after the inputs with `${schema}`
+and `${table}`, the parts of the input table's `schema.table` name (`${db}` is the same as
+`${schema}` there):
+
+```yaml
+source:
+  - id: src
+    type: jdbc-postgres
+    url: jdbc:postgresql://src.example.com:5432/shop
+    tables.include: ["(sales|crm)\\..*"]
+sink:
+  - id: out
+    type: jdbc-postgres
+    url: jdbc:postgresql://dw.example.com:5432/dw
+    table: ods.${schema}_${table} # sales.orders -> ods.sales_orders, crm.people -> ods.crm_people
+    max-open-tables: 32
+    table.failure-policy: skip
+```
+
+- Each table has its own insert statement and batches. The save mode prepares each target on its
+  own, so the first run creates every missing table from its input table, with its comments and
+  `create-table-options`; the target schema must exist.
+- A task keeps at most `max-open-tables` tables open (64 by default). Opening one more flushes the
+  table used longest ago, and a table that gets no rows for `table-writer-idle` (10 minutes) is
+  flushed too. All tables of a task share one connection, so the number of connections does not
+  grow with the number of tables.
+- `table` must contain `${table}`, and two input tables may not end in one target; merging tables
+  comes with the `router` transform. A part the input lacks, such as `${schema}` for a table
+  named without its schema, is refused while planning.
+- `table.failure-policy: skip` leaves out a table the sink cannot write, for example one the role
+  may not insert into, and writes the others; the run's
+  [table metrics](../../reference/metrics#table-metrics) show it as `SKIPPED` with PostgreSQL's
+  reason. A lost connection, a transient error that outlasts the retries, and bad rows still go
+  the usual way: the job fails, or the rows follow the dirty data policy.
+- With many tables the sink keeps no [progress table](#progress-table): `resume.progress-table: on`
+  is refused, and `auto` writes without one.
 
 ## Node options
 
@@ -247,7 +287,7 @@ The sink reports the standard sink metrics: `rowsWritten`, the write rate, the w
 | `PF-META-0002` | An input column is missing from the target table; add it or map the columns with a transform |
 | `PF-META-0003`, `PF-META-0004` | The table exists under `save-mode: ERROR_IF_EXISTS`, or has rows under `data-save-mode: ERROR_IF_NOT_EMPTY` |
 | `PF-META-0005` | Creating, dropping or emptying the table failed, for example without `CREATE` on the schema or for an unknown tablespace; the message has the statement |
-| `PF-PLAN-0012` | More than one table comes into the sink; give each table a sink of its own |
+| `PF-PLAN-0012` | Many tables come in, but `table` names one target or two inputs end in the same target; name the targets with `${table}` |
 | `PF-DATA-0009` | PostgreSQL refused a row (too long, out of range, not of the column's type, duplicate key); the message has PostgreSQL's reason. Fix the data or the table, or set `env.dirty.policy: skip` |
 | `PF-DATA-0010` | More rows were refused than `env.dirty.max-rows` allows |
 | `PF-CONN-0001`, `PF-AUTH-0001` | See the [PostgreSQL source](../source/postgres#errors-and-troubleshooting) |
@@ -257,8 +297,8 @@ The sink reports the standard sink metrics: `rowsWritten`, the write rate, the w
 - The writer keeps no state in a [checkpoint](../../concepts/checkpoint): after a restore, rows written after the last checkpoint are written again, which is harmless only with upserts.
 - Inserts only: no upsert, update or delete yet. Save modes do not change the columns of a table
   that exists.
-- One table per sink node: to copy the many tables of a source (`tables.include`), give each
-  table a sink of its own until the sink writes many tables.
+- With many tables, every table is written into a table of its own: merging tables into one waits
+  for the `router` transform, and there is no progress table.
 - At least once; exactly-once comes in a later milestone.
 - PostgreSQL 12, 13, 15 and 17 are not verified yet.
 

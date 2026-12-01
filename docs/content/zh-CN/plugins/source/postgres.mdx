@@ -83,6 +83,8 @@ TLS 通过常用的 `ssl`、`sslmode` 和 `sslrootcert` 属性配置。密码不
 
 ### 多张表
 
+[PostgreSQL Sink](../sink/postgres#多表) 可以把这些表分别写入各自的目标表，`table: ods.${schema}_${table}` 按源表命名每张目标表。
+
 使用 `tables.include` 时，三个选项决定各表如何读取：
 
 - `table-options` 按限定名为单张表覆盖 `split.column`、`split.mode`、`split.count` 和 `fetch-size`；Source 不读取的表名或其他键在计划阶段以 `PF-CONF-0002` 拒绝。

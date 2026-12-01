@@ -7,7 +7,7 @@ template: plugin
 
 ## 简介
 
-PostgreSQL Sink（`type: jdbc-postgres`）通过 JDBC 把输入的行插入一张 PostgreSQL 表，表不存在时会自动创建。它按批次写入，每个批次一个独立事务，驱动把批次作为多行插入发送。
+PostgreSQL Sink（`type: jdbc-postgres`）通过 JDBC 把输入的行插入一张 PostgreSQL 表，输入多张表时每张表写入各自的目标表；表不存在时会自动创建。它按批次写入，每个批次一个独立事务，驱动把批次作为多行插入发送。
 因暂时性原因失败的批次会重试；含有 PostgreSQL 拒绝的行的批次会被拆分，直到找出这些行，它们按作业的脏数据策略处理。
 
 适用于把任意数据源的数据装载到 PostgreSQL，或者配合 [PostgreSQL Source](../source/postgres) 在 PostgreSQL 数据库之间复制。
@@ -100,6 +100,36 @@ COMMENT ON TABLE "dw"."orders" IS 'orders of the shop'
 
 `ddl-template` 替换 `CREATE TABLE` 语句，可以使用 `${table}`、`${columns}`、`${primaryKey}` 和 `${comment}`；此时除非模板自己写出注释，否则不带注释。
 `pipeforge run job.yaml --dry-run` 显示这些语句而不执行。
+
+### 多表
+
+输入多张表时（例如来自带 `tables.include` 的 PostgreSQL Source），Sink 把每张表写入各自的目标表。`table` 用 `${schema}` 和 `${table}`
+（输入表 `schema.table` 名称的两部分，其中 `${db}` 与 `${schema}` 相同）按输入表命名目标表：
+
+```yaml
+source:
+  - id: src
+    type: jdbc-postgres
+    url: jdbc:postgresql://src.example.com:5432/shop
+    tables.include: ["(sales|crm)\\..*"]
+sink:
+  - id: out
+    type: jdbc-postgres
+    url: jdbc:postgresql://dw.example.com:5432/dw
+    table: ods.${schema}_${table} # sales.orders -> ods.sales_orders，crm.people -> ods.crm_people
+    max-open-tables: 32
+    table.failure-policy: skip
+```
+
+- 每张表有各自的插入语句和批次。写入模式分别准备每张目标表，因此第一次运行会按输入表创建所有缺失的表（带注释与 `create-table-options`）；目标 Schema
+  必须已经存在。
+- 每个 Task 最多同时打开 `max-open-tables` 张表（默认 64）。再打开一张时，先刷写最久未用的那张；`table-writer-idle`（10 分钟）内没有收到行的表也会被刷写。
+  一个 Task 的所有表共用一个连接，连接数不随表的数量增长。
+- `table` 必须包含 `${table}`，两张输入表也不能写入同一张目标表；合并多张表由 `router` Transform 提供。输入表名称中没有的部分（例如名称不带
+  Schema 的表的 `${schema}`）在计划阶段就会被拒绝。
+- `table.failure-policy: skip` 跳过 Sink 无法写入的表（例如角色没有插入权限的表），其他表照常写入；运行的[表级指标](../../reference/metrics#table-metrics)把它显示为
+  `SKIPPED`，并给出 PostgreSQL 的原因。连接断开、重试后仍未恢复的暂时性错误以及坏行仍按原来的方式处理：作业失败，或者坏行按脏数据策略处理。
+- 多表时 Sink 不使用[进度表](#进度表)：`resume.progress-table: on` 会被拒绝，`auto` 时不使用进度表写入。
 
 ## 节点选项
 
@@ -218,7 +248,7 @@ Sink 报告标准的 Sink 指标：`rowsWritten`、写入速率、写入队列�
 | `PF-META-0002` | 目标表缺少输入中的某一列；添加该列，或者用 Transform 映射列 |
 | `PF-META-0003`、`PF-META-0004` | `save-mode: ERROR_IF_EXISTS` 时表已存在，或 `data-save-mode: ERROR_IF_NOT_EMPTY` 时表中已有数据 |
 | `PF-META-0005` | 建表、删表或清空表失败，例如对 Schema 没有 `CREATE` 权限，或表空间不存在；消息中带有该语句 |
-| `PF-PLAN-0012` | 有多张表进入这个 Sink；为每张表配置一个 Sink |
+| `PF-PLAN-0012` | 有多张表进入这个 Sink，但 `table` 只指定了一张目标表，或者两张输入表会写入同一张目标表；用 `${table}` 命名目标表 |
 | `PF-DATA-0009` | PostgreSQL 拒绝了某一行（过长、超出范围、不符合列类型、重复键），消息中带有 PostgreSQL 的原因。修正数据或表，或者设置 `env.dirty.policy: skip` |
 | `PF-DATA-0010` | 被拒绝的行数超过了 `env.dirty.max-rows` |
 | `PF-CONN-0001`、`PF-AUTH-0001` | 见 [PostgreSQL Source](../source/postgres#错误码与排障) |
@@ -227,7 +257,7 @@ Sink 报告标准的 Sink 指标：`rowsWritten`、写入速率、写入队列�
 
 - Writer 在 [checkpoint](../../concepts/checkpoint) 中不保存状态：恢复后，最近一个 checkpoint 之后写入的行会再写一次，只有 upsert 写入时才不受影响。
 - 只支持插入：暂不支持 upsert、更新和删除。写入模式不会修改已有表的列。
-- 每个 Sink 节点只写一张表：复制 Source 读取的多张表（`tables.include`）时，在 Sink 支持多表之前，请为每张表配置一个 Sink。
+- 多表时每张表写入各自的目标表：把多张表合并为一张要等 `router` Transform，并且不使用进度表。
 - 至少一次；精确一次在后续里程碑提供。
 - 尚未验证 PostgreSQL 12、13、15 和 17。
 

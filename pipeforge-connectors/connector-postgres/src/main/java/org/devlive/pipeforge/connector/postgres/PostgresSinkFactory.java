@@ -11,15 +11,14 @@ import org.devlive.pipeforge.api.factory.SinkFactory;
 import org.devlive.pipeforge.api.option.Option;
 import org.devlive.pipeforge.api.option.OptionRule;
 import org.devlive.pipeforge.connector.jdbc.JdbcOptions;
-import org.devlive.pipeforge.connector.jdbc.JdbcSaveModeSink;
 import org.devlive.pipeforge.connector.jdbc.JdbcSink;
 import org.devlive.pipeforge.connector.jdbc.JdbcSinkConfig;
 
 /**
  * Creates the PostgreSQL sink: {@code type: jdbc-postgres}. It inserts the rows of its input into a
- * table in batches, which the driver rewrites into multi-row inserts, and prepares the table with
- * save modes: a missing one is created with the types of the mapping table and the comments of the
- * input.
+ * table, or of many input tables into a table each, in batches, which the driver rewrites into
+ * multi-row inserts, and prepares the tables with save modes: a missing one is created with the
+ * types of the mapping table and the comments of the input.
  */
 public final class PostgresSinkFactory implements SinkFactory {
 
@@ -33,18 +32,18 @@ public final class PostgresSinkFactory implements SinkFactory {
     @Override
     public OptionRule optionRule() {
         return JdbcOptions.sinkRule(JdbcOptions.SAVE_MODES.toArray(Option<?>[]::new))
+                .optional(org.devlive.pipeforge.api.sink.MultiTableOptions.ALL.toArray(Option<?>[]::new))
                 .build();
     }
 
     @Override
     public JdbcSink createSink(FactoryContext context) {
-        return new JdbcSaveModeSink(
+        return new PostgresSink(
                 JdbcSinkConfig.of(
                         context.options(),
                         DIALECT,
                         context.nodeName(),
                         context.job().timeZone()),
-                DIALECT,
                 context.inputTables());
     }
 }
