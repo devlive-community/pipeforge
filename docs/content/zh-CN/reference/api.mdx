@@ -21,6 +21,7 @@ data: api
 
 - 运行的接口（`/api/v1/runs/{id}/…`）对不存在的运行返回 `PF-CONF-0010`；运行还没有相应内容时返回空列表，例如尚未开始的运行的 checkpoint 或表 Schema。
 - `POST /api/v1/explain` 以 `plan` 和 `text` 两种形式返回计划，并在 `mappings` 中逐列给出 Sink 收到的每一张表，与 `pipeforge schema mapping` 的输出相同；`plan` 中的 Sink 节点只在 Sink 带[写入模式](../concepts/save-modes)时才有 `saveModes`，Sink 给出列映射时其中还带有 `columns`。`plan` 中 Transform 改名或重新生成的列带有 `mappedFrom` 和 `mappedBy`。
+- 运行的指标（`GET /api/v1/runs/{id}/metrics`）中，`rowsExpected` 为 Source 将读取的行数（未知时为 -1），`rowsExpectedSource` 为这个数的来源（[进度](../concepts/execution#可观测性)）。
 - `GET /api/v1/runs/{id}/tables` 列出每个 Source 和 Sink 的每张表，带状态、行数、速率和最近的错误（[表级指标](./metrics#table-metrics)）；
   之前各次尝试的行数会加进来，运行结束后仍然可以查询。
 - OpenAPI 文档位于 `/api/v1/openapi.json`。Web UI 使用的 TypeScript 客户端 `@pipeforge/client` 由它生成，每个接口都有一个以 operation id

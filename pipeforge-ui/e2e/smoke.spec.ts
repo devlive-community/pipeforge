@@ -99,6 +99,9 @@ test("opens a run from the list and switches to its metrics", async ({ page }) =
   await page.getByRole("link", { name: "orders-daily" }).first().click();
   await expect(page.getByRole("heading", { level: 1, name: "orders-daily" })).toBeVisible();
   await expect(page.getByText("The target is the slowest part")).toBeVisible();
+  // the database's estimate of the rows, and the time left at the read rate
+  await expect(page.getByText("4,812,000 of about 12,400,000 rows read (estimated)")).toBeVisible();
+  await expect(page.getByText(/^About .* left, by the estimate$/)).toBeVisible();
   await page.getByRole("tab", { name: "Metrics" }).click();
   await expect(page).toHaveURL(/tab=metrics/);
   await expect(page.getByRole("img", { name: /Read and write rates/ })).toBeVisible();

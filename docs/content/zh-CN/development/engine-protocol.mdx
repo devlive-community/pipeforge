@@ -37,7 +37,7 @@ Checkpoint 在三个服务中增加了 RPC，都是对 v1 的兼容增加：
 `TaskDeployment` 携带 Task 要恢复的状态（`restore_state`、`restore_checkpoint_id`；编号 9 和 10 从一开始就为它们保留），
 `SubmitJobRequest` 携带运行从哪里开始（`restore`）以及第几次尝试，`JobStatus` 携带尝试次数和最近完成的 checkpoint，
 `RunState` 增加了重启与暂停的状态：`RESTARTING` 8、`PAUSING` 9、`PAUSED` 10、`RETRY_WAIT` 11。Master 遇到不认识的状态时会拒绝，而不是猜测。
-`JobMetrics` 的字段 27 到 30 携带 [checkpoint 指标](../concepts/checkpoint#可观测性)，`tables`（33）与 `tables_truncated`（36）携带[表级指标](../reference/metrics#table-metrics)；34 和 35 留给预期行数。Task 在 `TaskMetrics.tables`（16）中只发送自上次上报以来有变化的表（值为累计值），最终上报包含所有表；其中的 `state` 只会是 `SKIPPED` 或不设置，其他状态由 JobMaster 得出。
+`JobMetrics` 的字段 27 到 30 携带 [checkpoint 指标](../concepts/checkpoint#可观测性)，`tables`（33）与 `tables_truncated`（36）携带[表级指标](../reference/metrics#table-metrics)，Source 将读取的行数在 `rows_expected`（34）中，它的来源在 `rows_expected_source`（35）中：`PRECOUNT`、`STATISTICS`、`COMPLETED`、`SPLITS` 或 `UNKNOWN`。Task 在 `TaskMetrics.tables`（16）中只发送自上次上报以来有变化的表（值为累计值），最终上报包含所有表；其中的 `state` 只会是 `SKIPPED` 或不设置，其他状态由 JobMaster 得出。
 
 在 [Region](../concepts/failure-handling#region-重启) 中重启的 Task 以新的尝试部署，并设置 `restore_state` 和 `restore_checkpoint_id`；
 全新启动的 Task 两者分别为空和 0。从 savepoint 或 checkpoint 开始的运行（`SubmitJobRequest.restore`）的 Task 也一样，它们的状态在另一个目录中：

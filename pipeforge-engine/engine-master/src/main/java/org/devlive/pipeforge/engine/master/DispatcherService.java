@@ -487,6 +487,10 @@ public final class DispatcherService extends DispatcherServiceGrpc.DispatcherSer
         }
         metrics.tables().forEach(table -> proto.addTables(ProtoMapping.toProto(table)));
         proto.setTablesTruncated(metrics.tablesTruncated());
+        proto.setRowsExpected(metrics.rowsExpected());
+        if (metrics.rowsExpectedSource() != null) {
+            proto.setRowsExpectedSource(metrics.rowsExpectedSource());
+        }
         return proto.build();
     }
 

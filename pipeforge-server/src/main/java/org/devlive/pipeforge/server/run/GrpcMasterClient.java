@@ -415,7 +415,9 @@ public final class GrpcMasterClient implements MasterClient {
                                 t.errorCode(),
                                 t.errorMessage()))
                         .toList(),
-                metrics.getTablesTruncated());
+                metrics.getTablesTruncated(),
+                metrics.getRowsExpected(),
+                metrics.getRowsExpectedSource().isEmpty() ? null : metrics.getRowsExpectedSource());
     }
 
     /** How long a savepoint may take before the server stops waiting for it. */

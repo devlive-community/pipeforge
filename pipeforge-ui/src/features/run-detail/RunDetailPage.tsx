@@ -15,7 +15,7 @@ import { useT } from "@/i18n";
 import { usePreferences } from "@/state/preferences";
 import { Card, DescriptionList, Empty, PageHeader, Table, Tabs } from "@/ui";
 import { LoadingPanel } from "@/ui/LoadingPanel";
-import { rates, waitShare, type RunAnalysis } from "./analysis";
+import { progressOf, rates, waitShare, type RunAnalysis } from "./analysis";
 import { AttemptsTab } from "./AttemptsTab";
 import { BottleneckCard } from "./Bottleneck";
 import { CheckpointsTab } from "./CheckpointsTab";
@@ -43,11 +43,18 @@ function ShareBar({ label, share }: { label: string; share: number }) {
   );
 }
 
-function Overview({ metrics, analysis }: { metrics: RunMetrics | undefined; analysis: RunAnalysis | undefined }) {
+function Overview({
+  metrics,
+  analysis,
+  live,
+}: {
+  metrics: RunMetrics | undefined;
+  analysis: RunAnalysis | undefined;
+  live: boolean;
+}) {
   const t = useT();
   const language = usePreferences((s) => s.language);
-  const total = metrics?.splitsTotal ?? 0;
-  const finished = metrics?.splitsFinished ?? 0;
+  const progress = progressOf(metrics, live);
   return (
     <div className="grid items-start gap-4 lg:grid-cols-2">
       <Card title={t("runDetail.rows")}>
@@ -80,9 +87,26 @@ function Overview({ metrics, analysis }: { metrics: RunMetrics | undefined; anal
           ]}
         />
         <h3 className="mt-4 text-xs font-medium text-fg-muted">{t("runDetail.progress")}</h3>
-        {total > 0 ? (
-          <div className="mt-1">
-            <ShareBar label={t("runDetail.splits", { finished, total })} share={finished / total} />
+        {progress ? (
+          <div className="mt-1 space-y-1">
+            <ShareBar
+              label={
+                progress.by === "rows"
+                  ? t(progress.estimated ? "runDetail.rowsEstimated" : "runDetail.rowsOf", {
+                      read: formatCount(progress.done, language),
+                      total: formatCount(progress.total, language),
+                    })
+                  : t("runDetail.splits", { finished: progress.done, total: progress.total })
+              }
+              share={progress.share}
+            />
+            {progress.etaMs !== null ? (
+              <p className="text-xs text-fg-muted">
+                {t(progress.estimated ? "runDetail.etaEstimated" : "runDetail.eta", {
+                  time: formatDuration(progress.etaMs),
+                })}
+              </p>
+            ) : null}
           </div>
         ) : (
           <p className="mt-1 text-sm text-fg-muted">{t("runDetail.noSplits")}</p>
@@ -414,6 +438,7 @@ export function RunDetailPage() {
             label: t("runDetail.tabs.overview"),
             content: (
               <Overview
+                live={live}
                 metrics={metrics.data}
                 analysis={analysis.isError ? undefined : (analysis.data as unknown as RunAnalysis | undefined)}
               />

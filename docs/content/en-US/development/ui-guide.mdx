@@ -134,5 +134,6 @@ with its tables and schemas, for example); add the answers of a new endpoint the
 the field mapper's output from its YAML, applying `match-column` rules and `add-columns` the way
 the plugin does, so the mapping editor can be tested in the browser. A page can hold several code
 editors (`data-testid="code-editor"`), such as the job's YAML and the statements of a table in the
-Schema tab: the job's YAML is the first. Locally they use the
+Schema tab: the job's YAML is the first. The running run of the mocks has an estimate of its rows
+(`rowsExpectedSource: STATISTICS`), so its overview shows the estimated progress. Locally they use the
 installed Google Chrome; CI installs Playwright's Chromium.

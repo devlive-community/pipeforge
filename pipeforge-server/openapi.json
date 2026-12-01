@@ -3628,6 +3628,13 @@
             "type" : "integer",
             "format" : "int64"
           },
+          "rowsExpected" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "rowsExpectedSource" : {
+            "type" : "string"
+          },
           "rowsFailed" : {
             "type" : "integer",
             "format" : "int64"

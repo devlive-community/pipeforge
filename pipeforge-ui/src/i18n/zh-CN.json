@@ -638,7 +638,11 @@
       "nextIn": "第 {attempt} 次尝试将在 {left}后开始（{at}）",
       "startingNow": "第 {attempt} 次尝试即将开始",
       "title": "第 {attempt} 次尝试"
-    }
+    },
+    "rowsOf": "已读取 {read} / {total} 行",
+    "rowsEstimated": "已读取 {read} / 约 {total} 行（估算）",
+    "eta": "预计还需 {time}",
+    "etaEstimated": "按估算预计还需 {time}"
   },
   "cluster": {
     "title": "集群",

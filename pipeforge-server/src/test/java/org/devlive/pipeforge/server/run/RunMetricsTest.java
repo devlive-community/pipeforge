@@ -24,11 +24,15 @@ class RunMetricsTest {
         sample.remove("tablesTruncated");
         sample.remove("subtasks");
         sample.remove("edges");
+        sample.remove("rowsExpected");
+        sample.remove("rowsExpectedSource");
 
         RunMetrics read = json.treeToValue(sample, RunMetrics.class);
 
         assertThat(read.tables()).isEmpty();
         assertThat(read.tablesTruncated()).isFalse();
         assertThat(read.subtasks()).isEmpty();
+        assertThat(read.rowsExpected()).isEqualTo(-1L);
+        assertThat(read.rowsExpectedSource()).isNull();
     }
 }

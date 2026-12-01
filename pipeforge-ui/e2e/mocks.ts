@@ -435,6 +435,8 @@ function runMetrics() {
     elapsedMs: 95_000,
     parallelism: 4,
     rowsRead: 4_812_000,
+    rowsExpected: 12_400_000,
+    rowsExpectedSource: "STATISTICS",
     rowsWritten: 4_790_500,
     rowsInFlight: 21_500,
     rowsDirty: 12,

@@ -118,7 +118,7 @@ QUEUE → RUNNING → SUCCESS | FAILED | TIMEOUT
 接管了集群，或者 Master 重启）在那里以同一次尝试继续：从最近完成的 checkpoint 继续；还没有 checkpoint 且作业为精确一次交付时从头开始；
 状态变化中会记录它从哪里恢复。没有可以继续的位置的运行以 `PF-CLUS-0016` 失败（`env.retry` 可能重试它），正在取消的运行以 `CANCELLED` 结束。
 
-运行期间，`GET /api/v1/runs/{id}/metrics` 显示来自 Master 的当前指标；服务端每隔 `metrics-interval` 保留一次采样，供
+运行期间，`GET /api/v1/runs/{id}/metrics` 显示来自 Master 的当前指标（其中 `rowsExpected` 为 Source 给出的将读取的行数，用于进度）；服务端每隔 `metrics-interval` 保留一次采样，供
 `GET /api/v1/runs/{id}/metrics/history` 使用。运行结束时，服务端保留它的最终指标和运行分析（`GET /api/v1/runs/{id}/analysis`），
 因此 Master 忘记该运行之后两者仍然可以查看。只要 Master 还保留该运行，`/splits` 列出分片及其读取器，`/tasks` 列出 Task 及其所在的 Worker。
 `/logs` 经 Master 从 Task 所在的 Worker 读取日志，服务端不需要访问 Worker。跟踪日志时，从上一次返回的 `offset` 再次读取，直到 `eof`。

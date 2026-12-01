@@ -30,6 +30,14 @@
     en-US: "Rows emitted by the sources."
     zh-CN: "Source 输出的行数。"
 
+- name: rowsExpected
+  scope: job
+  type: gauge
+  unit: rows
+  description:
+    en-US: "The rows the sources will read in all, -1 when not known; rowsExpectedSource says where the number comes from: PRECOUNT (counted before reading), STATISTICS (the database's estimate), COMPLETED (a job that succeeded), or SPLITS and UNKNOWN when only the splits or nothing tell the progress."
+    zh-CN: "Source 将读取的总行数，未知时为 -1；rowsExpectedSource 说明它的来源：PRECOUNT（读取前计数）、STATISTICS（数据库的估算）、COMPLETED（成功结束的作业），以及只能按分片估算进度的 SPLITS 和无法估算的 UNKNOWN。"
+
 - name: rowsWritten
   scope: job
   type: counter

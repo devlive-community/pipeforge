@@ -35,7 +35,15 @@ class MetricCatalogTest {
         MetricCatalog catalog = MetricCatalog.global();
 
         for (String name : components(
-                JobMetrics.class, Set.of("nodes", "dirtySamples", "subtasks", "edges", "tables", "tablesTruncated"))) {
+                JobMetrics.class,
+                Set.of(
+                        "nodes",
+                        "dirtySamples",
+                        "subtasks",
+                        "edges",
+                        "tables",
+                        "tablesTruncated",
+                        "rowsExpectedSource"))) {
             assertThat(catalog.find("job", name)).as("job metric %s", name).isPresent();
         }
         for (String name : components(NodeMetrics.class, Set.of("node", "kind"))) {

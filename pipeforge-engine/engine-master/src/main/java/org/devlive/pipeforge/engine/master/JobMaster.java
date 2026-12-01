@@ -185,6 +185,10 @@ public final class JobMaster {
     private final Set<String> finishedSplits = ConcurrentHashMap.newKeySet();
     /** The splits the enumerator makes in all, or -1 while it does not know. */
     private volatile int totalSplits = -1;
+    /** The rows the source said it will read, or -1; and how it knows them, or null. */
+    private volatile long rowsExpected = -1;
+
+    private volatile @org.jspecify.annotations.Nullable String rowsExpectedSource;
 
     private @Nullable Source<SourceSplit, ?> source;
     /** The sink the job master commits with, while it commits. */
@@ -575,6 +579,7 @@ public final class JobMaster {
             Source<SourceSplit, ?> created = (Source<SourceSplit, ?>)
                     onEnumerator("create the source", () -> factory.createSource(context(node)));
             source = created;
+            estimateRows(node, created);
             SerializedValue enumeratorState = restored == null ? null : restored.enumerator(node.id());
             SplitEnumerator<SourceSplit, ?> opened = enumeratorState == null
                     ? onEnumerator(
@@ -1548,6 +1553,10 @@ public final class JobMaster {
                 System.nanoTime(),
                 0,
                 end == JobStatus.SUCCESS ? MetricsAggregator.Phase.SUCCEEDED : MetricsAggregator.Phase.STOPPED));
+        if (end == JobStatus.SUCCESS) {
+            // a job that read everything knows its rows exactly
+            last = last.withExpected(last.rowsRead(), "COMPLETED");
+        }
         published = last;
         status(end);
         LOG.info("Job {} ({}) ended: {}", plan.name(), id, end);
@@ -2052,8 +2061,33 @@ public final class JobMaster {
 
     private JobMetrics withCheckpoints(JobMetrics metrics) {
         var stats = checkpointStats;
+        long expected = rowsExpected;
+        String source = rowsExpectedSource;
         return metrics.withCheckpoints(
-                stats.lastCompletedId(), stats.lastDurationMs(), stats.lastSize(), stats.failures());
+                        stats.lastCompletedId(), stats.lastDurationMs(), stats.lastSize(), stats.failures())
+                .withExpected(
+                        source != null ? expected : -1,
+                        source != null ? source : totalSplits > 0 ? "SPLITS" : "UNKNOWN");
+    }
+
+    /**
+     * Asks a source that knows its rows how many it will read (parallel batch design, section 6). A
+     * source that cannot tell, or fails to, leaves the progress to the splits: the run goes on.
+     */
+    private void estimateRows(PlannedNode node, Source<?, ?> created) {
+        if (!(created instanceof org.devlive.pipeforge.api.capability.SupportsRowCount counting)) {
+            return;
+        }
+        try {
+            long rows = call(node, counting::estimatedRowCount);
+            if (rows >= 0) {
+                rowsExpectedSource = call(node, counting::rowCountSource).name();
+                rowsExpected = rows;
+                LOG.info("Job {} ({}): {} expects {} rows ({})", plan.name(), id, node.id(), rows, rowsExpectedSource);
+            }
+        } catch (Exception e) {
+            LOG.warn("Job {} ({}): {} could not tell its rows: {}", plan.name(), id, node.id(), e.toString());
+        }
     }
 
     private void remember(JobMetrics sample) {

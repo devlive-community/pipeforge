@@ -1158,6 +1158,9 @@ export interface components {
             /** Format: int64 */
             rowsExpanded?: number;
             /** Format: int64 */
+            rowsExpected?: number;
+            rowsExpectedSource?: string;
+            /** Format: int64 */
             rowsFailed?: number;
             /** Format: int64 */
             rowsFiltered?: number;

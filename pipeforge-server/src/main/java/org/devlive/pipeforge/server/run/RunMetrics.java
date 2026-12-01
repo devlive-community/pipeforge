@@ -31,6 +31,10 @@ import org.jspecify.annotations.Nullable;
  *     most rows; empty in samples taken before they were reported
  * @param tablesTruncated whether the run has more tables than {@code tables} holds; false in samples
  *     taken before table metrics
+ * @param rowsExpected the rows the sources will read in all, -1 when not known (and in samples taken
+ *     before expected rows)
+ * @param rowsExpectedSource where {@code rowsExpected} comes from: PRECOUNT, STATISTICS (an estimate),
+ *     COMPLETED, or SPLITS and UNKNOWN when it is not known; null in samples taken before
  */
 public record RunMetrics(
         Instant at,
@@ -65,7 +69,9 @@ public record RunMetrics(
         @Nullable List<SubtaskMetrics> subtasks,
         @Nullable List<EdgeMetrics> edges,
         @Nullable List<TableMetrics> tables,
-        @Nullable Boolean tablesTruncated) {
+        @Nullable Boolean tablesTruncated,
+        @Nullable Long rowsExpected,
+        @Nullable String rowsExpectedSource) {
 
     /** Metrics of a run without the breakdown by table. */
     public RunMetrics(
@@ -133,7 +139,9 @@ public record RunMetrics(
                 subtasks,
                 edges,
                 List.of(),
-                false);
+                false,
+                -1L,
+                null);
     }
 
     /** Metrics of a run without the breakdown by task and edge. */
@@ -268,6 +276,7 @@ public record RunMetrics(
         tables = tables == null ? List.of() : List.copyOf(tables);
         // samples kept before table metrics have neither
         tablesTruncated = Boolean.TRUE.equals(tablesTruncated);
+        rowsExpected = rowsExpected == null ? Long.valueOf(-1L) : rowsExpected;
     }
 
     /**
@@ -392,7 +401,9 @@ public record RunMetrics(
                 subtasks,
                 edges,
                 tables,
-                tablesTruncated);
+                tablesTruncated,
+                rowsExpected,
+                rowsExpectedSource);
     }
 
     /** No metrics: a run that ended before any were taken. */

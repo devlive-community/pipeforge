@@ -168,4 +168,27 @@ class LocalMetricsTest {
         assertThat(out.selfTimeRatio()).isGreaterThan(0.5);
         assertThat(out.selfTimeRatio()).isGreaterThan(src.selfTimeRatio());
     }
+
+    @Test
+    void expectsTheRowsTheSourceSaysAndKnowsThemOnceTheJobSucceeded() throws Exception {
+        JobResult succeeded = run("rows: 300, expected-rows: 280", "", "", 2);
+        assertThat(succeeded.metrics().rowsExpected()).as("exactly, once read").isEqualTo(300);
+        assertThat(succeeded.metrics().rowsExpectedSource()).isEqualTo("COMPLETED");
+
+        JobResult failed = run("rows: 300, expected-rows: 280, fail-at: 50", "", "", 1);
+        assertThat(failed.status()).isEqualTo(JobStatus.FAILED);
+        assertThat(failed.metrics().rowsExpected()).isEqualTo(280);
+        assertThat(failed.metrics().rowsExpectedSource()).isEqualTo("STATISTICS");
+
+        JobResult unknown = run("rows: 300, fail-at: 50", "", "", 1);
+        assertThat(unknown.metrics().rowsExpected()).isEqualTo(-1);
+        assertThat(unknown.metrics().rowsExpectedSource())
+                .as("the splits tell the progress")
+                .isEqualTo("SPLITS");
+
+        JobResult broken = run("rows: 300, expected-rows: -2, fail-at: 50", "", "", 1);
+        assertThat(broken.metrics().rowsExpectedSource())
+                .as("a source that fails to tell does not fail the job")
+                .isEqualTo("SPLITS");
+    }
 }

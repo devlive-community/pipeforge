@@ -205,7 +205,8 @@ message JobMetrics {
   repeated SubtaskMetrics subtasks = 31;    // M3：每个 Task 一项
   repeated EdgeMetrics edges = 32;          // M3：按边汇总
   repeated TableMetrics tables = 33;        // M3：按节点和表汇总，最多 10,000 张，按行数取前若干张
-  // 34、35：rows_expected、rows_expected_source，随行数估算加入
+  int64 rows_expected = 34;                 // M3：Source 将读取的总行数，-1 为未知
+  string rows_expected_source = 35;         // M3：PRECOUNT / STATISTICS / COMPLETED / SPLITS / UNKNOWN
   bool tables_truncated = 36;               // M3：表的数量超过上限，tables 不完整
 }
 

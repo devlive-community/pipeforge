@@ -638,7 +638,11 @@
       "nextIn": "Attempt #{attempt} starts in {left}, at {at}",
       "startingNow": "Attempt #{attempt} starts now",
       "title": "Attempt #{attempt}"
-    }
+    },
+    "rowsOf": "{read} of {total} rows read",
+    "rowsEstimated": "{read} of about {total} rows read (estimated)",
+    "eta": "About {time} left",
+    "etaEstimated": "About {time} left, by the estimate"
   },
   "cluster": {
     "title": "Cluster",

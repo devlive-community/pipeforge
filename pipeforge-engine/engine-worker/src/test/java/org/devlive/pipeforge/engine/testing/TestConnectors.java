@@ -86,6 +86,10 @@ public final class TestConnectors {
     static final Option<String> PROBE = Options.key("probe").stringType().noDefault();
     static final Option<Integer> ROWS = Options.key("rows").intType().defaultValue(10);
     static final Option<Integer> SPLITS = Options.key("splits").intType().defaultValue(2);
+    /** The rows the numbers source says it will read: -1 does not know, -2 fails to tell. */
+    static final Option<Integer> EXPECTED_ROWS =
+            Options.key("expected-rows").intType().defaultValue(-1);
+
     static final Option<Integer> FAIL_AT = Options.key("fail-at").intType().defaultValue(-1);
     static final Option<String> FAIL_WITH =
             Options.key("fail-with").stringType().defaultValue("runtime");
@@ -328,6 +332,7 @@ public final class TestConnectors {
                     .required(PROBE)
                     .optional(
                             ROWS,
+                            EXPECTED_ROWS,
                             SPLITS,
                             FAIL_AT,
                             FAIL_WITH,
@@ -371,7 +376,18 @@ public final class TestConnectors {
     }
 
     static class NumbersSource
-            implements Source<NumberSplit, String>, org.devlive.pipeforge.api.capability.SupportsResume<NumberSplit> {
+            implements Source<NumberSplit, String>,
+                    org.devlive.pipeforge.api.capability.SupportsResume<NumberSplit>,
+                    org.devlive.pipeforge.api.capability.SupportsRowCount {
+
+        @Override
+        public long estimatedRowCount() {
+            int expected = config.get(EXPECTED_ROWS);
+            if (expected == -2) {
+                throw new IllegalStateException("no statistics");
+            }
+            return expected;
+        }
 
         /** A split continues after the id a sink recorded. */
         @Override

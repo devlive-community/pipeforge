@@ -61,6 +61,12 @@ public final class FakeSource implements Source<FakeSplit, List<FakeSplit>>, Sup
         return settings.tables().stream().mapToLong(FakeTable::rows).sum();
     }
 
+    /** The fake source knows its rows exactly. */
+    @Override
+    public RowCountSource rowCountSource() {
+        return RowCountSource.PRECOUNT;
+    }
+
     @Override
     public SplitEnumerator<FakeSplit, List<FakeSplit>> createEnumerator(EnumeratorContext<FakeSplit> context) {
         return new Enumerator(context, splits(settings), true);

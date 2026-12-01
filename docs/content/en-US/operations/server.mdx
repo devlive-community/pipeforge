@@ -145,7 +145,8 @@ start when the job is delivered exactly once and has none yet; its changes of st
 recovered from. A run that has nothing to go on from fails with `PF-CLUS-0016`, which `env.retry`
 may retry, and a run that was being cancelled ends `CANCELLED`.
 
-While a run runs, `GET /api/v1/runs/{id}/metrics` shows its current metrics from the master, and
+While a run runs, `GET /api/v1/runs/{id}/metrics` shows its current metrics from the master (with
+`rowsExpected`, the rows its sources said they will read, for the progress), and
 every `metrics-interval` the server keeps a sample for `GET /api/v1/runs/{id}/metrics/history`.
 When the run ends the server keeps its final metrics and its run analysis
 (`GET /api/v1/runs/{id}/analysis`), so both stay available after the master forgets the run.

@@ -45,7 +45,9 @@ numbers 9 and 10, reserved for them from the start), `SubmitJobRequest` where a 
 `RETRY_WAIT` 11. A master that does not know a state refuses it rather than guessing.
 `JobMetrics` carries the [checkpoint metrics](../concepts/checkpoint#observability) in fields 27 to
 30, and the [table metrics](../reference/metrics#table-metrics) in `tables` (33) with
-`tables_truncated` (36); 34 and 35 are kept for the expected rows. A task sends in
+`tables_truncated` (36), and the rows the sources will read in `rows_expected` (34) with where that
+number comes from in `rows_expected_source` (35): `PRECOUNT`, `STATISTICS`, `COMPLETED`, `SPLITS` or
+`UNKNOWN`. A task sends in
 `TaskMetrics.tables` (16) only the tables that changed since its last report, with totals, and every
 table in its final report; its `state` is only ever `SKIPPED` or unset, since the job master derives
 the others.

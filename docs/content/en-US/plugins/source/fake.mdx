@@ -186,8 +186,8 @@ binary values are Base64, maps are JSON objects and nested rows are arrays or ob
 
 The fake source reports the standard source metrics: `rowsRead` and the read rate. With
 `rows-per-second` the read rate stays at the limit; a `readerWaitMs` that grows means the sink cannot
-keep up with it. It estimates its total row count (`rows` × tables) for progress reporting, except
-when unbounded.
+keep up with it. It tells the run its total row count (`rows` × tables) for the progress, as an exact
+count (`PRECOUNT`), except when unbounded.
 
 ## Performance and tuning
 

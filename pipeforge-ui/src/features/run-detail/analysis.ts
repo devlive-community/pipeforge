@@ -79,3 +79,46 @@ export function waitShare(metrics: RunMetrics, waitedMs: number | undefined): nu
   const running = metrics.elapsedMs && metrics.parallelism ? metrics.elapsedMs * metrics.parallelism : 0;
   return running > 0 ? Math.min(1, (waitedMs ?? 0) / running) : 0;
 }
+
+/** The progress of a run as its metrics tell it. */
+export interface Progress {
+  /** From 0 to 1. */
+  share: number;
+  /** Rows read of rows expected, or splits read of splits assigned. */
+  by: "rows" | "splits";
+  done: number;
+  total: number;
+  /** Whether the total is the database's estimate. */
+  estimated: boolean;
+  /** The time left at the current read rate, in ms; null when it cannot be told. */
+  etaMs: number | null;
+}
+
+/**
+ * The progress of a run (parallel batch design, section 6): by rows when the sources said how many
+ * they will read, else by splits; null when neither is known. An estimate may be below the rows
+ * read, so a running run shows at most 99%.
+ */
+export function progressOf(metrics: RunMetrics | undefined, running: boolean): Progress | null {
+  if (!metrics) return null;
+  const expected = metrics.rowsExpected ?? -1;
+  const source = metrics.rowsExpectedSource;
+  const read = metrics.rowsRead ?? 0;
+  if (expected > 0 && (source === "PRECOUNT" || source === "STATISTICS" || source === "COMPLETED")) {
+    const share = Math.min(read / expected, running ? 0.99 : 1);
+    const rate = metrics.readRowsPerSecond ?? 0;
+    const left = Math.max(0, expected - read);
+    return {
+      share,
+      by: "rows",
+      done: read,
+      total: expected,
+      estimated: source === "STATISTICS",
+      etaMs: running && rate > 0 && left > 0 ? Math.round((left / rate) * 1000) : null,
+    };
+  }
+  const total = metrics.splitsTotal ?? 0;
+  if (total <= 0) return null;
+  const done = metrics.splitsFinished ?? 0;
+  return { share: done / total, by: "splits", done, total, estimated: false, etaMs: null };
+}

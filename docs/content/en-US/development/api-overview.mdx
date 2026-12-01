@@ -66,6 +66,13 @@ task finishes. An enumerator that knows how many splits it makes in all returns 
 `SplitEnumerator.totalSplits()`, which the engine asks after every call; without it, the total is
 the splits assigned so far.
 
+A source that knows how many rows it will read implements `SupportsRowCount` (`@Evolving`): the job
+master asks `estimatedRowCount()` once when the run starts, and `rowCountSource()` says whether the
+number was counted (`PRECOUNT`) or comes from the system's statistics (`STATISTICS`, the default).
+The run's progress then goes by rows, with the time left at the read rate; -1, or an exception,
+leaves it to the splits and the run goes on. Keep the answer cheap unless the user asked for an
+exact count.
+
 A plugin that leaves a table out under `table.failure-policy: skip` reports it with
 `reportTableSkipped(table, error)` on its `ReaderContext`, `WriterContext` or `EnumeratorContext`
 (`@Evolving`): the run's [table metrics](../reference/metrics#table-metrics) then show the table as

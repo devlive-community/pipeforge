@@ -66,7 +66,7 @@ The **Overview** tab:
 
 | Part | Shows |
 |---|---|
-| Rows | The rows read and written with their current rates, the rows between the readers and the writers (in flight) and the bad rows skipped; the splits read of all splits, as progress |
+| Rows | The rows read and written with their current rates, the rows between the readers and the writers (in flight) and the bad rows skipped; as progress the rows read of the rows the sources will read, marked *estimated* when the database's statistics tell them, with the time left at the read rate; the splits read of all splits when the sources cannot tell |
 | Waits | How much of the tasks' time went to waiting: readers for the target, writers for the source, for the rate limit and for network buffers |
 | Bottleneck | What limits the run, the metrics that show it and what to change, from the [run analysis](../concepts/plan-and-explain#run-analysis); a running run is judged on the last 10 seconds, a finished one on the whole run |
 

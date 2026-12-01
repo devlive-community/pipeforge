@@ -113,5 +113,5 @@ pnpm --filter @pipeforge/ui screenshots   # 文档截图：浅色和深色、en-
 
 工作台使用共享主题令牌。页面和 API 加载时，`LoadingPanel` 显示 PipeForge 标志动画。系统启用减少动态效果时显示静态标志。
 
-开发服务器把 `/api` 转发到 `PIPEFORGE_SERVER`（默认 `http://127.0.0.1:8080`）。浏览器测试和截图会模拟 API，不需要启动服务：`e2e/mocks.ts` 应答页面请求的每个接口，数据适合截图（例如一个同步商城数据库、带有各表和 Schema 的运行中的运行）；新接口的应答也加在这里。explain 按字段映射的 YAML 推导它的输出，并像插件一样应用 `match-column` 规则和 `add-columns`，因此可以在浏览器中测试映射编辑器。一个页面上可以有多个代码编辑器（`data-testid="code-editor"`），例如作业的 YAML 和 Schema 标签页中表的语句：作业的 YAML 是第一个。
+开发服务器把 `/api` 转发到 `PIPEFORGE_SERVER`（默认 `http://127.0.0.1:8080`）。浏览器测试和截图会模拟 API，不需要启动服务：`e2e/mocks.ts` 应答页面请求的每个接口，数据适合截图（例如一个同步商城数据库、带有各表和 Schema 的运行中的运行）；新接口的应答也加在这里。explain 按字段映射的 YAML 推导它的输出，并像插件一样应用 `match-column` 规则和 `add-columns`，因此可以在浏览器中测试映射编辑器。一个页面上可以有多个代码编辑器（`data-testid="code-editor"`），例如作业的 YAML 和 Schema 标签页中表的语句：作业的 YAML 是第一个。模拟数据中运行中的运行带有行数估算（`rowsExpectedSource: STATISTICS`），因此它的概览显示估算的进度。
 本地使用已安装的 Google Chrome；CI 中安装 Playwright 自带的 Chromium。

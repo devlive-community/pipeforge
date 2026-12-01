@@ -57,6 +57,12 @@ import org.devlive.pipeforge.core.dirty.DirtySample;
  * @param tables the metrics of every table of every source and sink, by node in the order of the
  *     plan and by table; at most {@link #MAX_TABLES}, those with the most rows
  * @param tablesTruncated whether the job has more tables than {@code tables} holds
+ * @param rowsExpected the rows the sources will read in all, as {@code rowsExpectedSource} knows
+ *     them; -1 when not known
+ * @param rowsExpectedSource where {@code rowsExpected} comes from: {@code PRECOUNT} (the sources
+ *     counted), {@code STATISTICS} (the database's estimate), {@code COMPLETED} (the rows read by a
+ *     job that succeeded); {@code SPLITS} when only the splits tell the progress, {@code UNKNOWN}
+ *     when nothing does, and null in metrics taken before expected rows
  */
 public record JobMetrics(
         long elapsedMs,
@@ -92,7 +98,9 @@ public record JobMetrics(
         @org.jspecify.annotations.Nullable List<SubtaskMetrics> subtasks,
         @org.jspecify.annotations.Nullable List<EdgeMetrics> edges,
         @org.jspecify.annotations.Nullable List<TableMetrics> tables,
-        boolean tablesTruncated) {
+        boolean tablesTruncated,
+        long rowsExpected,
+        @org.jspecify.annotations.Nullable String rowsExpectedSource) {
 
     /** The most tables {@link #tables} holds ({@code metrics.max-tables}). */
     public static final int MAX_TABLES = 10_000;
@@ -181,7 +189,9 @@ public record JobMetrics(
                 subtasks,
                 edges,
                 null,
-                false);
+                false,
+                -1,
+                null);
     }
 
     /** These metrics with the metrics of the tables. */
@@ -220,7 +230,50 @@ public record JobMetrics(
                 subtasks,
                 edges,
                 value,
-                truncated);
+                truncated,
+                rowsExpected,
+                rowsExpectedSource);
+    }
+
+    /** These metrics with the rows the sources will read in all, and where that number comes from. */
+    public JobMetrics withExpected(long rows, @org.jspecify.annotations.Nullable String source) {
+        return new JobMetrics(
+                elapsedMs,
+                rowsRead,
+                rowsWritten,
+                rowsFiltered,
+                rowsExpanded,
+                rowsFailed,
+                rowsInFlight,
+                readRowsPerSecond,
+                writeRowsPerSecond,
+                readerWaitMs,
+                writerWaitMs,
+                parallelism,
+                tasksRunning,
+                nodes,
+                exchangedBytes,
+                backpressuredMs,
+                backpressuredRatio,
+                queueDepth,
+                queueCapacity,
+                splitsAssigned,
+                splitsFinished,
+                runningMs,
+                memoryBytes,
+                rowsDirty,
+                dirtySamples,
+                throttleWaitMs,
+                lastCompletedCheckpointId,
+                lastCheckpointDurationMs,
+                lastCheckpointSize,
+                checkpointFailures,
+                subtasks,
+                edges,
+                tables,
+                tablesTruncated,
+                rows,
+                source);
     }
 
     /** The metrics of {@code table} at node {@code node}. */
@@ -333,7 +386,9 @@ public record JobMetrics(
                 subtasks,
                 edges,
                 tables,
-                tablesTruncated);
+                tablesTruncated,
+                rowsExpected,
+                rowsExpectedSource);
     }
 
     /** Metrics of a job without checkpoints. */
@@ -437,7 +492,9 @@ public record JobMetrics(
                 subtasks,
                 edges,
                 tables,
-                tablesTruncated);
+                tablesTruncated,
+                rowsExpected,
+                rowsExpectedSource);
     }
 
     /** Metrics of a job without a rate limit. */

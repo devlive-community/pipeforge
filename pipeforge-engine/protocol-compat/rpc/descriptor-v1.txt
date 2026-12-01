@@ -192,6 +192,8 @@ field pipeforge.rpc.v1.JobMetrics 30 checkpoint_failures int64
 field pipeforge.rpc.v1.JobMetrics 31 subtasks repeated pipeforge.rpc.v1.SubtaskMetrics
 field pipeforge.rpc.v1.JobMetrics 32 edges repeated pipeforge.rpc.v1.EdgeMetrics
 field pipeforge.rpc.v1.JobMetrics 33 tables repeated pipeforge.rpc.v1.TableMetrics
+field pipeforge.rpc.v1.JobMetrics 34 rows_expected int64
+field pipeforge.rpc.v1.JobMetrics 35 rows_expected_source string
 field pipeforge.rpc.v1.JobMetrics 36 tables_truncated bool
 field pipeforge.rpc.v1.JobMetrics 4 splits_total int32
 field pipeforge.rpc.v1.JobMetrics 5 splits_finished int32

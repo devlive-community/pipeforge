@@ -263,6 +263,9 @@ handle.result().get().status();   // CANCELLED
   `rowsFailed`。这些计数始终满足对账恒等式，作业运行中也是如此：`rowsRead + rowsExpanded = rowsWritten + rowsFiltered + rowsFailed + rowsInFlight`。
 - **表。** Source 和 Sink 还按表计数，每行多一次自增。Task 只上报自上次上报以来有变化的表，最终上报包含所有表；JobMaster
   按节点和表汇总，并根据计划、上报和运行结果得出每张表的状态。见[表级指标](../reference/metrics#table-metrics)。
+- **进度。** 知道自己行数的 Source 在运行开始时给出将读取的行数：读取前计数得到（`PRECOUNT`），或者来自系统的统计信息（`STATISTICS`，为估算值）。
+  此时进度为已读取的行数占 `rowsExpected` 的比例，剩余时间为剩余行数除以当前的读取速率；作业成功结束后该数为精确值（`COMPLETED`）。没有这个数时，进度为已读完的分片占全部分片的比例（`SPLITS`），
+  或者未知（`UNKNOWN`）；见 [rowsExpected](../reference/metrics#job-rowsexpected)。
 - **速率。** 读写速率每个周期采样一次：最近 5 秒的瞬时速率、全程平均速率和 1 秒内的峰值。
 - **自身耗时。** `selfTimeRatio` 是节点自身代码（不含其下游节点）占运行时间的比例。每 16 次读取测量一次，热路径上不必每行都读取时钟；
   开启写缓冲的 Sink 取写线程的忙碌时间。
