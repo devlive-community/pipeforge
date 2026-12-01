@@ -271,7 +271,16 @@
       "statementsOf": "Statements for {table}",
       "nothingToRun": "Nothing to run: the table is kept as it is.",
       "empty": "No sink receives a table",
-      "emptyHint": "Add a sink to the job to see how its columns map."
+      "emptyHint": "Add a sink to the job to see how its columns map.",
+      "hintOf": "Native type of {column}",
+      "editHint": "Set the native type of {column}",
+      "hintsNested": "{sink} writes its type hints as a type-hints map; edit them in the YAML.",
+      "hintRules": "Type hint rules of {sink}",
+      "hintRulesHint": "In order: the first logical type pattern that matches a column chooses its native type; a column hint comes first.",
+      "addHintRule": "Add a rule",
+      "logicalPattern": "Logical type",
+      "nativeType": "Native type",
+      "removeHintRule": "Remove hint rule {index}"
     }
   },
   "runs": {

@@ -501,6 +501,16 @@ export function setPerTable(source: string, nodeId: string, tables: Record<strin
   );
 }
 
+/** Writes {@code key} of any node as a block list of flow maps, one per line; none removes it. */
+export function setNodeList(source: string, nodeId: string, key: string, items: Record<string, unknown>[]): string {
+  return edit(source, nodeId, (node, text) => writeFlowList(node, text, key, items), ALL_NODES);
+}
+
+/** Writes {@code key} of any node as a block map, one entry per line; none removes it. */
+export function setNodeMap(source: string, nodeId: string, key: string, entries: [string, unknown][]): string {
+  return edit(source, nodeId, (node, text) => writeFlowMap(node, text, key, entries), ALL_NODES);
+}
+
 /** Appends a node to its top-level section. Block sequences keep their original text and comments. */
 export function appendNode(source: string, section: string, node: { id: string; type: string }): string {
   const document = parseDocument(source);

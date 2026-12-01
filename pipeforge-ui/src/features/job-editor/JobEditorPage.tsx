@@ -486,7 +486,7 @@ export function JobEditorPage() {
                 label: t("editor.schema.tab"),
                 badge: schemaWarnings > 0 ? <Badge tone="warning">{schemaWarnings}</Badge> : null,
                 content: plan?.data ? (
-                  <SchemaPanel tables={mappings} />
+                  <SchemaPanel tables={mappings} source={definition} onChange={setDefinition} />
                 ) : plan?.isFetching ? (
                   <LoadingPanel />
                 ) : (

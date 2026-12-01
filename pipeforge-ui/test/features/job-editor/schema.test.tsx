@@ -5,9 +5,20 @@
  * project root for full license text.
  */
 
-import { screen, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { lossyColumns, ruleTone, warningCount, type MappedTable } from "@/features/job-editor/SchemaPanel";
+import { useState } from "react";
+import { parse } from "yaml";
+import {
+  lossyColumns,
+  readHints,
+  ruleTone,
+  SchemaPanel,
+  warningCount,
+  writeColumnHints,
+  writeHintRules,
+  type MappedTable,
+} from "@/features/job-editor/SchemaPanel";
 import { DRAFT_STORAGE_KEY } from "@/features/job-editor/useDraft";
 import { usePreferences } from "@/state/preferences";
 import { fakeServer, renderApp, SERVER } from "../../render";
@@ -133,5 +144,62 @@ describe("job editor schema", () => {
     expect(ruleTone("type.lossy: allow")).toBe("warning");
     expect(ruleTone("mapping table")).toBe("neutral");
     expect(ruleTone(undefined)).toBe("neutral");
+  });
+
+  it("reads and writes the type hints of a sink, one per line", () => {
+    const job = "version: 1\nsink:\n  - id: created\n    type: jdbc-postgres\n    table: dw.users\n";
+    const hinted = writeHintRules(
+      writeColumnHints(job, "created", { "dw.users.note": "VARCHAR(500)", "dw.users.empty": "" }),
+      "created",
+      [
+        { logical: "STRING(<=255)", native: "VARCHAR(255)" },
+        { logical: "", native: "ignored" },
+      ],
+    );
+    expect(hinted).toContain("    type-hints.columns:\n      dw.users.note: VARCHAR(500)\n");
+    expect(hinted).toContain("    type-hints.rules:\n      - { logical: STRING(<=255), native: VARCHAR(255) }\n");
+    expect(readHints(hinted, "created")).toEqual({
+      columns: { "dw.users.note": "VARCHAR(500)" },
+      rules: [{ logical: "STRING(<=255)", native: "VARCHAR(255)" }],
+      nested: false,
+    });
+    expect(writeHintRules(writeColumnHints(hinted, "created", {}), "created", [])).toBe(job);
+    expect(readHints("version: 1\nsink:\n  - { id: s, type: x, type-hints: { columns: {} } }\n", "s").nested).toBe(
+      true,
+    );
+  });
+
+  it("sets a column's native type and the hint rules of a sink, written into the job", async () => {
+    const written: string[] = [];
+    function Host() {
+      const [source, setSource] = useState(
+        "version: 1\nsink:\n  - id: created\n    type: jdbc-postgres\n    table: dw.users\n",
+      );
+      return (
+        <SchemaPanel
+          tables={[CREATED]}
+          source={source}
+          onChange={(next) => {
+            written.push(next);
+            setSource(next);
+          }}
+        />
+      );
+    }
+    render(<Host />);
+    const sink = () => parse(written.at(-1) ?? "").sink[0];
+    await userEvent.click(screen.getByRole("button", { name: "Set the native type of user_id" }));
+    await userEvent.type(screen.getByRole("textbox", { name: "Native type of user_id" }), "integer{Enter}");
+    expect(sink()["type-hints.columns"]).toEqual({ "dw.users.user_id": "integer" });
+
+    const rules = screen.getByRole("region", { name: "Type hint rules of created" });
+    await userEvent.click(within(rules).getByRole("button", { name: "Add a rule" }));
+    expect(sink()["type-hints.rules"]).toEqual([{ logical: "STRING(<=255)", native: "VARCHAR(255)" }]);
+    const native = within(rules).getByRole("textbox", { name: "Native type" });
+    await userEvent.clear(native);
+    await userEvent.type(native, "text{Enter}");
+    expect(sink()["type-hints.rules"]).toEqual([{ logical: "STRING(<=255)", native: "text" }]);
+    await userEvent.click(within(rules).getByRole("button", { name: "Remove hint rule 1" }));
+    expect(sink()["type-hints.rules"]).toBeUndefined();
   });
 });

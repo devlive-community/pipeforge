@@ -271,7 +271,16 @@
       "statementsOf": "{table} 的语句",
       "nothingToRun": "无需执行：表保持不变。",
       "empty": "没有 Sink 接收表",
-      "emptyHint": "在作业中加入 Sink 后即可查看它的列映射。"
+      "emptyHint": "在作业中加入 Sink 后即可查看它的列映射。",
+      "hintOf": "{column} 的原生类型",
+      "editHint": "设置 {column} 的原生类型",
+      "hintsNested": "{sink} 以 type-hints 映射的形式书写类型提示，请在 YAML 中修改。",
+      "hintRules": "{sink} 的类型提示规则",
+      "hintRulesHint": "按顺序：第一个匹配某列的逻辑类型模式决定它的原生类型；按列的提示优先。",
+      "addHintRule": "添加规则",
+      "logicalPattern": "逻辑类型",
+      "nativeType": "原生类型",
+      "removeHintRule": "删除第 {index} 条提示规则"
     }
   },
   "runs": {

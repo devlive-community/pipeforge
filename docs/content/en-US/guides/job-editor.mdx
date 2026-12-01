@@ -80,6 +80,14 @@ Below the columns, the statements the sink runs before the first write (`CREATE 
 `TRUNCATE`, `COMMENT ON`) are shown read-only, ready to copy; `Nothing to run` when the table is kept
 as it is. A sink without save modes, such as `console`, shows the columns without a target.
 
+The [type hints](../concepts/type-mapping) of a sink are edited here too. The pencil next to a
+target type sets the native type of that column, written into `type-hints.columns` as
+`<target table>.<column>: <native type>`; an empty value removes the hint. **Type hint rules**
+above the sink's first table edit `type-hints.rules`, in order: a logical type pattern such as
+`STRING(<=255)` and the native type it becomes. Both are written one item per line, and the plan
+shows the new types a moment later. A sink that writes its hints as a nested `type-hints:` map is
+edited in the YAML.
+
 <Screenshot name="job-editor-schema" alt="The Schema tab: the columns of the example job into a PostgreSQL table the sink creates, with a type hint, a lossy column and the CREATE TABLE statement" />
 
 ## Editing options

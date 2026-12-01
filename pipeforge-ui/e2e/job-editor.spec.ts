@@ -252,3 +252,21 @@ test("shows how the columns map to a table the sink creates, with its statements
   await page.keyboard.insertText("changed");
   await expect(statements).not.toContainText("changed");
 });
+
+test("sets the native type of a column and a type hint rule of the sink", async ({ page }) => {
+  await page.addInitScript((draft) => localStorage.setItem("pipeforge-job-draft", draft), SCHEMA_SHOT);
+  await page.goto("/editor");
+  await expect(page.getByText("Valid", { exact: true })).toBeVisible();
+  await page.getByRole("tab", { name: /^Schema/ }).click();
+  await page.getByRole("button", { name: "Set the native type of amount" }).click();
+  const hint = page.getByRole("textbox", { name: "Native type of amount" });
+  await hint.fill("numeric(12, 2)");
+  await hint.press("Enter");
+  // the job's YAML, not the statements of the table
+  const yaml = page.getByTestId("code-editor").first().locator(".cm-content");
+  await expect(yaml).toContainText("dw.orders.name: varchar(10)");
+  await expect(yaml).toContainText("dw.orders.amount: numeric(12, 2)");
+  const rules = page.getByRole("region", { name: "Type hint rules of print" });
+  await rules.getByRole("button", { name: "Add a rule" }).click();
+  await expect(yaml).toContainText("- { logical: STRING(<=255), native: VARCHAR(255) }");
+});

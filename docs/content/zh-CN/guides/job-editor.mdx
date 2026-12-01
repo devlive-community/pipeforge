@@ -61,6 +61,10 @@ order: 20
 列表下方以只读方式显示 Sink 在首次写入前执行的语句（`CREATE TABLE`、`DROP`、`TRUNCATE`、`COMMENT ON`），可以直接复制；表保持不变时显示“无需执行”。
 不带写入模式的 Sink（例如 `console`）只显示各列，不显示目标。
 
+Sink 的[类型提示](../concepts/type-mapping)也在这里编辑。目标类型旁的铅笔按钮设置该列的原生类型，写入 `type-hints.columns`，形式为
+`<目标表>.<列>: <原生类型>`；清空即删除该提示。Sink 第一张表上方的**类型提示规则**按顺序编辑 `type-hints.rules`：一个逻辑类型模式（例如
+`STRING(<=255)`）以及它对应的原生类型。两者都按每项一行写回，计划稍后显示新的类型。以嵌套的 `type-hints:` 映射书写提示的 Sink 请在 YAML 中编辑。
+
 <Screenshot name="job-editor-schema" alt="Schema 标签页：示例作业写入一张由 Sink 新建的 PostgreSQL 表，包含类型提示、有损列和 CREATE TABLE 语句" />
 
 ## 编辑选项

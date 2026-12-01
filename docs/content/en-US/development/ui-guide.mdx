@@ -132,5 +132,7 @@ The browser tests and screenshots mock the API, so they need no server: `e2e/moc
 every endpoint a page asks, with data that makes a good screenshot (a running run of a shop database
 with its tables and schemas, for example); add the answers of a new endpoint there. Explain derives
 the field mapper's output from its YAML, applying `match-column` rules and `add-columns` the way
-the plugin does, so the mapping editor can be tested in the browser. Locally they use the
+the plugin does, so the mapping editor can be tested in the browser. A page can hold several code
+editors (`data-testid="code-editor"`), such as the job's YAML and the statements of a table in the
+Schema tab: the job's YAML is the first. Locally they use the
 installed Google Chrome; CI installs Playwright's Chromium.
