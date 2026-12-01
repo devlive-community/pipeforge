@@ -135,6 +135,10 @@ public final class TestJob {
     public JobPlan plan() {
         StaticComponents.Builder components = StaticComponents.builder();
         for (Node node : nodes) {
+            // as its plugin.yaml declares: a lob: streaming plugin gets large values as references
+            if (Contracts.lob(node.factory().getClass()) == org.devlive.pipeforge.common.plugin.LobSupport.STREAMING) {
+                components.streaming(node.factory());
+            }
             switch (node.kind()) {
                 case "source" -> components.source((SourceFactory) node.factory());
                 case "transform" -> components.transform((TransformFactory) node.factory());

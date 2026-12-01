@@ -28,9 +28,13 @@ public final class StaticComponents implements ComponentProvider {
     public static final String PLUGIN = "builtin";
 
     private final Map<String, Factory> factories;
+    /** The factories whose readers or writers take large values as references. */
+    private final java.util.Set<Factory> streaming;
 
-    private StaticComponents(Map<String, Factory> factories) {
+    private StaticComponents(Map<String, Factory> factories, java.util.Set<Factory> streaming) {
         this.factories = Map.copyOf(factories);
+        this.streaming = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        this.streaming.addAll(streaming);
     }
 
     public static Builder builder() {
@@ -46,10 +50,15 @@ public final class StaticComponents implements ComponentProvider {
                     .param("type", kind.pluginType().id())
                     .build();
         }
-        return new StaticComponent(factory);
+        return new StaticComponent(
+                factory,
+                streaming.contains(factory)
+                        ? org.devlive.pipeforge.common.plugin.LobSupport.STREAMING
+                        : org.devlive.pipeforge.common.plugin.LobSupport.INLINE_ONLY);
     }
 
-    private record StaticComponent(Factory factory) implements Component {
+    private record StaticComponent(Factory factory, org.devlive.pipeforge.common.plugin.LobSupport lob)
+            implements Component {
         @Override
         public String plugin() {
             return PLUGIN;
@@ -85,6 +94,14 @@ public final class StaticComponents implements ComponentProvider {
     /** Builder of {@link StaticComponents}. */
     public static final class Builder {
         private final Map<String, Factory> factories = new LinkedHashMap<>();
+        private final java.util.Set<Factory> streaming =
+                java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+
+        /** Marks {@code factory} as {@code lob: streaming}, as a plugin declares in its {@code plugin.yaml}. */
+        public Builder streaming(Factory factory) {
+            streaming.add(factory);
+            return this;
+        }
 
         private Builder() {}
 
@@ -108,7 +125,7 @@ public final class StaticComponents implements ComponentProvider {
         }
 
         public StaticComponents build() {
-            return new StaticComponents(factories);
+            return new StaticComponents(factories, streaming);
         }
     }
 }

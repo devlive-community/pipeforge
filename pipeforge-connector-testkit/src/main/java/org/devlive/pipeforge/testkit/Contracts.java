@@ -146,6 +146,35 @@ final class Contracts {
         return skippedGroups(PluginDescriptor.parse(text).orElseThrow().extra().get(SKIPPED_KEY));
     }
 
+    /**
+     * What {@code component} does with large values: the {@code lob} of the {@code plugin.yaml} that
+     * provides its class, next to it on the class path or of the project under test; {@code
+     * inline-only} when no descriptor provides it.
+     */
+    static org.devlive.pipeforge.common.plugin.LobSupport lob(Class<?> component) {
+        URL descriptor = descriptor(component);
+        if (descriptor == null && Files.isRegularFile(PROJECT_DESCRIPTOR)) {
+            try {
+                descriptor = PROJECT_DESCRIPTOR.toUri().toURL();
+            } catch (IOException e) {
+                throw new AssertionFailedError("Cannot read " + PROJECT_DESCRIPTOR, e);
+            }
+        }
+        if (descriptor == null) {
+            return org.devlive.pipeforge.common.plugin.LobSupport.INLINE_ONLY;
+        }
+        PluginDescriptor parsed;
+        try (InputStream in = descriptor.openStream()) {
+            parsed = PluginDescriptor.parse(new String(in.readAllBytes(), StandardCharsets.UTF_8))
+                    .orElseThrow();
+        } catch (IOException e) {
+            throw new AssertionFailedError("Cannot read " + descriptor, e);
+        }
+        boolean provides =
+                parsed.provides().stream().anyMatch(c -> c.className().equals(component.getName()));
+        return provides ? parsed.lob() : org.devlive.pipeforge.common.plugin.LobSupport.INLINE_ONLY;
+    }
+
     static Map<String, String> skippedGroups(@Nullable Object declared) {
         Map<String, String> skipped = new LinkedHashMap<>();
         if (declared instanceof List<?> list) {
