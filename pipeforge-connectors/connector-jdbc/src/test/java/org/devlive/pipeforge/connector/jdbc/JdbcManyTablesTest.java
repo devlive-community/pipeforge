@@ -65,8 +65,9 @@ class JdbcManyTablesTest {
         }
 
         @Override
-        public String selectQuery(TableId table, List<String> columns, @Nullable String predicate) {
-            String select = super.selectQuery(table, columns, predicate);
+        public String selectQuery(
+                TableId table, List<String> columns, @Nullable String predicate, @Nullable String partition) {
+            String select = super.selectQuery(table, columns, predicate, partition);
             return table.table().equalsIgnoreCase("broken")
                     ? select.replace(quote(table), "\"fleet\".\"nowhere\"")
                     : select;
@@ -203,7 +204,7 @@ class JdbcManyTablesTest {
                                 options(Map.of("table-options", Map.of("fleet.big", Map.of("split.mode", "hash")))),
                                 "x")
                         .plan())
-                .hasMessageContaining("expected one of range, none");
+                .hasMessageContaining("expected one of range, sampling");
         // names are matched without regard to case, as tables are looked up
         job(options(Map.of("table-options", Map.of("FLEET.BIG", Map.of("split.mode", "none")))), "x")
                 .plan();

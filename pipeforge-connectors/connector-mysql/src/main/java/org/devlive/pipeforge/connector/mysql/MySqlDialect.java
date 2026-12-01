@@ -172,6 +172,42 @@ public final class MySqlDialect extends AbstractJdbcDialect {
         return java.util.OptionalLong.empty();
     }
 
+    /**
+     * The partitions of {@code information_schema.PARTITIONS}, or their sub-partitions when there are
+     * any, in their order, with {@code TABLE_ROWS}; a table without partitions has one row with no
+     * name there.
+     */
+    @Override
+    public java.util.List<org.devlive.pipeforge.connector.jdbc.JdbcPartition> partitions(
+            Connection connection, TableId table) throws SQLException {
+        String database = table.database() != null ? table.database() : table.schema();
+        java.util.List<org.devlive.pipeforge.connector.jdbc.JdbcPartition> partitions = new java.util.ArrayList<>();
+        try (java.sql.PreparedStatement query = connection.prepareStatement(
+                "SELECT PARTITION_NAME, SUBPARTITION_NAME, TABLE_ROWS FROM information_schema.PARTITIONS"
+                        + " WHERE TABLE_SCHEMA = COALESCE(?, DATABASE()) AND TABLE_NAME = ?"
+                        + " AND PARTITION_NAME IS NOT NULL"
+                        + " ORDER BY PARTITION_ORDINAL_POSITION, SUBPARTITION_ORDINAL_POSITION")) {
+            query.setString(1, database);
+            query.setString(2, table.table());
+            try (java.sql.ResultSet rs = query.executeQuery()) {
+                while (rs.next()) {
+                    String sub = rs.getString(2);
+                    String name = sub != null ? sub : rs.getString(1);
+                    long rows = rs.getLong(3);
+                    partitions.add(
+                            new org.devlive.pipeforge.connector.jdbc.JdbcPartition(name, rs.wasNull() ? -1 : rows));
+                }
+            }
+        }
+        return partitions;
+    }
+
+    /** {@code db.t PARTITION (p)}, which names a partition or a sub-partition alike. */
+    @Override
+    public String from(TableId table, @Nullable String partition) {
+        return partition == null ? quote(table) : quote(table) + " PARTITION (" + quote(partition) + ")";
+    }
+
     /** MySQL has no {@code OFFSET ... FETCH}: {@code LIMIT 1 OFFSET n}. */
     @Override
     public String nextCutQuery(TableId table, String column, boolean after, long skip) {

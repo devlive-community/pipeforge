@@ -277,7 +277,8 @@ public final class JdbcSourceReader implements SourceReader<JdbcSplit> {
                 : dialect.selectQuery(
                                 java.util.Objects.requireNonNull(opened.physical()),
                                 opened.table().columnNames(),
-                                split.predicate(dialect))
+                                split.predicate(dialect),
+                                split.partition())
                         + split.orderBy(dialect);
         PreparedStatement prepared =
                 open.prepareStatement(sql, ResultSet.TYPE_FORWARD_ONLY, ResultSet.CONCUR_READ_ONLY);

@@ -101,6 +101,16 @@ schema of the plan. See [type mapping](../../concepts/type-mapping).
   on tables of any size, and a restored run probes on from the last chunk it handed out. A chunk is
   compared as a row value, `(a, b) >= (?, ?)`, by the database, and is read again from its start
   after a restore. A table without a primary key is read in one split.
+- With `split.mode: partition` a dialect that knows the partitions of its database reads each as a
+  split, cutting those with more rows than `partition.max-rows` into ranges; the generic dialect knows
+  none, so a table is split by range.
+- With `split.mode: custom` every condition of `split.conditions` is a split, read as `WHERE
+  (<condition>)`, for example `["region = 'EU'", "region <> 'EU' OR region IS NULL"]`. The conditions
+  are SQL of the database and must together match every row exactly once: the source does not check
+  that. With `tables.include` every table gets the same conditions.
+- With `split.mode: auto` each table gets the first mode that fits: `partition` when it is
+  partitioned, `range` when it has an integer split column, `primary-key-chunk` when its primary key
+  is of integer and string columns, else one split. The log names the mode of each table.
 - A table without such a column, `split.mode: none` and a `query` are read in one split.
 - With `tables.include` every table is split on its own and the splits of all tables share one queue;
   `INFORMATION_SCHEMA` is never selected.
@@ -152,8 +162,8 @@ finished splits are not read again.
 
 - More than `resume.max-group-rows` rows (100,000 by default) with one value let a checkpoint fall
   among them; that split then resumes before the value and reads its rows again.
-- A whole table (`split.mode: none`, or no integer key to split on), a `query` and the split of NULLs
-  resume from their start.
+- A whole table (`split.mode: none`, or no integer key to split on), a whole partition, a custom
+  split, a `query` and the split of NULLs resume from their start.
 - Whether the target then receives a row once depends on the sink: see
   [failure handling](../../concepts/failure-handling#region-restarts). A JDBC sink in the same task
   records the positions in its [progress table](../sink/jdbc#progress-table), and a restarted reader

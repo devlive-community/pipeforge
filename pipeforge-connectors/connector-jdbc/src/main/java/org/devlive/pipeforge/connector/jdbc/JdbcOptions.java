@@ -99,7 +99,23 @@ public final class JdbcOptions {
                     "range: equal ranges of an integer split column between its MIN and MAX; sampling: ranges of"
                             + " about the same rows, cut at the quantiles of an integer or string column the source samples;"
                             + " primary-key-chunk: chunks of chunk-size rows along the primary key, probed while"
-                            + " reading; none: one split");
+                            + " reading; partition: one split per native partition, large ones cut into ranges;"
+                            + " custom: one split per condition of split.conditions; auto: partition, range,"
+                            + " primary-key-chunk or none, the first that fits the table; none: one split");
+
+    public static final Option<List<String>> SPLIT_CONDITIONS = Options.key("split.conditions")
+            .listType()
+            .noDefault()
+            .withDescription("With split.mode: custom, the WHERE conditions of the splits, one split each, e.g."
+                    + " [\"region = 'EU'\", \"region <> 'EU' OR region IS NULL\"]; together they must match every"
+                    + " row exactly once");
+
+    public static final Option<Long> PARTITION_MAX_ROWS = Options.key("partition.max-rows")
+            .longType()
+            .defaultValue(1_000_000L)
+            .withRange(1L, null)
+            .withDescription("With split.mode: partition, a partition with more rows by the database's statistics is"
+                    + " cut into ranges of the split column of about this many rows each");
 
     public static final Option<Integer> CHUNK_SIZE = Options.key("chunk-size")
             .intType()
@@ -187,6 +203,7 @@ public final class JdbcOptions {
                 .optional(USERNAME, PASSWORD, DRIVER, TABLES_EXCLUDE, SPLIT_COLUMN, SPLIT_MODE, SPLIT_COUNT, FETCH_SIZE)
                 .optional(
                         RESUME_MAX_GROUP_ROWS, TABLE_OPTIONS, TABLE_ORDER, TABLE_FAILURE_POLICY, PRE_COUNT, CHUNK_SIZE)
+                .optional(SPLIT_CONDITIONS, PARTITION_MAX_ROWS)
                 .optional(org.devlive.pipeforge.api.type.TypeOptions.SOURCE.toArray(Option<?>[]::new))
                 .optional(extra)
                 .nativeNamespaces(PROPERTIES);

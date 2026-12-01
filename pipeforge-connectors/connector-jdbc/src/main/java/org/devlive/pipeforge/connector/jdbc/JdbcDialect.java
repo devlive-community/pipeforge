@@ -231,6 +231,39 @@ public interface JdbcDialect extends java.io.Serializable {
         return "SELECT COUNT(*) FROM " + quote(table);
     }
 
+    /**
+     * The native partitions of {@code table}, the leaves of sub-partitions, in the database's order;
+     * empty when it is not partitioned or the dialect knows no partitions (ANSI).
+     */
+    default List<JdbcPartition> partitions(Connection connection, TableId table) throws SQLException {
+        return List.of();
+    }
+
+    /**
+     * What a query reads {@code partition} of {@code table} from, as {@link #partitions} names it;
+     * the table itself when {@code partition} is {@code null}.
+     */
+    default String from(TableId table, @Nullable String partition) {
+        if (partition != null) {
+            throw new UnsupportedOperationException(name() + " has no partitions");
+        }
+        return quote(table);
+    }
+
+    /** {@link #minMaxQuery} within {@code partition}. */
+    default String minMaxQuery(TableId table, String column, @Nullable String partition) {
+        String quoted = quote(column);
+        return "SELECT MIN(" + quoted + "), MAX(" + quoted + ") FROM " + from(table, partition);
+    }
+
+    /** {@link #selectQuery} within {@code partition}. */
+    default String selectQuery(
+            TableId table, List<String> columns, @Nullable String predicate, @Nullable String partition) {
+        String select = "SELECT "
+                + String.join(", ", columns.stream().map(this::quote).toList()) + " FROM " + from(table, partition);
+        return predicate == null ? select : select + " WHERE " + predicate;
+    }
+
     /** What an error means; ANSI looks at the SQLState. */
     JdbcErrorKind classify(SQLException error);
 }

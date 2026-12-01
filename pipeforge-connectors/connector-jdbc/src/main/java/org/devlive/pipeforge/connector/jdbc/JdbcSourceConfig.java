@@ -33,6 +33,8 @@ import org.jspecify.annotations.Nullable;
  * @param failurePolicy what to do with a table that cannot be read
  * @param chunkSize rows per chunk of {@code split.mode: primary-key-chunk}
  * @param preCount whether the rows are counted when the run starts instead of taken from statistics
+ * @param conditions the WHERE conditions of {@code split.mode: custom}; empty without them
+ * @param partitionMaxRows rows above which a partition is cut into ranges
  */
 public record JdbcSourceConfig(
         JdbcConnectionConfig connection,
@@ -52,10 +54,13 @@ public record JdbcSourceConfig(
         JdbcTableOrder tableOrder,
         JdbcTableFailurePolicy failurePolicy,
         boolean preCount,
-        int chunkSize)
+        int chunkSize,
+        java.util.List<String> conditions,
+        long partitionMaxRows)
         implements Serializable {
 
     public JdbcSourceConfig {
+        conditions = java.util.List.copyOf(conditions);
         include = java.util.List.copyOf(include);
         exclude = java.util.List.copyOf(exclude);
         // kept in the order written, which errors name
@@ -129,6 +134,8 @@ public record JdbcSourceConfig(
                 config.get(JdbcOptions.TABLE_ORDER),
                 config.get(JdbcOptions.TABLE_FAILURE_POLICY),
                 config.get(JdbcOptions.PRE_COUNT),
-                config.get(JdbcOptions.CHUNK_SIZE));
+                config.get(JdbcOptions.CHUNK_SIZE),
+                config.getOptional(JdbcOptions.SPLIT_CONDITIONS).orElse(java.util.List.of()),
+                config.get(JdbcOptions.PARTITION_MAX_ROWS));
     }
 }

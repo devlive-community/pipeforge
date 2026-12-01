@@ -96,6 +96,55 @@ public final class PostgresDialect extends AbstractJdbcDialect {
      * {@code pg_class.reltuples}, which {@code ANALYZE} and autovacuum keep up to date; empty for a
      * table never analyzed (-1 since PostgreSQL 14).
      */
+    /**
+     * The leaf partitions of {@code pg_partition_tree} (PostgreSQL 12 and later), sub-partitions
+     * included, with {@code reltuples}: named by their table, qualified as {@code "schema"."table"}
+     * when it lives in another schema than the partitioned table. Empty for a table that is not
+     * partitioned, and before PostgreSQL 12.
+     */
+    @Override
+    public java.util.List<org.devlive.pipeforge.connector.jdbc.JdbcPartition> partitions(
+            Connection connection, org.devlive.pipeforge.api.row.TableId table) throws SQLException {
+        if (connection.getMetaData().getDatabaseMajorVersion() < 12) {
+            return java.util.List.of();
+        }
+        java.util.List<org.devlive.pipeforge.connector.jdbc.JdbcPartition> partitions = new java.util.ArrayList<>();
+        try (java.sql.PreparedStatement query = connection.prepareStatement(
+                "SELECT n.nspname, c.relname, c.reltuples::bigint, c.relnamespace = p.relnamespace"
+                        + " FROM pg_partition_tree(?::regclass) t JOIN pg_class c ON c.oid = t.relid"
+                        + " JOIN pg_namespace n ON n.oid = c.relnamespace JOIN pg_class p ON p.oid = ?::regclass"
+                        + " WHERE t.isleaf AND t.level > 0 ORDER BY n.nspname, c.relname")) {
+            query.setString(1, quote(table));
+            query.setString(2, quote(table));
+            try (java.sql.ResultSet rs = query.executeQuery()) {
+                while (rs.next()) {
+                    String name =
+                            rs.getBoolean(4) ? rs.getString(2) : quote(rs.getString(1)) + "." + quote(rs.getString(2));
+                    long rows = rs.getLong(3);
+                    partitions.add(new org.devlive.pipeforge.connector.jdbc.JdbcPartition(
+                            name, rs.wasNull() || rows < 0 ? -1 : rows));
+                }
+            }
+        }
+        return partitions;
+    }
+
+    /**
+     * A partition is a table of its own: in the schema of the partitioned table, or qualified when
+     * {@link #partitions} named it so.
+     */
+    @Override
+    public String from(org.devlive.pipeforge.api.row.TableId table, @Nullable String partition) {
+        if (partition == null) {
+            return quote(table);
+        }
+        if (partition.startsWith("\"")) {
+            return partition;
+        }
+        return quote(new org.devlive.pipeforge.api.row.TableId(
+                table.catalog(), table.database(), table.schema(), partition));
+    }
+
     @Override
     public java.util.OptionalLong estimatedRows(Connection connection, org.devlive.pipeforge.api.row.TableId table) {
         try (java.sql.PreparedStatement query =

@@ -78,7 +78,10 @@ public record JdbcTableOptions(
                 splitMode = JdbcSplitMode.valueOf(
                         mode.strip().toUpperCase(Locale.ROOT).replace('-', '_'));
             } catch (IllegalArgumentException e) {
-                throw invalid(node, table + "." + JdbcOptions.SPLIT_MODE.key(), "expected one of range, none");
+                throw invalid(
+                        node,
+                        table + "." + JdbcOptions.SPLIT_MODE.key(),
+                        "expected one of range, sampling, primary-key-chunk, partition, custom, auto, none");
             }
         }
         return new JdbcTableOptions(

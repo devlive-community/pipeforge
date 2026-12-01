@@ -36,6 +36,10 @@ import org.slf4j.LoggerFactory;
  * Its MIN and MAX are probed and cut into ranges; without such a column a table is read in one
  * split, as is a query.
  *
+ * <p>With {@code split.mode: partition} each native partition is a split, and a large one is cut
+ * into ranges within it; with {@code custom} each condition the user wrote is a split; {@code auto}
+ * picks partition, range, primary-key-chunk or none for each table.
+ *
  * <p>With {@code split.mode: primary-key-chunk} a table starts as one open chunk; when a reader
  * asks, the enumerator probes the primary key {@code chunk-size} rows on, hands out the chunk up to
  * it and keeps the rest at the front of the queue. Probing and reading go on side by side, and the
@@ -171,12 +175,33 @@ public final class JdbcSplitEnumerator implements SplitEnumerator<JdbcSplit, Lis
 
     /** The splits of one table. */
     private List<JdbcSplit> splits(Connection connection, TableId table) throws SQLException {
-        if (config.splitMode(table) == JdbcSplitMode.NONE) {
+        JdbcSplitMode mode = config.splitMode(table);
+        if (mode == JdbcSplitMode.NONE) {
             return List.of(JdbcSplit.all(table));
+        }
+        if (mode == JdbcSplitMode.CUSTOM) {
+            return custom(table);
         }
         JdbcSchemas.Described described = JdbcSchemas.describe(
                 connection, dialect, table, config.connection().target());
-        if (config.splitMode(table) == JdbcSplitMode.PRIMARY_KEY_CHUNK) {
+        List<JdbcPartition> partitions = List.of();
+        if (mode == JdbcSplitMode.PARTITION || mode == JdbcSplitMode.AUTO) {
+            partitions = dialect.partitions(connection, described.physical());
+        }
+        if (mode == JdbcSplitMode.AUTO) {
+            mode = chosen(table, described, partitions);
+        }
+        if (mode == JdbcSplitMode.PARTITION) {
+            if (!partitions.isEmpty()) {
+                return partitioned(connection, table, described, partitions);
+            }
+            LOG.info("{}: table {} has no partitions; it is split by range", config.node(), table);
+            mode = JdbcSplitMode.RANGE;
+        }
+        if (mode == JdbcSplitMode.NONE) {
+            return List.of(JdbcSplit.all(table));
+        }
+        if (mode == JdbcSplitMode.PRIMARY_KEY_CHUNK) {
             Keys found = keysOf(described);
             if (found == null) {
                 LOG.warn("{}: table {} has no primary key to chunk; it is read in one split", config.node(), table);
@@ -185,7 +210,7 @@ public final class JdbcSplitEnumerator implements SplitEnumerator<JdbcSplit, Lis
             keys.put(table, found);
             return List.of(JdbcSplit.chunk(table, 0, found.names(), null, null));
         }
-        boolean sampling = config.splitMode(table) == JdbcSplitMode.SAMPLING;
+        boolean sampling = mode == JdbcSplitMode.SAMPLING;
         Column column = splitColumn(described.table(), config.splitColumn(table), sampling);
         if (column == null) {
             return List.of(JdbcSplit.all(table));
@@ -197,10 +222,22 @@ public final class JdbcSplitEnumerator implements SplitEnumerator<JdbcSplit, Lis
             return JdbcSplitter.quantiles(
                     table, column.name(), cuts, text, column.type().isNullable());
         }
+        return ranges(connection, table, described.physical(), column, parts, null);
+    }
+
+    /** Ranges of {@code column} between its MIN and MAX, within {@code partition} when it is not {@code null}. */
+    private List<JdbcSplit> ranges(
+            Connection connection,
+            TableId table,
+            TableId physical,
+            Column column,
+            int parts,
+            @Nullable String partition)
+            throws SQLException {
         Long min = null;
         Long max = null;
         try (Statement statement = connection.createStatement();
-                ResultSet rs = statement.executeQuery(dialect.minMaxQuery(described.physical(), column.name()))) {
+                ResultSet rs = statement.executeQuery(dialect.minMaxQuery(physical, column.name(), partition))) {
             if (rs.next()) {
                 long low = rs.getLong(1);
                 min = rs.wasNull() ? null : low;
@@ -210,6 +247,81 @@ public final class JdbcSplitEnumerator implements SplitEnumerator<JdbcSplit, Lis
         }
         return JdbcSplitter.ranges(
                 table, column.name(), min, max, parts, column.type().isNullable());
+    }
+
+    /**
+     * What {@code split.mode: auto} does with a table: partition it when it has partitions, else cut
+     * ranges of an integer split column, else chunk a primary key of integers and strings, else read
+     * it in one split.
+     */
+    private JdbcSplitMode chosen(TableId table, JdbcSchemas.Described described, List<JdbcPartition> partitions) {
+        JdbcSplitMode mode;
+        CatalogTable catalog = described.table();
+        if (!partitions.isEmpty()) {
+            mode = JdbcSplitMode.PARTITION;
+        } else if (splitColumn(catalog, config.splitColumn(table), false) != null) {
+            mode = JdbcSplitMode.RANGE;
+        } else if (!catalog.primaryKey().isEmpty()
+                && catalog.primaryKey().stream().allMatch(k -> catalog.column(k)
+                        .map(c -> splittable(c.type(), true))
+                        .orElse(false))) {
+            mode = JdbcSplitMode.PRIMARY_KEY_CHUNK;
+        } else {
+            mode = JdbcSplitMode.NONE;
+        }
+        LOG.info("{}: split.mode auto splits table {} by {}", config.node(), table, mode);
+        return mode;
+    }
+
+    /**
+     * A split per partition; one with more than {@code partition.max-rows} rows by the statistics
+     * is cut into ranges of the split column, when the table has one.
+     */
+    private List<JdbcSplit> partitioned(
+            Connection connection, TableId table, JdbcSchemas.Described described, List<JdbcPartition> partitions)
+            throws SQLException {
+        Column column = splitColumn(described.table(), config.splitColumn(table), false);
+        List<JdbcSplit> splits = new ArrayList<>();
+        for (JdbcPartition partition : partitions) {
+            if (column != null && partition.rows() > config.partitionMaxRows()) {
+                long parts = (partition.rows() + config.partitionMaxRows() - 1) / config.partitionMaxRows();
+                for (JdbcSplit split : ranges(
+                        connection,
+                        table,
+                        described.physical(),
+                        column,
+                        (int) Math.min(parts, 100_000),
+                        partition.name())) {
+                    splits.add(split.inPartition(partition.name()));
+                }
+            } else {
+                splits.add(JdbcSplit.all(table).inPartition(partition.name()));
+            }
+        }
+        LOG.info(
+                "{}: table {} has {} partition(s), read in {} split(s)",
+                config.node(),
+                table,
+                partitions.size(),
+                splits.size());
+        return splits;
+    }
+
+    /** A split per condition of {@code split.conditions}. */
+    private List<JdbcSplit> custom(TableId table) {
+        if (config.conditions().isEmpty()) {
+            throw PipeForgeException.of(ErrorCode.OPTION_INVALID)
+                    .param("option", JdbcOptions.SPLIT_CONDITIONS.key())
+                    .param("node", config.node())
+                    .param("value", "[]")
+                    .param("reason", "split.mode: custom reads one split per condition; give at least one")
+                    .build();
+        }
+        List<JdbcSplit> splits = new ArrayList<>();
+        for (int i = 0; i < config.conditions().size(); i++) {
+            splits.add(JdbcSplit.custom(table, i, config.conditions().get(i)));
+        }
+        return splits;
     }
 
     /**

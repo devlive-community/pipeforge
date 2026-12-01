@@ -89,6 +89,14 @@ sink:
 - `split.mode: primary-key-chunk` 时，表沿主键按每 `chunk-size` 行（默认 10,000）一块读取，主键可以由多个整数或字符串列组成。Source 不预先切分整张表：
   读取器请求任务时，它找到 `chunk-size` 行之后的主键（按主键 `ORDER BY` 加偏移量），把到该主键为止的一块交出，因此任意大小的表都能立即开始读取；恢复后的运行从最后交出的一块之后继续探测。
   每一块由数据库按行值比较（`(a, b) >= (?, ?)`），恢复后从头读取。没有主键的表在一个分片中读取。
+- `split.mode: partition` 时，分区表的每个分区是一个分片，按 `FROM <表> PARTITION (<p>)` 读取；有子分区时每个子分区是一个分片。
+  按 `information_schema.PARTITIONS` 的统计行数超过 `partition.max-rows`（默认 1,000,000）的分区再按分片列切成范围，与 `range` 相同。
+  MySQL 会把这些统计缓存 `information_schema_stats_expiry`（默认一天）。没有分区的表按范围切分。
+- `split.mode: custom` 时，`split.conditions` 中的每个条件是一个分片，按 `WHERE (<条件>)` 读取，例如
+  `["region = 'EU'", "region <> 'EU' OR region IS NULL"]`。条件是数据库的 SQL，合起来必须恰好匹配每一行一次，Source 不做检查。
+  使用 `tables.include` 时每张表使用相同的条件。
+- `split.mode: auto` 时，每张表使用第一个适用的方式：有分区时用 `partition`，有整数分片列时用 `range`，
+  主键由整数和字符串列组成时用 `primary-key-chunk`，否则读为一个分片。日志会写出每张表选用的方式。
 - 没有这样的列的表、`split.mode: none` 以及 `query` 都在一个分片中读取。
 - 使用 `tables.include` 时，每张表单独切分，所有表的分片共用一个队列，读取器读完一个分片后继续领取下一个，可能来自另一张表。
 - 每个读取器保持一个连接，一次流式读取一个分片。
@@ -128,7 +136,7 @@ source:
 
 - 同一个值的行数超过 `resume.max-group-rows`（默认 100,000）时，checkpoint 可能落在这些行之间；该分片随后从这个值之前续传，
   会再次读取这些行。
-- 整张表（`split.mode: none`，或者没有可分片的整数键）、`query` 以及 NULL 值的分片从头续传。
+- 整张表（`split.mode: none`，或者没有可分片的整数键）、整个分区、custom 分片、`query` 以及 NULL 值的分片从头续传。
 - 目标端是否只收到一次，取决于 Sink：见[失败处理](../../concepts/failure-handling#region-重启)。同一个 Task 中的 JDBC Sink
   会把位置记录在它的[进度表](../sink/jdbc#进度表)中，重启的 Reader 从那里继续。
 

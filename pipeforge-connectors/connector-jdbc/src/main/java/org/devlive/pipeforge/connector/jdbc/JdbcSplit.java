@@ -34,6 +34,10 @@ import org.jspecify.annotations.Nullable;
  *     before the first row
  * @param keys with {@link Kind#CHUNK}: the primary key columns, whose values {@code lower} and
  *     {@code upper} hold as lists; empty for the other kinds
+ * @param partition the native partition the split reads, as the dialect names it ({@link
+ *     JdbcDialect#from}); {@code null} for the whole table
+ * @param condition with {@link Kind#CUSTOM}: the WHERE condition the user wrote; {@code null} for
+ *     the other kinds
  */
 public record JdbcSplit(
         String splitId,
@@ -43,11 +47,16 @@ public record JdbcSplit(
         @Nullable Object lower,
         @Nullable Object upper,
         @Nullable Long watermark,
-        List<String> keys)
+        List<String> keys,
+        @Nullable String partition,
+        @Nullable String condition)
         implements SourceSplit {
 
     public JdbcSplit {
         keys = List.copyOf(keys);
+        if ((kind == Kind.CUSTOM) != (condition != null)) {
+            throw new IllegalArgumentException("A custom split, and only one, has a condition: " + splitId);
+        }
         if (kind == Kind.CHUNK) {
             lower = tuple(lower, keys);
             upper = tuple(upper, keys);
@@ -74,6 +83,19 @@ public record JdbcSplit(
                     "A chunk has a value of each of its keys " + keys + " as bounds, not " + value);
         }
         return List.copyOf(tuple);
+    }
+
+    /** A split of the whole table, not of a partition, and not custom. */
+    public JdbcSplit(
+            String splitId,
+            @Nullable TableId table,
+            Kind kind,
+            @Nullable String column,
+            @Nullable Object lower,
+            @Nullable Object upper,
+            @Nullable Long watermark,
+            List<String> keys) {
+        this(splitId, table, kind, column, lower, upper, watermark, keys, null, null);
     }
 
     /** A split of a kind without keys. */
@@ -127,7 +149,42 @@ public record JdbcSplit(
         if (!ordered()) {
             throw new IllegalStateException("Split " + splitId + " is not read in order");
         }
-        return new JdbcSplit(splitId, table, kind, column, lower, upper, value);
+        return new JdbcSplit(splitId, table, kind, column, lower, upper, value, keys, partition, condition);
+    }
+
+    /**
+     * The same split of partition {@code name}: its id names the partition, as in {@code
+     * shop.orders/p2024/range-1}.
+     */
+    public JdbcSplit inPartition(String name) {
+        String prefix = java.util.Objects.requireNonNull(table).toQualifiedName() + "/";
+        String rest = splitId.startsWith(prefix) ? splitId.substring(prefix.length()) : splitId;
+        return new JdbcSplit(
+                prefix + "partition-" + name + "/" + rest,
+                table,
+                kind,
+                column,
+                lower,
+                upper,
+                watermark,
+                keys,
+                name,
+                condition);
+    }
+
+    /** Split {@code index} of {@code table}: the rows that match {@code condition}, as the user wrote it. */
+    public static JdbcSplit custom(TableId table, int index, String condition) {
+        return new JdbcSplit(
+                table.toQualifiedName() + "/custom-" + index,
+                table,
+                Kind.CUSTOM,
+                null,
+                null,
+                null,
+                null,
+                List.of(),
+                null,
+                condition);
     }
 
     /** {@code ORDER BY} for an ordered split, or an empty string. */
@@ -152,7 +209,9 @@ public record JdbcSplit(
          * chunk-size} rows that the enumerator probes as readers ask for them. Read from its start
          * when resumed.
          */
-        CHUNK
+        CHUNK,
+        /** Rows that match a WHERE condition the user wrote. Read from its start when resumed. */
+        CUSTOM
     }
 
     /** All of {@code table}, or of the query when it is {@code null}. */
@@ -165,6 +224,9 @@ public record JdbcSplit(
     public @Nullable String predicate(JdbcDialect dialect) {
         if (kind == Kind.CHUNK) {
             return chunkPredicate(dialect);
+        }
+        if (kind == Kind.CUSTOM) {
+            return "(" + condition + ")";
         }
         if (kind == Kind.ALL || column == null) {
             return null;
@@ -228,13 +290,16 @@ public record JdbcSplit(
         return values;
     }
 
-    /** Writes splits; version 2 adds the table, 3 the watermark, 4 text bounds, 5 the keys of chunks. */
+    /**
+     * Writes splits; version 2 adds the table, 3 the watermark, 4 text bounds, 5 the keys of chunks,
+     * 6 the partition and the condition of custom splits.
+     */
     public static final class Serializer implements VersionedSerializer<JdbcSplit> {
         public static final Serializer INSTANCE = new Serializer();
 
         @Override
         public int version() {
-            return 5;
+            return 6;
         }
 
         @Override
@@ -275,6 +340,8 @@ public record JdbcSplit(
             for (String key : split.keys()) {
                 out.writeUTF(key);
             }
+            writeName(out, split.partition());
+            writeName(out, split.condition());
         }
 
         static JdbcSplit read(DataInputStream in, int version) throws IOException {
@@ -295,7 +362,9 @@ public record JdbcSplit(
                     keys.add(in.readUTF());
                 }
             }
-            return new JdbcSplit(id, table, kind, column, lower, upper, watermark, keys);
+            String partition = version >= 6 ? readName(in) : null;
+            String condition = version >= 6 ? readName(in) : null;
+            return new JdbcSplit(id, table, kind, column, lower, upper, watermark, keys, partition, condition);
         }
 
         private static void writeName(DataOutputStream out, @Nullable String name) throws IOException {
@@ -363,7 +432,7 @@ public record JdbcSplit(
 
         @Override
         public int version() {
-            return 5;
+            return 6;
         }
 
         @Override

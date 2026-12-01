@@ -52,15 +52,12 @@ public abstract class AbstractJdbcDialect implements JdbcDialect {
 
     @Override
     public String minMaxQuery(TableId table, String column) {
-        String quoted = quote(column);
-        return "SELECT MIN(" + quoted + "), MAX(" + quoted + ") FROM " + quote(table);
+        return minMaxQuery(table, column, null);
     }
 
     @Override
     public String selectQuery(TableId table, List<String> columns, @Nullable String predicate) {
-        String select = "SELECT " + columns.stream().map(this::quote).collect(Collectors.joining(", ")) + " FROM "
-                + quote(table);
-        return predicate == null ? select : select + " WHERE " + predicate;
+        return selectQuery(table, columns, predicate, null);
     }
 
     @Override
