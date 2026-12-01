@@ -180,6 +180,12 @@ public final class MySqlDialect extends AbstractJdbcDialect {
                 + (after ? " AND " + quoted + " > ?" : "") + " ORDER BY " + quoted + " LIMIT 1 OFFSET " + skip;
     }
 
+    /** MySQL has no {@code OFFSET ... FETCH}: {@code LIMIT 1 OFFSET n}. */
+    @Override
+    public String chunkBoundaryQuery(TableId table, java.util.List<String> keys, boolean from, long skip) {
+        return chunkBoundarySelect(table, keys, from) + " LIMIT 1 OFFSET " + skip;
+    }
+
     /** The table options a created table has unless {@code create-table-options} says otherwise. */
     static final Map<String, String> TABLE_DEFAULTS = Map.of("ENGINE", "InnoDB", "DEFAULT CHARSET", "utf8mb4");
 

@@ -195,6 +195,29 @@ public interface JdbcDialect extends java.io.Serializable {
     }
 
     /**
+     * The primary key {@code skip} rows on, in the key's order, from a key when {@code from}: its
+     * {@code ?} bind the values of that key, the rows at or after it counted. The source orders and
+     * compares the key, of one or more columns, in its collation. ANSI uses row values and {@code
+     * OFFSET ... FETCH}.
+     */
+    default String chunkBoundaryQuery(TableId table, List<String> keys, boolean from, long skip) {
+        return chunkBoundarySelect(table, keys, from) + " OFFSET " + skip + " ROWS FETCH NEXT 1 ROWS ONLY";
+    }
+
+    /** {@code SELECT k1, k2 FROM table [WHERE (k1, k2) >= (?, ?)] ORDER BY k1, k2}, for {@link #chunkBoundaryQuery}. */
+    default String chunkBoundarySelect(TableId table, List<String> keys, boolean from) {
+        String columns = String.join(", ", keys.stream().map(this::quote).toList());
+        String where = "";
+        if (from) {
+            where = keys.size() == 1
+                    ? " WHERE " + quote(keys.get(0)) + " >= ?"
+                    : " WHERE (" + columns + ") >= ("
+                            + String.join(", ", java.util.Collections.nCopies(keys.size(), "?")) + ")";
+        }
+        return "SELECT " + columns + " FROM " + quote(table) + where + " ORDER BY " + columns;
+    }
+
+    /**
      * A sample of about {@code percent} of the non-NULL values of {@code column}, sorted by the
      * source, or {@code null} when the database cannot sample ({@code TABLESAMPLE}); then the cut
      * points are read by skipping along the column.

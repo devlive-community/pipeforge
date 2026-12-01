@@ -35,6 +35,11 @@ import org.slf4j.LoggerFactory;
  * the split column is the configured one, else the primary key when it is a single integer column.
  * Its MIN and MAX are probed and cut into ranges; without such a column a table is read in one
  * split, as is a query.
+ *
+ * <p>With {@code split.mode: primary-key-chunk} a table starts as one open chunk; when a reader
+ * asks, the enumerator probes the primary key {@code chunk-size} rows on, hands out the chunk up to
+ * it and keeps the rest at the front of the queue. Probing and reading go on side by side, and the
+ * rest is part of the state, so a restored enumerator probes on from where it was.
  */
 public final class JdbcSplitEnumerator implements SplitEnumerator<JdbcSplit, List<JdbcSplit>> {
 
@@ -46,8 +51,14 @@ public final class JdbcSplitEnumerator implements SplitEnumerator<JdbcSplit, Lis
     private final ClassLoader loader;
     private final Deque<JdbcSplit> remaining = new ArrayDeque<>();
     private boolean started;
-    /** The splits made at the start, or -1 when restored: some of them were read before. */
+    /** The splits made at the start, or -1 when restored or when chunks are still to be probed. */
     private int total = -1;
+
+    /** The physical name and the key columns of a chunked table, with whether each is a string. */
+    private record Keys(TableId physical, List<String> names, List<Boolean> text) {}
+
+    /** The keys of the chunked tables, found when they are first probed. */
+    private final java.util.Map<TableId, Keys> keys = new java.util.HashMap<>();
 
     JdbcSplitEnumerator(
             JdbcSourceConfig config,
@@ -72,7 +83,8 @@ public final class JdbcSplitEnumerator implements SplitEnumerator<JdbcSplit, Lis
         }
         started = true;
         remaining.addAll(splits());
-        total = remaining.size();
+        boolean probing = remaining.stream().anyMatch(s -> s.kind() == JdbcSplit.Kind.CHUNK);
+        total = probing ? -1 : remaining.size();
         LOG.info("{} reads {} in {} split(s)", config.node(), config.produced(), remaining.size());
     }
 
@@ -164,6 +176,15 @@ public final class JdbcSplitEnumerator implements SplitEnumerator<JdbcSplit, Lis
         }
         JdbcSchemas.Described described = JdbcSchemas.describe(
                 connection, dialect, table, config.connection().target());
+        if (config.splitMode(table) == JdbcSplitMode.PRIMARY_KEY_CHUNK) {
+            Keys found = keysOf(described);
+            if (found == null) {
+                LOG.warn("{}: table {} has no primary key to chunk; it is read in one split", config.node(), table);
+                return List.of(JdbcSplit.all(table));
+            }
+            keys.put(table, found);
+            return List.of(JdbcSplit.chunk(table, 0, found.names(), null, null));
+        }
         boolean sampling = config.splitMode(table) == JdbcSplitMode.SAMPLING;
         Column column = splitColumn(described.table(), config.splitColumn(table), sampling);
         if (column == null) {
@@ -242,9 +263,87 @@ public final class JdbcSplitEnumerator implements SplitEnumerator<JdbcSplit, Lis
         JdbcSplit next = remaining.poll();
         if (next == null) {
             context.signalNoMoreSplits(readerId);
-        } else {
-            context.assignSplit(next, readerId);
+            return;
         }
+        if (next.kind() == JdbcSplit.Kind.CHUNK && next.upper() == null) {
+            next = probe(next);
+        }
+        context.assignSplit(next, readerId);
+    }
+
+    /** The primary key of a table, when all its columns are integers or strings; {@code null} without one. */
+    private @Nullable Keys keysOf(JdbcSchemas.Described described) {
+        CatalogTable table = described.table();
+        if (table.primaryKey().isEmpty()) {
+            return null;
+        }
+        List<String> names = new ArrayList<>();
+        List<Boolean> text = new ArrayList<>();
+        for (String key : table.primaryKey()) {
+            Column column = table.column(key).orElseThrow();
+            if (!splittable(column.type(), true)) {
+                throw PipeForgeException.of(ErrorCode.OPTION_INVALID)
+                        .param("option", JdbcOptions.SPLIT_MODE.key())
+                        .param("node", config.node())
+                        .param("value", "primary-key-chunk")
+                        .param(
+                                "reason",
+                                "key column " + key + " of " + table.id().toQualifiedName() + " is " + column.type()
+                                        + ", not an integer or a string")
+                        .build();
+            }
+            names.add(column.name());
+            text.add(column.type().root() == org.devlive.pipeforge.api.type.TypeRoot.STRING);
+        }
+        return new Keys(described.physical(), names, text);
+    }
+
+    /**
+     * The chunk at the start of the open chunk {@code open}: up to the key {@code chunk-size} rows
+     * on, the rest staying at the front of the queue; or {@code open} itself when fewer rows are left.
+     */
+    private JdbcSplit probe(JdbcSplit open) {
+        TableId table = java.util.Objects.requireNonNull(open.table());
+        try (Connection connection = JdbcConnections.open(config.connection(), dialect, loader, config.node())) {
+            Keys found = keys.get(table);
+            if (found == null) {
+                // restored: the keys are found again
+                found = java.util.Objects.requireNonNull(keysOf(JdbcSchemas.describe(
+                        connection, dialect, table, config.connection().target())));
+                keys.put(table, found);
+            }
+            List<Object> lower = open.lower() == null ? null : castList(open.lower());
+            String sql = dialect.chunkBoundaryQuery(found.physical(), found.names(), lower != null, config.chunkSize());
+            try (java.sql.PreparedStatement statement = connection.prepareStatement(sql)) {
+                if (lower != null) {
+                    for (int i = 0; i < lower.size(); i++) {
+                        if (lower.get(i) instanceof Long number) {
+                            statement.setLong(i + 1, number);
+                        } else {
+                            statement.setString(i + 1, (String) lower.get(i));
+                        }
+                    }
+                }
+                try (ResultSet rs = statement.executeQuery()) {
+                    if (!rs.next()) {
+                        return open;
+                    }
+                    List<Object> boundary = new ArrayList<>();
+                    for (int i = 0; i < found.names().size(); i++) {
+                        boundary.add(found.text().get(i) ? rs.getString(i + 1) : (Object) rs.getLong(i + 1));
+                    }
+                    remaining.addFirst(JdbcSplit.chunk(table, open.chunkIndex() + 1, found.names(), boundary, null));
+                    return JdbcSplit.chunk(table, open.chunkIndex(), found.names(), lower, boundary);
+                }
+            }
+        } catch (SQLException e) {
+            throw JdbcErrors.of(e, dialect, config.connection(), false, table, config.node(), true);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Object> castList(Object value) {
+        return (List<Object>) value;
     }
 
     @Override

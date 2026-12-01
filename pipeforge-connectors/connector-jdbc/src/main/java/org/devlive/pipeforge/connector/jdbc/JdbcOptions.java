@@ -98,7 +98,14 @@ public final class JdbcOptions {
             .withDescription(
                     "range: equal ranges of an integer split column between its MIN and MAX; sampling: ranges of"
                             + " about the same rows, cut at the quantiles of an integer or string column the source samples;"
-                            + " none: one split");
+                            + " primary-key-chunk: chunks of chunk-size rows along the primary key, probed while"
+                            + " reading; none: one split");
+
+    public static final Option<Integer> CHUNK_SIZE = Options.key("chunk-size")
+            .intType()
+            .defaultValue(10_000)
+            .withDescription("Rows per chunk with split.mode: primary-key-chunk")
+            .withRange(1, 10_000_000);
 
     public static final Option<Integer> SPLIT_COUNT = Options.key("split.count")
             .intType()
@@ -178,7 +185,8 @@ public final class JdbcOptions {
                 .required(URL)
                 .exclusive(TABLE, QUERY, TABLES_INCLUDE)
                 .optional(USERNAME, PASSWORD, DRIVER, TABLES_EXCLUDE, SPLIT_COLUMN, SPLIT_MODE, SPLIT_COUNT, FETCH_SIZE)
-                .optional(RESUME_MAX_GROUP_ROWS, TABLE_OPTIONS, TABLE_ORDER, TABLE_FAILURE_POLICY, PRE_COUNT)
+                .optional(
+                        RESUME_MAX_GROUP_ROWS, TABLE_OPTIONS, TABLE_ORDER, TABLE_FAILURE_POLICY, PRE_COUNT, CHUNK_SIZE)
                 .optional(org.devlive.pipeforge.api.type.TypeOptions.SOURCE.toArray(Option<?>[]::new))
                 .optional(extra)
                 .nativeNamespaces(PROPERTIES);

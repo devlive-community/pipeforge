@@ -32,6 +32,8 @@ import org.jspecify.annotations.Nullable;
  * @param watermark with {@link Kind#RANGE}: the split column's value up to which every row was
  *     read; a resumed split reads only the rows above it, in the order of the column. {@code null}
  *     before the first row
+ * @param keys with {@link Kind#CHUNK}: the primary key columns, whose values {@code lower} and
+ *     {@code upper} hold as lists; empty for the other kinds
  */
 public record JdbcSplit(
         String splitId,
@@ -40,17 +42,65 @@ public record JdbcSplit(
         @Nullable String column,
         @Nullable Object lower,
         @Nullable Object upper,
-        @Nullable Long watermark)
+        @Nullable Long watermark,
+        List<String> keys)
         implements SourceSplit {
 
     public JdbcSplit {
-        Class<?> bound = kind == Kind.TEXT_RANGE ? String.class : Long.class;
-        for (Object value : java.util.Arrays.asList(lower, upper)) {
-            if (value != null && !bound.isInstance(value)) {
-                throw new IllegalArgumentException(
-                        "A " + kind + " split has " + bound.getSimpleName() + " bounds, not " + value.getClass());
+        keys = List.copyOf(keys);
+        if (kind == Kind.CHUNK) {
+            lower = tuple(lower, keys);
+            upper = tuple(upper, keys);
+        } else {
+            Class<?> bound = kind == Kind.TEXT_RANGE ? String.class : Long.class;
+            for (Object value : java.util.Arrays.asList(lower, upper)) {
+                if (value != null && !bound.isInstance(value)) {
+                    throw new IllegalArgumentException(
+                            "A " + kind + " split has " + bound.getSimpleName() + " bounds, not " + value.getClass());
+                }
             }
         }
+    }
+
+    /** A bound of a chunk: a value of each key, a {@code Long} or a {@code String}; kept as a copy. */
+    private static @Nullable Object tuple(@Nullable Object value, List<String> keys) {
+        if (value == null) {
+            return null;
+        }
+        if (!(value instanceof List<?> tuple)
+                || tuple.size() != keys.size()
+                || !tuple.stream().allMatch(v -> v instanceof Long || v instanceof String)) {
+            throw new IllegalArgumentException(
+                    "A chunk has a value of each of its keys " + keys + " as bounds, not " + value);
+        }
+        return List.copyOf(tuple);
+    }
+
+    /** A split of a kind without keys. */
+    public JdbcSplit(
+            String splitId,
+            @Nullable TableId table,
+            Kind kind,
+            @Nullable String column,
+            @Nullable Object lower,
+            @Nullable Object upper,
+            @Nullable Long watermark) {
+        this(splitId, table, kind, column, lower, upper, watermark, List.of());
+    }
+
+    /**
+     * Chunk {@code index} of {@code table}: the rows whose primary key {@code keys} is at least
+     * {@code lower} and below {@code upper}, either open.
+     */
+    public static JdbcSplit chunk(
+            TableId table, int index, List<String> keys, @Nullable List<Object> lower, @Nullable List<Object> upper) {
+        return new JdbcSplit(
+                table.toQualifiedName() + "/chunk-" + index, table, Kind.CHUNK, null, lower, upper, null, keys);
+    }
+
+    /** The number of a chunk, from its id. */
+    int chunkIndex() {
+        return Integer.parseInt(splitId.substring(splitId.lastIndexOf("chunk-") + "chunk-".length()));
     }
 
     /** A split that starts at its beginning. */
@@ -96,7 +146,13 @@ public record JdbcSplit(
          * Rows whose string split column is in a range: the source compares the bounds in its
          * collation, so values it holds equal fall in the same split. Read from its start when resumed.
          */
-        TEXT_RANGE
+        TEXT_RANGE,
+        /**
+         * Rows whose primary key, of one or more columns, is in a range: chunks of {@code
+         * chunk-size} rows that the enumerator probes as readers ask for them. Read from its start
+         * when resumed.
+         */
+        CHUNK
     }
 
     /** All of {@code table}, or of the query when it is {@code null}. */
@@ -107,6 +163,9 @@ public record JdbcSplit(
 
     /** The WHERE clause on the split column, with {@code ?} for the bounds; {@code null} for none. */
     public @Nullable String predicate(JdbcDialect dialect) {
+        if (kind == Kind.CHUNK) {
+            return chunkPredicate(dialect);
+        }
         if (kind == Kind.ALL || column == null) {
             return null;
         }
@@ -125,8 +184,35 @@ public record JdbcSplit(
         return watermark == null ? range : range + " AND " + quoted + " > ?";
     }
 
+    /** {@code (k1, k2) >= (?, ?) AND (k1, k2) < (?, ?)}, compared by the source; one key without parentheses. */
+    private @Nullable String chunkPredicate(JdbcDialect dialect) {
+        String key = keys.size() == 1
+                ? dialect.quote(keys.get(0))
+                : "(" + String.join(", ", keys.stream().map(dialect::quote).toList()) + ")";
+        String marks =
+                keys.size() == 1 ? "?" : "(" + String.join(", ", java.util.Collections.nCopies(keys.size(), "?")) + ")";
+        List<String> parts = new ArrayList<>(2);
+        if (lower != null) {
+            parts.add(key + " >= " + marks);
+        }
+        if (upper != null) {
+            parts.add(key + " < " + marks);
+        }
+        return parts.isEmpty() ? null : String.join(" AND ", parts);
+    }
+
     /** The values of the {@code ?} of {@link #predicate}, in order: {@code Long}s, or {@code String}s. */
     public List<Object> parameters() {
+        if (kind == Kind.CHUNK) {
+            List<Object> values = new ArrayList<>();
+            if (lower != null) {
+                values.addAll((List<?>) lower);
+            }
+            if (upper != null) {
+                values.addAll((List<?>) upper);
+            }
+            return values;
+        }
         List<Object> values = new ArrayList<>(2);
         if (kind == Kind.RANGE || kind == Kind.TEXT_RANGE) {
             if (lower != null) {
@@ -142,13 +228,13 @@ public record JdbcSplit(
         return values;
     }
 
-    /** Writes splits; version 2 adds the table, version 3 the watermark, version 4 text bounds. */
+    /** Writes splits; version 2 adds the table, 3 the watermark, 4 text bounds, 5 the keys of chunks. */
     public static final class Serializer implements VersionedSerializer<JdbcSplit> {
         public static final Serializer INSTANCE = new Serializer();
 
         @Override
         public int version() {
-            return 4;
+            return 5;
         }
 
         @Override
@@ -185,6 +271,10 @@ public record JdbcSplit(
             writeValue(out, split.lower());
             writeValue(out, split.upper());
             writeBound(out, split.watermark());
+            out.writeInt(split.keys().size());
+            for (String key : split.keys()) {
+                out.writeUTF(key);
+            }
         }
 
         static JdbcSplit read(DataInputStream in, int version) throws IOException {
@@ -198,7 +288,14 @@ public record JdbcSplit(
             Object lower = version >= 4 ? readValue(in) : readBound(in);
             Object upper = version >= 4 ? readValue(in) : readBound(in);
             Long watermark = version >= 3 ? readBound(in) : null;
-            return new JdbcSplit(id, table, kind, column, lower, upper, watermark);
+            List<String> keys = new ArrayList<>();
+            if (version >= 5) {
+                int count = in.readInt();
+                for (int i = 0; i < count; i++) {
+                    keys.add(in.readUTF());
+                }
+            }
+            return new JdbcSplit(id, table, kind, column, lower, upper, watermark, keys);
         }
 
         private static void writeName(DataOutputStream out, @Nullable String name) throws IOException {
@@ -219,6 +316,12 @@ public record JdbcSplit(
             } else if (value instanceof Long number) {
                 out.writeByte(1);
                 out.writeLong(number);
+            } else if (value instanceof List<?> tuple) {
+                out.writeByte(3);
+                out.writeInt(tuple.size());
+                for (Object part : tuple) {
+                    writeValue(out, part);
+                }
             } else {
                 out.writeByte(2);
                 out.writeUTF((String) value);
@@ -230,6 +333,14 @@ public record JdbcSplit(
                 case 0 -> null;
                 case 1 -> in.readLong();
                 case 2 -> in.readUTF();
+                case 3 -> {
+                    int count = in.readInt();
+                    List<Object> tuple = new ArrayList<>(count);
+                    for (int i = 0; i < count; i++) {
+                        tuple.add(readValue(in));
+                    }
+                    yield tuple;
+                }
                 default -> throw new IOException("bad bound");
             };
         }
@@ -246,13 +357,13 @@ public record JdbcSplit(
         }
     }
 
-    /** Writes the remaining splits of an enumerator; version 2 adds tables, 3 watermarks, 4 text bounds. */
+    /** Writes the remaining splits of an enumerator, in the versions of {@link Serializer}. */
     public static final class ListSerializer implements VersionedSerializer<List<JdbcSplit>> {
         public static final ListSerializer INSTANCE = new ListSerializer();
 
         @Override
         public int version() {
-            return 4;
+            return 5;
         }
 
         @Override

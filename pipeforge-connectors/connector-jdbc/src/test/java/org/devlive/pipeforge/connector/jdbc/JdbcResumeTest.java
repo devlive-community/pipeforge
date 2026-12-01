@@ -154,20 +154,57 @@ class JdbcResumeTest {
     @Test
     void splitsOfTheVersionBeforeWatermarksAreStillRead() throws Exception {
         JdbcSplit split = new JdbcSplit("r", ITEMS, JdbcSplit.Kind.RANGE, "K", 10L, 20L);
-        // version 2 wrote no watermark after the bounds
-        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        try (DataOutputStream out = new DataOutputStream(bytes)) {
-            JdbcSplit.Serializer.write(out, split);
-        }
-        byte[] v3 = bytes.toByteArray();
-        byte[] v2 = java.util.Arrays.copyOf(v3, v3.length - 1);
-        assertThat(JdbcSplit.Serializer.INSTANCE.deserialize(2, v2)).isEqualTo(split);
+        assertThat(JdbcSplit.Serializer.INSTANCE.deserialize(2, written(split, false)))
+                .as("version 2 wrote no watermark after the bounds")
+                .isEqualTo(split);
 
         JdbcSplit resumed = split.resumedAfter(12);
-        assertThat(JdbcSplit.Serializer.INSTANCE.deserialize(3, JdbcSplit.Serializer.INSTANCE.serialize(resumed)))
+        assertThat(JdbcSplit.Serializer.INSTANCE.deserialize(3, written(resumed, true)))
                 .isEqualTo(resumed);
-        assertThat(JdbcSplit.ListSerializer.INSTANCE.deserialize(
-                        3, JdbcSplit.ListSerializer.INSTANCE.serialize(List.of(split, resumed))))
+        ByteArrayOutputStream list = new ByteArrayOutputStream();
+        try (DataOutputStream out = new DataOutputStream(list)) {
+            out.writeInt(2);
+            out.write(written(split, true));
+            out.write(written(resumed, true));
+        }
+        assertThat(JdbcSplit.ListSerializer.INSTANCE.deserialize(3, list.toByteArray()))
                 .containsExactly(split, resumed);
+        assertThat(JdbcSplit.Serializer.INSTANCE.deserialize(
+                        JdbcSplit.Serializer.INSTANCE.version(), JdbcSplit.Serializer.INSTANCE.serialize(resumed)))
+                .as("and the current version")
+                .isEqualTo(resumed);
+    }
+
+    /** A range split as versions 2 and 3 wrote it: integer bounds, and from version 3 the watermark. */
+    private static byte[] written(JdbcSplit split, boolean watermark) throws Exception {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (DataOutputStream out = new DataOutputStream(bytes)) {
+            out.writeUTF(split.splitId());
+            out.writeBoolean(true);
+            TableId table = java.util.Objects.requireNonNull(split.table());
+            for (String name : java.util.Arrays.asList(table.catalog(), table.database(), table.schema())) {
+                out.writeBoolean(name != null);
+                if (name != null) {
+                    out.writeUTF(name);
+                }
+            }
+            out.writeUTF(table.table());
+            out.writeUTF(split.kind().name());
+            out.writeBoolean(true);
+            out.writeUTF(java.util.Objects.requireNonNull(split.column()));
+            for (Object bound : java.util.Arrays.asList(split.lower(), split.upper())) {
+                out.writeBoolean(bound != null);
+                if (bound != null) {
+                    out.writeLong((Long) bound);
+                }
+            }
+            if (watermark) {
+                out.writeBoolean(split.watermark() != null);
+                if (split.watermark() != null) {
+                    out.writeLong(split.watermark());
+                }
+            }
+        }
+        return bytes.toByteArray();
     }
 }

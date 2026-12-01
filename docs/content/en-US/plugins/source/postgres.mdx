@@ -95,6 +95,13 @@ schema of the plan. See [type mapping](../../concepts/type-mapping).
   `split.column` is not set). The database orders the cut points and compares the ranges in its
   collation, so with a case- or accent-insensitive collation values it holds equal stay in one split.
   A range of a string column is read again from its start after a restore.
+- With `split.mode: primary-key-chunk` a table is read in chunks of `chunk-size` rows (10,000 by
+  default) along its primary key, which may have several columns of integers or strings. The source
+  does not cut the table in advance: when a reader asks for work it finds the key `chunk-size` rows
+  on (`ORDER BY` the key with an offset) and hands out the chunk up to it, so reading starts at once
+  on tables of any size, and a restored run probes on from the last chunk it handed out. A chunk is
+  compared as a row value, `(a, b) >= (?, ?)`, by the database, and is read again from its start
+  after a restore. A table without a primary key is read in one split.
 - A table without such a column, `split.mode: none` and a `query` are read in one split.
 - With `tables.include` every table is split on its own and the splits of all tables share one
   queue.

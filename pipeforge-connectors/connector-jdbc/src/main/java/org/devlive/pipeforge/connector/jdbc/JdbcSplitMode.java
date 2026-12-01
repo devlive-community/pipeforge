@@ -15,6 +15,11 @@ public enum JdbcSplitMode {
      * the same rows however the values spread; integer or string columns, compared by the source.
      */
     SAMPLING,
+    /**
+     * Chunks of {@code chunk-size} rows along the primary key, of one or more integer or string
+     * columns, probed as readers ask for them; the probing resumes after a restore.
+     */
+    PRIMARY_KEY_CHUNK,
     /** The whole table, or the query, in one split. */
     NONE
 }

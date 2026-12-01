@@ -31,6 +31,7 @@ import org.jspecify.annotations.Nullable;
  * @param tableOptions what {@code table-options} overrides, by the qualified name of the table
  * @param tableOrder in which order the tables are read
  * @param failurePolicy what to do with a table that cannot be read
+ * @param chunkSize rows per chunk of {@code split.mode: primary-key-chunk}
  * @param preCount whether the rows are counted when the run starts instead of taken from statistics
  */
 public record JdbcSourceConfig(
@@ -50,7 +51,8 @@ public record JdbcSourceConfig(
         java.util.Map<String, JdbcTableOptions> tableOptions,
         JdbcTableOrder tableOrder,
         JdbcTableFailurePolicy failurePolicy,
-        boolean preCount)
+        boolean preCount,
+        int chunkSize)
         implements Serializable {
 
     public JdbcSourceConfig {
@@ -126,6 +128,7 @@ public record JdbcSourceConfig(
                         config.getOptional(JdbcOptions.TABLE_OPTIONS).orElse(java.util.Map.of()), node),
                 config.get(JdbcOptions.TABLE_ORDER),
                 config.get(JdbcOptions.TABLE_FAILURE_POLICY),
-                config.get(JdbcOptions.PRE_COUNT));
+                config.get(JdbcOptions.PRE_COUNT),
+                config.get(JdbcOptions.CHUNK_SIZE));
     }
 }
