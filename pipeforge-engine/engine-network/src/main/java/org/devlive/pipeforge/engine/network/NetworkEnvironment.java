@@ -100,6 +100,18 @@ public final class NetworkEnvironment implements AutoCloseable {
     }
 
     /**
+     * Creates the output of a task whose rows may carry large values; they wait for their consumers
+     * in {@code exchange}, the run's exchange directory on this worker.
+     */
+    public ResultPartition createPartition(
+            ResultPartitionId id,
+            int subpartitions,
+            RowCodec codec,
+            java.util.function.Supplier<java.nio.file.Path> exchange) {
+        return partitions.create(id, subpartitions, codec, exchange);
+    }
+
+    /**
      * Creates an input of a task and asks its producers for their data. A channel whose producer
      * is this worker (or {@code null}) reads without the network.
      */

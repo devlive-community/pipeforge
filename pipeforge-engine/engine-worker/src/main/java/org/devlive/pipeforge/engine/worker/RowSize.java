@@ -38,6 +38,8 @@ final class RowSize {
             case null -> 0;
             case String s -> 40 + 2L * s.length();
             case byte[] bytes -> HEADER + bytes.length;
+                // a large value is on disk: the row holds a reference
+            case org.devlive.pipeforge.api.row.LobRef lob -> 64;
             case Row nested -> estimate(nested);
             case BigDecimal decimal -> 48 + decimal.unscaledValue().bitLength() / 8;
             case BigInteger integer -> 40 + integer.bitLength() / 8;

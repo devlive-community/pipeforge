@@ -60,6 +60,8 @@ final class ServerHandler extends SimpleChannelInboundHandler<Frame> {
     private boolean hello;
     private boolean closing;
     private String peer = "a worker";
+    /** The minor protocol version of the consumer; large values go only to 1 and later. */
+    private int peerMinor;
 
     ServerHandler(ResultPartitionManager partitions, String workerId, String token) {
         this.partitions = partitions;
@@ -92,6 +94,7 @@ final class ServerHandler extends SimpleChannelInboundHandler<Frame> {
                     return;
                 }
                 hello = true;
+                peerMinor = Handshake.minor(h.protocolVersion());
                 peer = h.workerId() + " (" + ctx.channel().remoteAddress() + ")";
                 ctx.writeAndFlush(new Frame.Hello(Frame.PROTOCOL_VERSION, workerId, token));
             }
@@ -173,6 +176,20 @@ final class ServerHandler extends SimpleChannelInboundHandler<Frame> {
                 break;
             }
             Buffer buffer = delivery.buffer();
+            if (buffer.kind() == Buffer.Kind.LOB_CHUNK && peerMinor < 1) {
+                // protocol 1.0 has no large values: the channel fails (protocol, section 4.1)
+                buffer.recycle();
+                target.done = true;
+                outbound.remove(target.channel);
+                view.release();
+                PipeForgeException error = PipeForgeException.of(ErrorCode.RPC_VERSION_MISMATCH)
+                        .param("local", Frame.PROTOCOL_VERSION)
+                        .param("remote", "1." + peerMinor + ", which cannot receive large values")
+                        .build();
+                ctx.write(new Frame.ErrorResponse(target.channel, error.code().id(), error.localizedMessage(null)));
+                wrote = true;
+                break;
+            }
             if (!buffer.isEvent()) {
                 target.credit--;
             }

@@ -149,6 +149,23 @@ column; planning warns about it, naming the column.
 - `warn` and `allow` list every affected column among the warnings of the plan.
 - The time zone of `TIMESTAMP_LTZ` is the job's, the same in every task and on every worker.
 
+### Large objects
+
+BLOB, CLOB, `TEXT`, `BYTEA` and large JSON map to `BYTES`, `STRING` and `JSON` like any other text or
+binary column; there is no separate large object type. What differs is how a large value travels:
+
+| Value | In the engine |
+|---|---|
+| Up to `lob.inline-threshold` (1MB) | A plain `String` or `byte[]` in the row |
+| Larger, read by a `lob: streaming` plugin | A `LobRef` in the row; the value is spilled to the worker's disk and counts against the job's disk quota, not its memory |
+| Larger than `lob.max-bytes` (1GB) | A bad row ([`PF-DATA-0007`](../reference/errors#pf-data-0007)) |
+
+- Between tasks a value goes ahead of its row, in chunks over the network, as a file on the same
+  worker ([data exchange](./execution)).
+- A plugin that is not `lob: streaming` gets the whole value in memory, up to `task.max-row-bytes`;
+  the plan warns about such plugins behind a streaming source.
+- A large value cannot be a key: not a split column, a primary key or a key rows are partitioned by.
+
 ### Schema registry
 
 When a run starts on a master with a [metastore](../operations/metastore), the master registers the

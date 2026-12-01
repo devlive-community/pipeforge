@@ -48,8 +48,26 @@ public final class RowCodec {
     /** A decoded row and its event time in milliseconds, if it had one. */
     public record Decoded(Row row, @Nullable Long eventTime) {}
 
+    /** Sends the content of a large value ahead of its row; returns its number on the channel. */
+    @FunctionalInterface
+    public interface LobSender {
+        int send(org.devlive.pipeforge.api.row.LobRef lob);
+    }
+
+    /** The large value a row refers to, from the chunks that arrived before it. */
+    @FunctionalInterface
+    public interface LobReceiver {
+        org.devlive.pipeforge.api.row.LobRef receive(int seq, long length, boolean text);
+    }
+
     static final int EVENT_TIME = 0b100;
+    /** The row refers to large values sent ahead of it (protocol 1.1, section 4.1). */
+    static final int LOBS = 0b1000;
+
     static final long INLINE = 0x80L << 56;
+    /** Marks a value sent ahead of its row while the slots are written. */
+    private static final Object LARGE = new Object();
+
     static final int MAX_INLINE = 7;
     static final int MAX_COMPACT_PRECISION = 18;
     static final int MAX_MICRO_PRECISION = 6;
@@ -79,6 +97,17 @@ public final class RowCodec {
      *     column's type, {@link ErrorCode#VALUE_OUT_OF_RANGE} when it does not fit the type
      */
     public void encode(Row row, @Nullable Long eventTime, RowBuffer out) {
+        encode(row, eventTime, out, null);
+    }
+
+    /**
+     * Appends {@code row} to {@code out}; its large values ({@link
+     * org.devlive.pipeforge.api.row.LobRef}s of text and binary columns) go to {@code lobs} first,
+     * and the row refers to them by number.
+     *
+     * @param lobs where large values go, or {@code null} where none may: a row with one fails
+     */
+    public void encode(Row row, @Nullable Long eventTime, RowBuffer out, @Nullable LobSender lobs) {
         TableLayout table = byTable.get(row.table());
         if (table == null) {
             throw internal("a row of table " + row.table() + ", which is not in the table directory");
@@ -88,17 +117,34 @@ public final class RowCodec {
             throw internal("a row of " + row.arity() + " values for table " + row.table() + " with " + columns.size()
                     + " columns");
         }
+        // the columns whose values are large: sent ahead, referred to by number
+        List<long[]> refs = new ArrayList<>(0);
+        for (int i = 0; i < columns.size(); i++) {
+            if (row.get(i) instanceof org.devlive.pipeforge.api.row.LobRef lob) {
+                DataType type = columns.get(i).type();
+                String name = columns.get(i).name();
+                switch (type.root()) {
+                    case STRING, JSON, BYTES -> {}
+                    default -> throw typeConversion(name, type, "a large value");
+                }
+                if (lobs == null) {
+                    throw internal("a large value in column " + name + " where none can be sent");
+                }
+                refs.add(new long[] {i, lobs.send(lob), lob.length()});
+            }
+        }
         scratch.clear();
-        scratch.writeByte(kind(row.kind()) | (eventTime == null ? 0 : EVENT_TIME));
+        scratch.writeByte(kind(row.kind()) | (eventTime == null ? 0 : EVENT_TIME) | (refs.isEmpty() ? 0 : LOBS));
         scratch.writeVarint(table.id());
         writeSlots(
                 scratch,
                 0,
                 columns.size(),
                 i -> columns.get(i).type(),
-                row::get,
+                i -> row.get(i) instanceof org.devlive.pipeforge.api.row.LobRef ? LARGE : row.get(i),
                 i -> columns.get(i).name(),
-                eventTime);
+                eventTime,
+                refs);
         out.writeVarint(scratch.size());
         out.writeBuffer(scratch);
     }
@@ -114,7 +160,8 @@ public final class RowCodec {
             IntFunction<DataType> types,
             IntFunction<@Nullable Object> values,
             IntFunction<String> names,
-            @Nullable Long eventTime) {
+            @Nullable Long eventTime,
+            List<long[]> refs) {
         int bitmap = buf.size();
         buf.skip((count + 7) / 8);
         int fixed = buf.size();
@@ -122,9 +169,21 @@ public final class RowCodec {
         if (eventTime != null) {
             buf.writeLong(eventTime);
         }
+        if (!refs.isEmpty()) {
+            // column, number on the channel and length of each large value; their slots stay 0
+            buf.writeVarint(refs.size());
+            for (long[] ref : refs) {
+                buf.writeVarint(ref[0]);
+                buf.writeVarint(ref[1]);
+                buf.writeLong(ref[2]);
+            }
+        }
         for (int i = 0; i < count; i++) {
             Object value = values.apply(i);
             DataType type = types.apply(i);
+            if (value == LARGE) {
+                continue;
+            }
             if (value == null) {
                 buf.orByte(bitmap + i / 8, 1 << (i % 8));
                 continue;
@@ -185,7 +244,8 @@ public final class RowCodec {
                         i -> fields.get(i).type(),
                         nested::get,
                         i -> column + "." + fields.get(i).name(),
-                        null);
+                        null,
+                        List.of());
                 yield ref(start - base, buf.size() - start);
             }
             case NULL -> throw typeConversion(
@@ -196,7 +256,7 @@ public final class RowCodec {
     private static void writeArray(RowBuffer buf, DataType element, List<?> list, String column) {
         int start = buf.size();
         buf.writeVarint(list.size());
-        writeSlots(buf, start, list.size(), i -> element, list::get, i -> column, null);
+        writeSlots(buf, start, list.size(), i -> element, list::get, i -> column, null, List.of());
     }
 
     /** Microseconds in the slot (p ≤ 6), or microseconds and the nanoseconds within them. */
@@ -285,12 +345,22 @@ public final class RowCodec {
      *     table
      */
     public Decoded decode(ByteBuffer in) {
+        return decode(in, null);
+    }
+
+    /**
+     * Reads the row at the position of {@code in} and moves past it; its large values come from
+     * {@code lobs}.
+     *
+     * @param lobs the large values that arrived, or {@code null} where none may
+     */
+    public Decoded decode(ByteBuffer in, @Nullable LobReceiver lobs) {
         try {
             int length = Varint.readInt(in);
             ByteBuffer row = in.slice(in.position(), length);
             in.position(in.position() + length);
             int header = row.get() & 0xFF;
-            if ((header & ~(EVENT_TIME | 0b11)) != 0) {
+            if ((header & ~(EVENT_TIME | LOBS | 0b11)) != 0) {
                 throw new IllegalArgumentException("unknown bits in row header " + Integer.toBinaryString(header));
             }
             int id = Varint.readInt(row);
@@ -302,8 +372,27 @@ public final class RowCodec {
             boolean hasTime = (header & EVENT_TIME) != 0;
             Slots slots = new Slots(row, 0, row.position(), columns.size());
             Object[] values = new Object[columns.size()];
+            boolean[] large = new boolean[values.length];
+            if ((header & LOBS) != 0) {
+                if (lobs == null) {
+                    throw new IllegalArgumentException("a row with large values where none may arrive");
+                }
+                ByteBuffer refs = row.duplicate().position(slots.end + (hasTime ? 8 : 0));
+                int count = Varint.readInt(refs);
+                for (int k = 0; k < count; k++) {
+                    int column = Varint.readInt(refs);
+                    int seq = Varint.readInt(refs);
+                    long bytes = refs.getLong();
+                    DataType type = columns.get(column).type();
+                    values[column] =
+                            lobs.receive(seq, bytes, type.root() != org.devlive.pipeforge.api.type.TypeRoot.BYTES);
+                    large[column] = true;
+                }
+            }
             for (int i = 0; i < values.length; i++) {
-                values[i] = slots.read(i, columns.get(i).type(), table.table());
+                if (!large[i]) {
+                    values[i] = slots.read(i, columns.get(i).type(), table.table());
+                }
             }
             Long eventTime = hasTime ? row.getLong(slots.end) : null;
             return new Decoded(GenericRow.ofKind(table.table(), kind(header & 0b11), values), eventTime);
@@ -318,9 +407,14 @@ public final class RowCodec {
 
     /** Reads all rows from the position of {@code in} to its limit. */
     public List<Decoded> decodeAll(ByteBuffer in) {
+        return decodeAll(in, null);
+    }
+
+    /** Reads all rows from the position of {@code in} to its limit, their large values from {@code lobs}. */
+    public List<Decoded> decodeAll(ByteBuffer in, @Nullable LobReceiver lobs) {
         List<Decoded> rows = new ArrayList<>();
         while (in.hasRemaining()) {
-            rows.add(decode(in));
+            rows.add(decode(in, lobs));
         }
         return rows;
     }

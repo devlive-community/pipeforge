@@ -7,6 +7,8 @@
 package org.devlive.pipeforge.engine.network.partition;
 
 import java.util.ArrayDeque;
+import org.devlive.pipeforge.common.error.ErrorCode;
+import org.devlive.pipeforge.common.error.PipeForgeException;
 import org.devlive.pipeforge.engine.network.NetworkEvent;
 import org.devlive.pipeforge.engine.network.buffer.Buffer;
 import org.jspecify.annotations.Nullable;
@@ -30,6 +32,10 @@ final class ResultSubpartition {
     private long creditWaitNanos;
 
     private long waitingSince;
+    /** The large value a remote consumer is being sent, chunk by chunk; guarded by this. */
+    private java.io.@Nullable InputStream streaming;
+
+    private int streamingSeq;
 
     ResultSubpartition(ResultPartition parent, int index) {
         this.parent = parent;
@@ -166,6 +172,7 @@ final class ResultSubpartition {
             released = true;
             finished.forEach(Buffer::recycle);
             finished.clear();
+            closeStreaming();
             if (current != null) {
                 current.recycle();
                 current = null;
@@ -186,6 +193,48 @@ final class ResultSubpartition {
         parent.subpartitionDone();
     }
 
+    private synchronized void closeStreaming() {
+        java.io.InputStream open = streaming;
+        streaming = null;
+        if (open != null) {
+            try {
+                open.close();
+            } catch (java.io.IOException e) {
+                // the file goes with the buffer that names it
+            }
+        }
+    }
+
+    /**
+     * The next chunk of the large value at the head, for a consumer over the network: the head
+     * names a file, whose content goes in chunks of a buffer each; the last takes the head off and
+     * deletes the file. Called holding this.
+     */
+    private synchronized SubpartitionView.Delivery chunk(Buffer head) throws java.io.IOException {
+        if (streaming == null) {
+            LobChunks.Chunk chunk = LobChunks.parse(head.content());
+            streamingSeq = chunk.seq();
+            streaming = java.nio.file.Files.newInputStream(
+                    parent.exchangeDirectory().resolve(java.util.Objects.requireNonNull(chunk.file())));
+        }
+        byte[] data = new byte[Math.max(1, parent.bufferSize() - LobChunks.OVERHEAD)];
+        int read = java.util.Objects.requireNonNull(streaming).readNBytes(data, 0, data.length);
+        boolean last = read < data.length;
+        Buffer piece = LobChunks.data(streamingSeq, last, data, read);
+        if (!last) {
+            return new SubpartitionView.Delivery(piece, backlog, false);
+        }
+        closeStreaming();
+        finished.poll();
+        head.recycle();
+        backlog--;
+        boolean end = ended && finished.isEmpty();
+        if (end) {
+            consumed = true;
+        }
+        return new SubpartitionView.Delivery(piece, backlog, end);
+    }
+
     private static void run(@Nullable Runnable listener) {
         if (listener != null) {
             listener.run();
@@ -196,6 +245,7 @@ final class ResultSubpartition {
         @Override
         public @Nullable Delivery poll(boolean data) {
             Delivery delivery;
+            Exception failed = null;
             synchronized (ResultSubpartition.this) {
                 Buffer head = finished.peek();
                 if (head == null || (!head.isEvent() && !data)) {
@@ -205,21 +255,37 @@ final class ResultSubpartition {
                     }
                     return null;
                 }
-                finished.poll();
-                if (!head.isEvent()) {
-                    backlog--;
-                    if (waitingSince != 0) {
-                        creditWaitNanos += System.nanoTime() - waitingSince;
-                        waitingSince = 0;
+                if (!head.isEvent() && waitingSince != 0) {
+                    creditWaitNanos += System.nanoTime() - waitingSince;
+                    waitingSince = 0;
+                }
+                if (remote && head.kind() == Buffer.Kind.LOB_CHUNK) {
+                    try {
+                        delivery = chunk(head);
+                    } catch (java.io.IOException | RuntimeException e) {
+                        delivery = null;
+                        failed = e;
                     }
+                } else {
+                    finished.poll();
+                    if (!head.isEvent()) {
+                        backlog--;
+                    }
+                    boolean last = ended && finished.isEmpty();
+                    if (last) {
+                        consumed = true;
+                    }
+                    delivery = new Delivery(head, backlog, last);
                 }
-                boolean last = ended && finished.isEmpty();
-                if (last) {
-                    consumed = true;
-                }
-                delivery = new Delivery(head, backlog, last);
             }
-            if (delivery.last()) {
+            if (failed != null) {
+                parent.fail(PipeForgeException.of(ErrorCode.INTERNAL)
+                        .param("detail", "cannot send a large value over the network: " + failed.getMessage())
+                        .cause(failed)
+                        .build());
+                return null;
+            }
+            if (delivery != null && delivery.last()) {
                 countDone();
             }
             return delivery;

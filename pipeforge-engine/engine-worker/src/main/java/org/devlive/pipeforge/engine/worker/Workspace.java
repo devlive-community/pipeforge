@@ -139,6 +139,20 @@ public final class Workspace {
         return base.resolve(safe(run));
     }
 
+    /**
+     * The exchange directory of run {@code run}: large values wait here between the tasks of the
+     * run on this worker, so that one outlives the task that sent it. Deleted with the run's
+     * directory.
+     */
+    Path exchange(String run) {
+        Path directory = runDirectory(run).resolve("_exchange");
+        try {
+            return Files.createDirectories(directory);
+        } catch (IOException e) {
+            throw new UncheckedIOException("cannot create the exchange directory " + directory, e);
+        }
+    }
+
     /** Deletes the directory of a task that ended. */
     void taskEnded(ExecutionAttemptId task) {
         failed.remove(task);

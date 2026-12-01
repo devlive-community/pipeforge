@@ -51,10 +51,46 @@ final class NetworkInput {
     /** Barriers up to this checkpoint are of checkpoints that ended: they are dropped. */
     private long done;
 
+    /** A large value that arrived ahead of its row: a file of the task and its length. */
+    private record Arrived(java.nio.file.Path file, long length) {}
+
+    /** The large values that arrived and wait for their rows, by channel and number. */
+    private final java.util.Map<Long, Arrived> lobs = new java.util.HashMap<>();
+
+    /** The large values arriving over the network, chunk by chunk, by channel and number. */
+    private final java.util.Map<Long, java.nio.channels.FileChannel> arriving = new java.util.HashMap<>();
+
+    private final java.util.Map<Long, java.nio.file.Path> arrivingFiles = new java.util.HashMap<>();
+    private final java.util.function.Supplier<java.nio.file.Path> exchange;
+    private final java.util.function.Supplier<java.nio.file.Path> directory;
+
+    /** For tests: no large values arrive. */
+    NetworkInput(NetworkEnvironment network, TaskDeployment deployment, List<CatalogTable> tables) {
+        this(
+                network,
+                deployment,
+                tables,
+                () -> {
+                    throw new IllegalStateException("no exchange directory");
+                },
+                () -> {
+                    throw new IllegalStateException("no work directory");
+                });
+    }
+
     /**
      * @param tables the tables the first node reads; the producer numbers them in the same order
+     * @param exchange the run's exchange directory, where producers of this worker leave large values
+     * @param directory the task's own directory, where large values that arrived are kept
      */
-    NetworkInput(NetworkEnvironment network, TaskDeployment deployment, List<CatalogTable> tables) {
+    NetworkInput(
+            NetworkEnvironment network,
+            TaskDeployment deployment,
+            List<CatalogTable> tables,
+            java.util.function.Supplier<java.nio.file.Path> exchange,
+            java.util.function.Supplier<java.nio.file.Path> directory) {
+        this.exchange = exchange;
+        this.directory = directory;
         if (deployment.inputs().size() != 1) {
             throw PipeForgeException.of(ErrorCode.TOPOLOGY_UNSUPPORTED)
                     .param("node", deployment.chain().head().id())
@@ -130,13 +166,74 @@ final class NetworkInput {
                 // the end of a bounded input: the end of every channel follows
                 return PollStatus.MORE_AVAILABLE;
             }
-            for (RowCodec.Decoded row : codec.decodeAll(buffer.content())) {
+            if (buffer.kind() == Buffer.Kind.LOB_CHUNK) {
+                chunk(arrived.channel(), buffer);
+                return PollStatus.MORE_AVAILABLE;
+            }
+            int channel = arrived.channel();
+            for (RowCodec.Decoded row : codec.decodeAll(buffer.content(), (seq, length, text) -> {
+                Arrived value = lobs.remove(key(channel, seq));
+                if (value == null) {
+                    throw new IllegalArgumentException(
+                            "large value " + seq + " of channel " + channel + " did not arrive before its row");
+                }
+                return org.devlive.pipeforge.api.row.LobRef.ofFile(value.file(), value.length(), text);
+            })) {
                 next.row(row.row());
             }
         } finally {
             buffer.recycle();
         }
         return PollStatus.MORE_AVAILABLE;
+    }
+
+    private static long key(int channel, int seq) {
+        return ((long) channel << 32) | (seq & 0xFFFF_FFFFL);
+    }
+
+    /**
+     * A chunk of a large value: from a producer of this worker the file it left in the exchange
+     * directory, moved into the task's directory; from one over the network a piece, appended to
+     * a file of the task until the last.
+     */
+    private void chunk(int channel, Buffer buffer) {
+        org.devlive.pipeforge.engine.network.partition.LobChunks.Chunk chunk =
+                org.devlive.pipeforge.engine.network.partition.LobChunks.parse(buffer.content());
+        long key = key(channel, chunk.seq());
+        try {
+            if (chunk.file() != null) {
+                java.nio.file.Path source = exchange.get().resolve(chunk.file());
+                java.nio.file.Path target =
+                        java.nio.file.Files.createDirectories(directory.get()).resolve(chunk.file());
+                java.nio.file.Files.move(source, target, java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+                lobs.put(key, new Arrived(target, java.nio.file.Files.size(target)));
+                return;
+            }
+            java.nio.channels.FileChannel file = arriving.get(key);
+            if (file == null) {
+                java.nio.file.Path created = java.nio.file.Files.createTempFile(
+                        java.nio.file.Files.createDirectories(directory.get()), "lob-", ".bin");
+                file = java.nio.channels.FileChannel.open(created, java.nio.file.StandardOpenOption.WRITE);
+                arriving.put(key, file);
+                arrivingFiles.put(key, created);
+            }
+            java.nio.ByteBuffer data = java.util.Objects.requireNonNull(chunk.data());
+            while (data.hasRemaining()) {
+                file.write(data);
+            }
+            if (chunk.last()) {
+                long length = file.size();
+                file.close();
+                arriving.remove(key);
+                lobs.put(key, new Arrived(java.util.Objects.requireNonNull(arrivingFiles.remove(key)), length));
+            }
+        } catch (java.io.IOException e) {
+            throw PipeForgeException.of(ErrorCode.INTERNAL)
+                    .param("detail", "cannot keep a large value that arrived: " + e.getMessage())
+                    .cause(e)
+                    .scope(ErrorScope.node(node))
+                    .build();
+        }
     }
 
     private void barrier(int channel, NetworkEvent.CheckpointBarrier barrier) {
@@ -211,5 +308,26 @@ final class NetworkInput {
 
     void close() {
         gate.close();
+        // values whose rows never came: the task's directory goes too, but not until the task ends
+        for (java.nio.channels.FileChannel file : arriving.values()) {
+            try {
+                file.close();
+            } catch (java.io.IOException e) {
+                // deleted below
+            }
+        }
+        arriving.clear();
+        arrivingFiles.values().forEach(NetworkInput::delete);
+        arrivingFiles.clear();
+        lobs.values().forEach(value -> delete(value.file()));
+        lobs.clear();
+    }
+
+    private static void delete(java.nio.file.Path file) {
+        try {
+            java.nio.file.Files.deleteIfExists(file);
+        } catch (java.io.IOException e) {
+            // the task's directory goes when the task ends
+        }
     }
 }

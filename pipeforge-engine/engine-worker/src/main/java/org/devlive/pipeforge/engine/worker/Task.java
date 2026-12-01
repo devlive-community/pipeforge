@@ -145,6 +145,14 @@ final class Task implements Runnable {
         return local.directory(deployment.id(), node);
     }
 
+    private java.nio.file.Path exchangeDirectory() {
+        Workspace local = workspace;
+        if (local == null) {
+            throw new UnsupportedOperationException("Task " + deployment.id() + " has no work directory");
+        }
+        return local.exchange(deployment.id().runId());
+    }
+
     /** Where the states of this task's checkpoints are written; set before {@link #start}. */
     void uploader(StateUploader uploader) {
         this.uploader = uploader;
@@ -339,7 +347,8 @@ final class Task implements Runnable {
                     memory,
                     started,
                     dirty,
-                    this::workDirectory);
+                    this::workDirectory,
+                    this::exchangeDirectory);
             chain = operators;
             if (cancelled) {
                 throw new CancelledException();

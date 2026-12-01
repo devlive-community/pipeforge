@@ -46,11 +46,30 @@ public final class ResultPartitionManager {
      * buffers of an input.
      */
     public ResultPartition create(ResultPartitionId id, int subpartitions, RowCodec codec) {
+        return create(id, subpartitions, codec, null);
+    }
+
+    /**
+     * Creates and registers the output of a task whose rows may carry large values, which wait for
+     * their consumers in {@code exchange}: the run's exchange directory on this worker.
+     */
+    public ResultPartition create(
+            ResultPartitionId id,
+            int subpartitions,
+            RowCodec codec,
+            java.util.function.@org.jspecify.annotations.Nullable Supplier<java.nio.file.Path> exchange) {
         int min = subpartitions + 1;
         int max = Math.max(min, subpartitions * options.buffersPerChannel() + options.floatingBuffersPerGate());
         LocalBufferPool local = pool.createLocalPool("the output " + id, min, max);
         ResultPartition partition = new ResultPartition(
-                id, subpartitions, local, codec, options.bufferSize(), options.maxRowBytes(), () -> remove(id));
+                id,
+                subpartitions,
+                local,
+                codec,
+                options.bufferSize(),
+                options.maxRowBytes(),
+                () -> remove(id),
+                exchange);
         List<CompletableFuture<ResultPartition>> requests;
         synchronized (this) {
             if (partitions.putIfAbsent(id, partition) != null) {

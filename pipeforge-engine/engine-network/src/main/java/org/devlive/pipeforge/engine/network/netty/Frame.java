@@ -17,7 +17,10 @@ public sealed interface Frame {
 
     int MAGIC = 0x5046;
     int VERSION = 1;
-    String PROTOCOL_VERSION = "1.0";
+    String PROTOCOL_VERSION = "1.1";
+    /** The minor version this side speaks: 1 sends large values in {@code LOB_CHUNK} buffers. */
+    int MINOR = 1;
+
     int HEADER = 8;
 
     int HELLO = 0x00;

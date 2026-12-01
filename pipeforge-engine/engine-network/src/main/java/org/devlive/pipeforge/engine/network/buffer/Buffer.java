@@ -10,14 +10,19 @@ import java.nio.ByteBuffer;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * A network buffer: rows (DATA) or one event (EVENT). Its memory comes from a pool and goes back
+ * A network buffer: rows (DATA), one event (EVENT) or a piece of a large value (LOB_CHUNK). Its memory comes from a pool and goes back
  * there when the buffer is recycled; an oversized buffer for one large row has no pool.
  */
 public final class Buffer {
 
     public enum Kind {
         DATA,
-        EVENT
+        EVENT,
+        /**
+         * A piece of a large value, sent before the row that refers to it (protocol 1.1, section
+         * 4.1); it takes credit like data.
+         */
+        LOB_CHUNK
     }
 
     /** Takes the memory of a recycled buffer back. */

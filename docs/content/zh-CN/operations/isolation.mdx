@@ -13,6 +13,10 @@ Source 读取的每一行都按它在内存中的估算大小计量——对象�
 `task.max-row-bytes`（默认 64MB）的行会让它的作业以 [`PF-DATA-0007`](../reference/errors#pf-data-0007) 失败，错误中给出节点、
 表、大小和上限。被 Transform 变大的行在进入写缓冲之前会再检查一次；发给其他 Task 的行按编码后的大小检查。
 
+`lob: streaming` 的 Reader 读取的、大于 `lob.inline-threshold`（1MB）的文本或二进制值会溢写到 Task 的工作目录：行中只保存几个字节的引用，
+该值计入作业的磁盘配额而不是单行上限。大于 `lob.max-bytes`（1GB）的值按坏行处理（[`PF-DATA-0007`](../reference/errors#pf-data-0007)）。
+这样的值到达不是 `lob: streaming` 的插件之前，会被完整读入内存，并先按 `task.max-row-bytes` 检查该行。
+
 目前整个作业失败；同一 Worker 上的其他作业继续运行。可以跳过或单独保存这类行的坏行策略会在后续版本中提供。
 
 ## Task 内存
@@ -33,6 +37,8 @@ Source 读取的每一行都按它在内存中的估算大小计量——对象�
 |---|---|---|
 | `worker.memory.task` | 扣除网络内存后剩余堆的一半，按 Slot 平分，不少于 16MB | 一个 Task 为 Sink 保留的行最多占用的内存 |
 | `task.max-row-bytes` | `64MB` | 单行大小上限 |
+| `lob.inline-threshold` | `1MB` | 流式 Reader 在内存中保留的最大值 |
+| `lob.max-bytes` | `1GB` | 单个值的大小上限 |
 | `worker.memory.network` | 堆的 10%，64MB 到 1GB | 所有 Task 的网络缓冲 |
 
 本地运行（`pipeforge run --local`）检查单行大小，但不限制 Task 内存。

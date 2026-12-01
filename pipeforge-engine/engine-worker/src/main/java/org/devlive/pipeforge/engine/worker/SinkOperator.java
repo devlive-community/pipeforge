@@ -157,7 +157,21 @@ final class SinkOperator implements ChainOutput {
 
     @Override
     public void row(Row row) {
-        accept(row);
+        if (Lobs.streams(node)) {
+            accept(row);
+            return;
+        }
+        Row inline;
+        try {
+            inline = Lobs.inline(row, memory.limits().maxRowBytes(), node.id());
+        } catch (PipeForgeException e) {
+            metrics.rowsIn.increment();
+            if (dirty.skipped(e, row, node.id(), metrics)) {
+                return;
+            }
+            throw e;
+        }
+        accept(inline);
     }
 
     @Override

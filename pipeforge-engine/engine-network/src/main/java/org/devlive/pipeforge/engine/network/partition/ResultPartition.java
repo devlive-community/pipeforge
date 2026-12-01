@@ -52,6 +52,10 @@ public final class ResultPartition {
     private long buffers;
     /** Bytes of rows written for each subpartition. */
     private final long[] written;
+    /** The number of the next large value of each subpartition. */
+    private final int[] lobSeq;
+    /** Where large values wait for their consumers: the run's exchange directory, or null for none. */
+    private final java.util.function.@Nullable Supplier<java.nio.file.Path> exchange;
 
     ResultPartition(
             ResultPartitionId id,
@@ -61,7 +65,21 @@ public final class ResultPartition {
             int bufferSize,
             int maxRowBytes,
             Runnable onDone) {
+        this(id, subpartitions, pool, codec, bufferSize, maxRowBytes, onDone, null);
+    }
+
+    ResultPartition(
+            ResultPartitionId id,
+            int subpartitions,
+            LocalBufferPool pool,
+            RowCodec codec,
+            int bufferSize,
+            int maxRowBytes,
+            Runnable onDone,
+            java.util.function.@Nullable Supplier<java.nio.file.Path> exchange) {
         this.id = id;
+        this.exchange = exchange;
+        this.lobSeq = new int[subpartitions];
         this.subpartitions = new ResultSubpartition[subpartitions];
         this.written = new long[subpartitions];
         for (int i = 0; i < subpartitions; i++) {
@@ -82,6 +100,10 @@ public final class ResultPartition {
         return subpartitions.length;
     }
 
+    int bufferSize() {
+        return bufferSize;
+    }
+
     /**
      * Writes a row to a subpartition, waiting for a buffer when all are in use.
      *
@@ -93,7 +115,7 @@ public final class ResultPartition {
             throws InterruptedException {
         check();
         scratch.clear();
-        codec.encode(row, eventTime, scratch);
+        codec.encode(row, eventTime, scratch, exchange == null ? null : lob -> sendLob(subpartition, lob));
         int size = scratch.size();
         if (size > maxRowBytes) {
             throw PipeForgeException.of(ErrorCode.ROW_TOO_LARGE)
@@ -138,6 +160,59 @@ public final class ResultPartition {
             }
             throw new IllegalStateException("a row of " + size + " bytes does not fit an empty buffer");
         }
+    }
+
+    /**
+     * Queues a large value for a subpartition ahead of the row that refers to it: a file of the
+     * exchange directory of its own (a link to the value's file, or a copy), named by a file chunk.
+     * A consumer in the worker takes the file; one over the network gets its content in chunks.
+     */
+    private int sendLob(int subpartition, org.devlive.pipeforge.api.row.LobRef lob) {
+        int seq = lobSeq[subpartition]++;
+        java.nio.file.Path directory =
+                java.util.Objects.requireNonNull(exchange).get();
+        String name = id.vertexId().replaceAll("[^A-Za-z0-9._-]", "_") + "-" + java.util.UUID.randomUUID() + ".lob";
+        java.nio.file.Path file = directory.resolve(name);
+        try {
+            java.nio.file.Files.createDirectories(directory);
+            java.nio.file.Path source = lob.file();
+            boolean linked = false;
+            if (source != null) {
+                try {
+                    java.nio.file.Files.createLink(file, source);
+                    linked = true;
+                } catch (UnsupportedOperationException | java.io.IOException e) {
+                    // another file system, or no hard links: copied below
+                }
+            }
+            if (!linked) {
+                try (java.io.InputStream in = lob.open()) {
+                    java.nio.file.Files.copy(in, file);
+                }
+            }
+        } catch (java.io.IOException e) {
+            LobChunks.delete(file);
+            throw PipeForgeException.of(ErrorCode.INTERNAL)
+                    .param("detail", "cannot pass a large value of " + lob.length() + " bytes on: " + e.getMessage())
+                    .cause(e)
+                    .build();
+        }
+        lobBytes += lob.length();
+        subpartitions[subpartition].add(LobChunks.file(seq, directory, name));
+        return seq;
+    }
+
+    private long lobBytes;
+
+    /** The exchange directory, for a view that streams a file to a consumer over the network. */
+    java.nio.file.Path exchangeDirectory() {
+        return java.util.Objects.requireNonNull(exchange, "no exchange directory")
+                .get();
+    }
+
+    /** Bytes of large values passed on. */
+    public long lobBytes() {
+        return lobBytes;
     }
 
     /** Puts an event into one subpartition, after the rows written before it. */

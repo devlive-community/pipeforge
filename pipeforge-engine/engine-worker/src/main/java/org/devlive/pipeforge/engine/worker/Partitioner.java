@@ -93,6 +93,8 @@ abstract class Partitioner {
         private final List<String> keys;
         private final Map<TableId, CatalogTable> tables = new HashMap<>();
         private final Map<TableId, int[]> positions = new HashMap<>();
+        /** Tables without a key, hashed by all their columns. */
+        private final java.util.Set<TableId> whole = new java.util.HashSet<>();
 
         Hash(int subpartitions, List<String> keys, List<CatalogTable> tables) {
             super(subpartitions);
@@ -104,8 +106,14 @@ abstract class Partitioner {
         void route(Row row, IntConsumer target) {
             int[] columns = positions.computeIfAbsent(row.table(), this::positions);
             int hash = keys.isEmpty() ? table(row.table()) : 0;
+            boolean all = whole.contains(row.table());
             for (int column : columns) {
-                hash = 31 * hash + value(row.get(column));
+                Object value = row.get(column);
+                // hashed by all its columns: a large value counts by its length; as a key it fails
+                hash = 31 * hash
+                        + (all && value instanceof org.devlive.pipeforge.api.row.LobRef lob
+                                ? Long.hashCode(lob.length())
+                                : value(value));
             }
             target.accept(Math.floorMod(mix(hash), subpartitions));
         }
@@ -119,6 +127,7 @@ abstract class Partitioner {
             }
             List<String> names = !keys.isEmpty() ? keys : !table.primaryKey().isEmpty() ? table.primaryKey() : null;
             if (names == null) {
+                whole.add(id);
                 int[] all = new int[table.columns().size()];
                 Arrays.setAll(all, i -> i);
                 return all;
@@ -145,6 +154,13 @@ abstract class Partitioner {
         return switch (value) {
             case null -> 0;
             case byte[] bytes -> Arrays.hashCode(bytes);
+            case org.devlive.pipeforge.api.row.LobRef lob -> throw PipeForgeException.of(ErrorCode.TOPOLOGY_UNSUPPORTED)
+                    .param("node", "the data exchange")
+                    .param(
+                            "reason",
+                            "a large value of " + lob.length() + " bytes is part of the key rows are partitioned by;"
+                                    + " large values cannot be keys")
+                    .build();
             case BigDecimal decimal -> decimal.signum() == 0
                     ? 0
                     : decimal.stripTrailingZeros().hashCode();

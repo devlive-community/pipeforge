@@ -63,6 +63,9 @@ final class OperatorChain {
     // set on the task thread when the chain opens, read by the metrics reporter
     private volatile @Nullable NetworkOutput outputs;
     private volatile @Nullable NetworkInput input;
+    private final java.util.function.Function<String, java.nio.file.Path> work;
+    /** The run's exchange directory, where large values wait between its tasks on this worker. */
+    private final java.util.function.Supplier<java.nio.file.Path> exchange;
 
     OperatorChain(
             TaskDeployment deployment,
@@ -74,8 +77,11 @@ final class OperatorChain {
             TaskMemory memory,
             PluginThreads threads,
             DirtyRows dirty,
-            java.util.function.Function<String, java.nio.file.Path> work) {
+            java.util.function.Function<String, java.nio.file.Path> work,
+            java.util.function.Supplier<java.nio.file.Path> exchange) {
         this.dirty = dirty;
+        this.work = work;
+        this.exchange = exchange;
         this.memory = memory;
         this.deployment = deployment;
         this.chain = deployment.chain();
@@ -113,8 +119,14 @@ final class OperatorChain {
         for (int i = nodes.size() - 1; i >= 0; i--) {
             PlannedNode node = nodes.get(i);
             if (node.kind() == NodeKind.TRANSFORM) {
-                TransformOperator transform =
-                        new TransformOperator(node, call(node, scope), next, clock, i + offset, dirty);
+                TransformOperator transform = new TransformOperator(
+                        node,
+                        call(node, scope),
+                        next,
+                        clock,
+                        i + offset,
+                        dirty,
+                        memory.limits().maxRowBytes());
                 reversed.add(transform);
                 next = transform;
             }
@@ -135,7 +147,8 @@ final class OperatorChain {
                     master,
                     threads,
                     work,
-                    sourceMetrics.tables);
+                    sourceMetrics.tables,
+                    memory.limits());
             output = new ChainReaderOutput(next, sourceMetrics, memory, node.id(), dirty, throttle);
         } else {
             source = null;
@@ -187,7 +200,7 @@ final class OperatorChain {
         if (!chain.hasSink()) {
             int slot = chain.nodes().size() + (chain.hasSource() ? 0 : 1);
             NetworkOutput created = new NetworkOutput(
-                    network(), deployment.id(), chain, chain.tail().outputTables(), cancelled, clock, slot);
+                    network(), deployment.id(), chain, chain.tail().outputTables(), cancelled, clock, slot, exchange);
             outputs = created;
             if (deferred != null) {
                 deferred.target = created;
@@ -218,7 +231,9 @@ final class OperatorChain {
                     restored(restore, chain.head().id(), "source", states),
                     again && writer != null && writer.keepsProgress() ? writer::recordedProgress : null);
         } else {
-            input = new NetworkInput(network(), deployment, chain.head().inputTables());
+            String head = chain.head().id();
+            input = new NetworkInput(
+                    network(), deployment, chain.head().inputTables(), exchange, () -> work.apply(head));
         }
         memory.network(() -> {
             NetworkOutput out = outputs;

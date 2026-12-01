@@ -311,7 +311,8 @@ class RowCodecTest {
         RowCodec codec = codec(SMALL, List.of(INT32(), STRING()));
         String slots = " 00 00 00 00 00 00 00 07 82 68 69 00 00 00 00 00";
         assertMalformed(codec, "14 00 05 00" + slots, "");
-        assertMalformed(codec, "13 08 05 00" + slots, "unknown bits in row header 1000");
+        assertMalformed(codec, "13 10 05 00" + slots, "unknown bits in row header 10000");
+        assertMalformed(codec, "13 08 05 00" + slots, "a row with large values where none may arrive");
         assertMalformed(codec, "13 00 06 00" + slots, "table 6 is not in the table directory");
         assertMalformed(codec, "0b 00 05 00 00 00 00 00 00 00 00 07", "end after the row");
         assertMalformed(
@@ -334,5 +335,33 @@ class RowCodecTest {
         assertMalformed(arrays, "0d 00 05 00 00 00 00 0b 00 00 00 02 05 00", "end after the row");
         RowCodec nulls = codec(SMALL, List.of(DataTypes.NULL()));
         assertMalformed(nulls, "0b 00 05 00 00 00 00 00 00 00 00 00", "a value in a column of type NULL");
+    }
+
+    @Test
+    void sendsLargeValuesAheadAndRefersToThemByNumber() {
+        RowCodec codec = codec(SMALL, List.of(INT32(), STRING(), org.devlive.pipeforge.api.type.DataTypes.BYTES()));
+        var text = org.devlive.pipeforge.api.row.LobRef.of("a long text".getBytes(), true);
+        var bytes = org.devlive.pipeforge.api.row.LobRef.of(new byte[] {1, 2, 3}, false);
+        List<org.devlive.pipeforge.api.row.LobRef> sent = new ArrayList<>();
+        RowBuffer out = new RowBuffer(64);
+        codec.encode(GenericRow.of(SMALL, 7, text, bytes), 99L, out, lob -> {
+            sent.add(lob);
+            return sent.size() + 9;
+        });
+        assertThat(sent).containsExactly(text, bytes);
+
+        List<String> received = new ArrayList<>();
+        RowCodec.Decoded decoded = codec.decode(ByteBuffer.wrap(out.toByteArray()), (seq, length, isText) -> {
+            received.add(seq + ":" + length + ":" + isText);
+            return sent.get(seq - 10);
+        });
+        assertThat(received).containsExactly("10:11:true", "11:3:false");
+        assertThat(decoded.eventTime()).isEqualTo(99L);
+        assertThat(decoded.row().get(0)).isEqualTo(7);
+        assertThat(decoded.row().get(1)).isSameAs(text);
+        assertThat(decoded.row().get(2)).isSameAs(bytes);
+
+        assertThatThrownBy(() -> codec.encode(GenericRow.of(SMALL, 7, text, null), null, new RowBuffer(64)))
+                .hasMessageContaining("a large value in column");
     }
 }

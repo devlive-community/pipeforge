@@ -145,9 +145,10 @@ class FrameCodecTest {
         assertThat(refusal("50460100" + "00000002" + "05" + "61", 64).getMessage())
                 .contains("a string of 5 bytes in 1");
         String response = "50460102" + "00000013" + "0102030405060708090a0b0c0d0e0f10" + "00" + "00";
-        assertThat(refusal(response.replace("00000013", "00000014") + "02" + "00", 64)
+        assertThat(refusal(response.replace("00000013", "00000014") + "03" + "00", 64)
                         .getMessage())
-                .contains("buffer type 2");
+                .as("2 is LOB_CHUNK from protocol 1.1")
+                .contains("buffer type 3");
         assertThat(refusal(response.replace("00000013", "00000014") + "00" + "01", 64)
                         .getMessage())
                 .contains("buffer flags 1 in version 1");

@@ -137,6 +137,21 @@ sink:
 - `warn` 和 `allow` 会在计划的告警中列出每一个受影响的列。
 - `TIMESTAMP_LTZ` 的时区是作业的时区，在每个 Task、每个 Worker 上都相同。
 
+### 大对象
+
+BLOB、CLOB、`TEXT`、`BYTEA` 和大 JSON 与其他文本或二进制列一样映射为 `BYTES`、`STRING` 和 `JSON`，没有单独的大对象类型。
+不同的是大值的传递方式：
+
+| 值 | 在引擎中 |
+|---|---|
+| 不超过 `lob.inline-threshold`（1MB） | 行中普通的 `String` 或 `byte[]` |
+| 更大，且由 `lob: streaming` 插件读取 | 行中的 `LobRef`；值溢写到 Worker 磁盘上，计入作业的磁盘配额而不是内存 |
+| 大于 `lob.max-bytes`（1GB） | 坏行（[`PF-DATA-0007`](../reference/errors#pf-data-0007)） |
+
+- 在 Task 之间，值先于它所在的行发送：网络上按分块，同一 Worker 上以文件交接（见[数据交换](./execution)）。
+- 不是 `lob: streaming` 的插件拿到完整读入内存的值，上限为 `task.max-row-bytes`；Source 为流式时，计划会对这样的插件给出告警。
+- 大值不能作为键：不能作为分片列、主键或行分区所依据的键。
+
 ### Schema 注册表
 
 Master 配置了[元数据库](../operations/metastore)时，运行开始时会把每张源表和目标表的 Schema 登记到作业的 Schema 注册表中。每张表有多个版本：

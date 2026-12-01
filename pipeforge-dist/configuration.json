@@ -704,5 +704,29 @@
       "en-US" : "The largest row a task takes, estimated in memory, and the largest it exchanges with another task; a larger row fails its job with PF-DATA-0007.",
       "zh-CN" : "Task 接收的单行大小上限（按内存估算），也是 Task 之间交换的单行大小上限；更大的行会让它的作业以 PF-DATA-0007 失败。"
     }
+  }, {
+    "key" : "lob.inline-threshold",
+    "file" : "conf/worker.yaml",
+    "type" : "size",
+    "default" : "1MB",
+    "derived" : null,
+    "required" : false,
+    "env" : "PIPEFORGE_LOB_INLINE_THRESHOLD",
+    "description" : {
+      "en-US" : "The largest text or binary value a reader of a lob: streaming plugin keeps in memory; a larger one is spilled to the task's work directory and passed on as a reference.",
+      "zh-CN" : "lob: streaming 插件的 Reader 在内存中保留的最大文本或二进制值；更大的值溢写到 Task 的工作目录，以引用的方式传递。"
+    }
+  }, {
+    "key" : "lob.max-bytes",
+    "file" : "conf/worker.yaml",
+    "type" : "size",
+    "default" : "1GB",
+    "derived" : null,
+    "required" : false,
+    "env" : "PIPEFORGE_LOB_MAX_BYTES",
+    "description" : {
+      "en-US" : "The largest text or binary value a reader may read; a larger one is a bad row (PF-DATA-0007).",
+      "zh-CN" : "Reader 可以读取的最大文本或二进制值；更大的值按坏行处理（PF-DATA-0007）。"
+    }
   } ]
 }

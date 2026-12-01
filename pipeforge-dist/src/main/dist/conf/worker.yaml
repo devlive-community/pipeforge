@@ -95,3 +95,9 @@
 
 # The largest row a task takes, estimated in memory, and the largest it exchanges with another task; a larger row fails its job with PF-DATA-0007.
 # task.max-row-bytes: 64MB
+
+# The largest text or binary value a reader of a lob: streaming plugin keeps in memory; a larger one is spilled to the task's work directory and passed on as a reference.
+# lob.inline-threshold: 1MB
+
+# The largest text or binary value a reader may read; a larger one is a bad row (PF-DATA-0007).
+# lob.max-bytes: 1GB

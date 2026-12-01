@@ -20,6 +20,16 @@ final class Handshake {
 
     private Handshake() {}
 
+    /** The minor version of a peer's {@code major.minor}; 0 when it has none. */
+    static int minor(String version) {
+        int dot = version.indexOf('.');
+        try {
+            return dot < 0 ? 0 : Integer.parseInt(version.substring(dot + 1));
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
     /** Why a Hello is refused, or {@code null} when it is accepted. */
     static @Nullable PipeForgeException check(Frame.Hello hello, String token, String peer) {
         if (!MessageDigest.isEqual(

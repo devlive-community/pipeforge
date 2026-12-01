@@ -134,6 +134,10 @@ channel per upstream subpartition.
   when it is full, after the buffer timeout (100 ms) when traffic is low, or before an event. A row
   larger than a buffer gets a buffer of its own; a row above `task.max-row-bytes` fails with
   [`PF-DATA-0007`](../reference/errors#pf-data-0007).
+- A large value — text or bytes above `lob.inline-threshold` that a `lob: streaming` reader kept on
+  disk — goes ahead of its row on the same channel. A task on the same worker takes over its file;
+  a task on another worker gets it in chunks of a buffer, each waiting for credit like rows, and
+  keeps it in a file of its own. The row itself only refers to it, so it stays small.
 - Events — the end of a subpartition, the end of a bounded input, a table that changed — travel in
   the same stream as the rows, so they arrive exactly between the rows written before and after them.
 - **Credit**: each input channel owns 2 buffers and may borrow from 8 floating buffers of its input

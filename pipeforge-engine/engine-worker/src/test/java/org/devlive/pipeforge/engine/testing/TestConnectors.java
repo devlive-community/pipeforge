@@ -148,6 +148,8 @@ public final class TestConnectors {
 
     /** Pads the name of every row to this many characters. */
     static final Option<Integer> PAD = Options.key("pad").intType().defaultValue(0);
+    /** Names of this many characters, read through {@code ReaderContext.largeObject}; 0 for plain names. */
+    static final Option<Integer> LARGE = Options.key("large").intType().defaultValue(0);
 
     static final Option<Integer> SLOW_MS = Options.key("slow-ms").intType().defaultValue(0);
     /** The collect writer writes this many bytes into its work directory before its first row. */
@@ -334,6 +336,7 @@ public final class TestConnectors {
                             ROWS,
                             EXPECTED_ROWS,
                             SPLITS,
+                            LARGE,
                             FAIL_AT,
                             FAIL_WITH,
                             BLOCK,
@@ -637,8 +640,16 @@ public final class TestConnectors {
             }
             String name = "name-" + next;
             int pad = config.get(PAD);
-            output.collect(
-                    GenericRow.of(NUMBERS, next, pad > name.length() ? name + "x".repeat(pad - name.length()) : name));
+            int large = config.get(LARGE);
+            if (large > 0) {
+                String text = name + "x".repeat(Math.max(0, large - name.length()));
+                try (java.io.Reader in = new java.io.StringReader(text)) {
+                    output.collect(GenericRow.of(NUMBERS, next, context.largeObject(in)));
+                }
+            } else {
+                output.collect(GenericRow.of(
+                        NUMBERS, next, pad > name.length() ? name + "x".repeat(pad - name.length()) : name));
+            }
             emitted++;
             next++;
             if (next >= current.to()) {

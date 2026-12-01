@@ -108,4 +108,19 @@ class PartitionerTest {
                 .isEqualTo(Partitioner.value(GenericRow.of(USERS, new byte[] {3})));
         assertThat(Partitioner.value("text")).isEqualTo("text".hashCode());
     }
+
+    @Test
+    void aLargeValueIsNoKeyButCountsByItsLengthInARowWithoutOne() {
+        var large = org.devlive.pipeforge.api.row.LobRef.of(new byte[] {1, 2, 3}, true);
+        Partitioner byName = Partitioner.of(Partitioning.hash(List.of("name")), 4, 0, TABLES);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> route(byName, GenericRow.of(USERS, large, "x")))
+                .isInstanceOfSatisfying(
+                        org.devlive.pipeforge.common.error.PipeForgeException.class,
+                        e -> assertThat(e.getMessage()).contains("large values cannot be keys"));
+        Partitioner whole = Partitioner.of(Partitioning.hash(List.of()), 4, 0, TABLES);
+        var same = org.devlive.pipeforge.api.row.LobRef.of(new byte[] {7, 8, 9}, true);
+        assertThat(route(whole, GenericRow.of(USERS, large, "x")))
+                .as("users has no key: hashed by all columns, a large value by its length")
+                .isEqualTo(route(whole, GenericRow.of(USERS, same, "x")));
+    }
 }

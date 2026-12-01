@@ -216,6 +216,29 @@ class ExchangeJobTest {
         awaitIdle();
     }
 
+    @Test
+    void largeValuesCrossWorkersAndReachTheWritersWhole() throws Exception {
+        String probe = Probe.create();
+        // names of 1.1 million characters: above lob.inline-threshold (1MB), spilled by the readers
+        JobResult result = run(pipeline(probe, "rows: 12, splits: 4, large: 1100000", 2, "", 3));
+
+        assertThat(result.status()).as(String.valueOf(result.error())).isEqualTo(JobStatus.SUCCESS);
+        Probe seen = Probe.get(probe);
+        assertThat(seen.rows).hasSize(12).allSatisfy(row -> {
+            assertThat(row.get(1))
+                    .as("the collect sink is inline-only: it gets the whole string")
+                    .isInstanceOfSatisfying(String.class, name -> {
+                        assertThat(name).hasSize(1_100_000).startsWith("name-" + row.get(0) + "x");
+                    });
+        });
+        assertThat(ids(seen.rows)).hasSize(12);
+        assertThat(seen.rowsBySubtask.keySet()).containsExactlyInAnyOrder(0, 1, 2);
+        assertThat(workers.values()).as("the channels cross workers").anySatisfy(w -> assertThat(
+                        w.network.transport().openConnections())
+                .isPositive());
+        awaitIdle();
+    }
+
     /** The subtask every id was written by. */
     Map<Long, Integer> hashed(String probe) {
         Map<Long, Integer> owners = new TreeMap<>();

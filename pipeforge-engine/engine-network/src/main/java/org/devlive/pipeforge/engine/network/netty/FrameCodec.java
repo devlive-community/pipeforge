@@ -117,7 +117,7 @@ final class FrameCodec {
                 uuid(out, response.channel());
                 varint(out, response.sequence());
                 varint(out, response.backlog());
-                out.writeByte(response.kind() == Buffer.Kind.DATA ? 0 : 1);
+                out.writeByte(response.kind().ordinal());
                 out.writeByte(response.flags());
                 out.writeBytes(
                         response.data(),
@@ -159,7 +159,7 @@ final class FrameCodec {
                 long sequence = varlong(in);
                 int backlog = varint(in);
                 int kind = in.readUnsignedByte();
-                if (kind > 1) {
+                if (kind >= Buffer.Kind.values().length) {
                     throw new IllegalArgumentException("buffer type " + kind);
                 }
                 int flags = in.readUnsignedByte();
@@ -167,8 +167,7 @@ final class FrameCodec {
                     throw new IllegalArgumentException("buffer flags " + flags + " in version 1");
                 }
                 ByteBuf data = in.readRetainedSlice(in.readableBytes());
-                yield new Frame.BufferResponse(
-                        channel, sequence, backlog, kind == 0 ? Buffer.Kind.DATA : Buffer.Kind.EVENT, flags, data);
+                yield new Frame.BufferResponse(channel, sequence, backlog, Buffer.Kind.values()[kind], flags, data);
             }
             case Frame.ADD_CREDIT -> new Frame.AddCredit(uuid(in), varint(in));
             case Frame.CANCEL_PARTITION -> new Frame.CancelPartition(uuid(in));

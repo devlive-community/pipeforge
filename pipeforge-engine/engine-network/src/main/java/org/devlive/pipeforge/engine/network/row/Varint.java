@@ -9,12 +9,12 @@ package org.devlive.pipeforge.engine.network.row;
 import java.nio.ByteBuffer;
 
 /** Unsigned varints as in Protobuf: 7 bits per byte, low bits first, the high bit marks more bytes. */
-final class Varint {
+public final class Varint {
 
     private Varint() {}
 
     /** Reads a varint at the position of {@code in} and advances it. */
-    static long read(ByteBuffer in) {
+    public static long read(ByteBuffer in) {
         long value = 0;
         for (int shift = 0; shift < 64; shift += 7) {
             byte b = in.get();
@@ -27,7 +27,7 @@ final class Varint {
     }
 
     /** Reads a varint that must be a non-negative int. */
-    static int readInt(ByteBuffer in) {
+    public static int readInt(ByteBuffer in) {
         long value = read(in);
         if (value < 0 || value > Integer.MAX_VALUE) {
             throw new IllegalArgumentException("varint " + Long.toUnsignedString(value) + " is not an int");

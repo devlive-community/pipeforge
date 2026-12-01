@@ -33,10 +33,22 @@ final class TransformOperator implements ChainOutput {
     private long emitted;
     private final DirtyRows dirty;
     private @Nullable Transform transform;
+    /** Whether the plugin needs large values in memory. */
+    private final boolean inline;
+
+    private final long maxRowBytes;
 
     TransformOperator(
-            PlannedNode node, OperatorCall call, ChainOutput next, OperatorClock clock, int slot, DirtyRows dirty) {
+            PlannedNode node,
+            OperatorCall call,
+            ChainOutput next,
+            OperatorClock clock,
+            int slot,
+            DirtyRows dirty,
+            long maxRowBytes) {
         this.dirty = dirty;
+        this.inline = !Lobs.streams(node);
+        this.maxRowBytes = maxRowBytes;
         this.node = node;
         this.call = call;
         this.next = next;
@@ -69,9 +81,18 @@ final class TransformOperator implements ChainOutput {
     }
 
     @Override
-    public void row(Row row) {
+    public void row(Row given) {
         Transform current = opened();
         metrics.rowsIn.increment();
+        Row row;
+        try {
+            row = inline ? Lobs.inline(given, maxRowBytes, node.id()) : given;
+        } catch (PipeForgeException e) {
+            if (dirty.skipped(e, given, node.id(), metrics)) {
+                return;
+            }
+            throw e;
+        }
         emitted = 0;
         int token = clock.enter(slot);
         try {

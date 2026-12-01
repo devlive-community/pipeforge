@@ -190,7 +190,11 @@ public final class WorkerProcess implements AutoCloseable {
     static MemoryLimits memoryLimits(Configuration config, NetworkOptions exchange, int slots) {
         long left = Math.max(0, Runtime.getRuntime().maxMemory() - exchange.memoryBytes());
         long derived = Math.max(16L << 20, left / 2 / Math.max(1, slots));
-        return new MemoryLimits(config.size(Settings.MAX_ROW_BYTES), config.size(Settings.TASK_MEMORY, derived));
+        return new MemoryLimits(
+                config.size(Settings.MAX_ROW_BYTES),
+                config.size(Settings.TASK_MEMORY, derived),
+                config.size(Settings.LOB_INLINE_THRESHOLD),
+                config.size(Settings.LOB_MAX_BYTES));
     }
 
     /** When the heap guard slows down and fails the run that holds the most memory. */

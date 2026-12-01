@@ -53,7 +53,8 @@ final class NetworkOutput implements ChainOutput {
             List<CatalogTable> tables,
             BooleanSupplier cancelled,
             OperatorClock clock,
-            int slot) {
+            int slot,
+            java.util.function.Supplier<java.nio.file.Path> exchange) {
         this.node = chain.tail().id();
         this.cancelled = cancelled;
         this.clock = clock;
@@ -62,7 +63,8 @@ final class NetworkOutput implements ChainOutput {
             for (ChainDescriptor.Output output : chain.outputs()) {
                 ResultPartitionId id = new ResultPartitionId(
                         task.runId(), task.vertexId(), task.subtask(), task.attempt(), output.index());
-                ResultPartition partition = network.createPartition(id, output.subpartitions(), codec(tables));
+                ResultPartition partition =
+                        network.createPartition(id, output.subpartitions(), codec(tables), exchange);
                 edges.add(new Edge(
                         output.index(),
                         partition,
@@ -95,6 +97,12 @@ final class NetworkOutput implements ChainOutput {
         try {
             for (Edge edge : edges) {
                 edge.partitioner().route(row, subpartition -> emit(edge.partition(), subpartition, row));
+            }
+            // every consumer has a file of its own now
+            for (int i = 0; i < row.arity(); i++) {
+                if (row.get(i) instanceof org.devlive.pipeforge.api.row.LobRef lob) {
+                    lob.release();
+                }
             }
         } finally {
             clock.exit(token);

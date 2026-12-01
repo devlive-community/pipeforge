@@ -125,6 +125,8 @@ public final class RemoteInputChannel extends InputChannel {
             int size = data.remaining();
             data.get(memory.memory(), 0, size);
             memory.setSize(size);
+            // rows, or a piece of a large value
+            memory.setKind(kind);
             took();
             Buffer owned = memory;
             buffer = owned.onRecycle(() -> {
