@@ -52,6 +52,29 @@ final class FieldMapperOptions {
     static final Option<List<String>> DROP =
             Options.key("drop").listType().noDefault().withGroup("columns").withDescription("Input columns to remove.");
 
+    static final Option<List<Map<String, String>>> RULES = Options.key("rules")
+            .objectListType()
+            .noDefault()
+            .withGroup("tables")
+            .withDescription("Rules for the columns of every table that no entry and no drop names, in order; the"
+                    + " first that matches a column applies: match-table, match-column (regular expressions of the"
+                    + " whole name), match-type (the native type), match-logical (a logical type pattern), and to (a"
+                    + " new name with ${1}, ${column}, ${table}, ${db}, ${schema}), type or drop: true.");
+
+    static final Option<Map<String, String>> ADD_COLUMNS = Options.key("add-columns")
+            .mapType()
+            .noDefault()
+            .withGroup("tables")
+            .withDescription("Constant STRING columns every table gets, by name, e.g. {_source_table: \"${table}\"};"
+                    + " values may use ${db}, ${schema}, ${table} and job variables such as ${run:start-time}.");
+
+    static final Option<Map<String, String>> PER_TABLE = Options.key("per-table")
+            .mapType()
+            .noDefault()
+            .withGroup("tables")
+            .withDescription("mapping, drop and others for single tables, by qualified name, e.g. {\"shop.user\":"
+                    + " {drop: [id_card]}}; they replace the node's for that table and come before rules.");
+
     static final Option<Others> OTHERS = Options.key("others")
             .enumType(Others.class)
             .defaultValue(Others.KEEP)

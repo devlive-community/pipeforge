@@ -63,6 +63,25 @@ final class FieldMapperTransform implements Transform {
         if (compiler == null) {
             throw new IllegalStateException("The field mapper needs the expression language of the engine");
         }
+        for (String table : config.perTable().keySet()) {
+            if (inputs.stream().noneMatch(t -> t.id().toQualifiedName().equals(table))) {
+                throw config.invalid(
+                        FieldMapperOptions.PER_TABLE,
+                        table + " is not an input table"
+                                + Names.suggestion(
+                                        table,
+                                        inputs.stream()
+                                                .map(t -> t.id().toQualifiedName())
+                                                .toList())
+                                + " (tables: "
+                                + String.join(
+                                        ", ",
+                                        inputs.stream()
+                                                .map(t -> t.id().toQualifiedName())
+                                                .toList())
+                                + ")");
+            }
+        }
         List<CatalogTable> outputs = new ArrayList<>();
         for (CatalogTable table : inputs) {
             outputs.add(TableMapping.derive(config, table, compiler).output());
@@ -138,7 +157,7 @@ final class FieldMapperTransform implements Transform {
                 }
                 columns.add(add.column());
                 changed = input.withColumns(columns);
-                String name = mapping.keptName(add.column().name());
+                String name = mapping.keptName(add.column());
                 if (name == null) {
                     install(changed, false);
                     return null;
@@ -180,7 +199,8 @@ final class FieldMapperTransform implements Transform {
                         input.options(),
                         input.comment());
                 String name = mapping.passedAs(rename.column());
-                String renamed = mapping.keptName(rename.newName());
+                String renamed =
+                        mapping.keptName(changed.column(rename.newName()).orElseThrow());
                 mapped = name == null || renamed == null ? null : new RenameColumn(id, name, renamed);
             }
             case AlterColumnType alter -> {

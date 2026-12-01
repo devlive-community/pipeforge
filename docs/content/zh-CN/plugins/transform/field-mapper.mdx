@@ -9,7 +9,8 @@ template: plugin
 
 字段映射（`type: field-mapper`）在 Source 和 Sink 之间调整列：重命名列，用[表达式语言](../../concepts/expressions)计算新列，
 添加常量，删除列，修改类型，设置默认值和非空，并把列名统一成某种风格（例如 `snake_case`）。输出 Schema 在计划阶段推导，
-因此在读取任何数据之前，`explain` 和[作业编辑器](../../guides/job-editor)就能显示到达 Sink 的列。
+因此在读取任何数据之前，`explain` 和[作业编辑器](../../guides/job-editor)就能显示到达 Sink 的列。面对多张表时，`rules` 按表名、列名和类型的模式批量改名、
+改类型或删除列，`add-columns` 为每张表追加相同的列，`per-table` 为个别表单独配置条目。
 
 适用于让数据行符合目标表、添加来源或批次日期等审计列、隐藏敏感列以及整理列名。它逐行处理、不保存状态：不过滤行、不关联表、
 不聚合，也不把一列拆成多列。详细规则见[列映射参考](../../reference/mapping)。
@@ -171,6 +172,44 @@ sink:
 
 同一个映射作用于每张表。设置 `unmapped: drop` 后，引用了某张表中不存在的列（`legacy_flag`、`tmp`）的条目和删除项对这张表不生效，而不是报错。
 
+### 整库规则
+
+```yaml
+transform:
+  - id: map_all
+    type: field-mapper
+    rules: # 按顺序匹配，第一条命中的规则生效
+      - { match-column: "^is_(.*)$", to: "${1}_flag" } # 按正则改名，${1} 为正则分组
+      - { match-type: "TINYINT(1)", type: BOOLEAN } # 按源端记录的原生类型
+      - { match-logical: "DECIMAL(38,*)", type: "DECIMAL(38,10)" } # 按逻辑类型
+      - { match-column: "(?i).*(password|secret|salt).*", drop: true } # 敏感列
+      - { match-table: "shop\\.log_.*", match-column: "^raw_.*", drop: true } # 只对部分表生效
+    add-columns: # 每张表都追加的列
+      _source_db: "${db}"
+      _source_table: "${table}"
+      _synced_at: "${run:start-time}"
+    name-case: snake
+    per-table: # 个别表的配置，先于 rules
+      "shop.user":
+        mapping: [{ from: mobile, to: phone }]
+        drop: [id_card]
+      "shop.orders":
+        mapping: [{ from: amount, to: amount_yuan, expr: "amount / 100", type: "DECIMAL(14,2)" }]
+```
+
+决定一列的顺序，从先到后：
+
+1. 该表在 `per-table` 中的 `mapping` 和 `drop`，没有时用节点的：条目或 `drop` 提到的列按它们的规定映射或删除。`per-table` 为它的表替换节点的
+   `mapping`、`drop` 和 `others`，没有写的键沿用节点的。
+2. `rules`：对剩下的、并且 `others` 保留的列按顺序匹配，所有条件都满足的第一条规则生效。`match-table` 和 `match-column` 是匹配整个名称的正则表达式，
+   `match-type` 匹配源端记录的原生类型（JDBC Source 会为每一列记录；不带括号时匹配任意长度），`match-logical` 是[类型模式](../../concepts/type-mapping)，`*`
+   表示任意长度或精度。`to` 为列命名，可以使用 `match-column` 的 `${1}`、`${2}` 等分组以及 `${column}`、`${table}`、`${db}` 和 `${schema}`；`type`
+   像条目的 `type` 一样转换类型；`drop: true` 删除该列。
+3. `name-case`：用于没有被条目或规则的 `to` 命名的列。
+
+`add-columns` 排在最后，是常量 `STRING` 列，可以使用每张表的 `${db}`、`${schema}`、`${table}` 以及任意[作业变量](../../reference/variables)；`${run:start-time}`
+是运行开始的时间。`explain` 为每一列显示产生它的原因，例如 `by rules[2]: match-type TINYINT(1) -> type BOOLEAN`（见[计划与 explain](../../concepts/plan-and-explain#改名的-transform)）。
+
 ## 指标
 
 字段映射报告标准的 Transform 指标：节点的输入行数和输出行数（两者相等），以及它在 Task 耗时中的占比（`selfTimeRatio`）。
@@ -190,6 +229,8 @@ sink:
 | `PF-CONF-0002` … `entry 1: unknown key 'form'; did you mean 'from'?` | 条目只接受 `from`、`to`、`expr`、`value`、`type`、`nullable`、`default` 和 `comment` |
 | `PF-CONF-0002` … `value 'abc' does not convert` | 常量或默认值不是其 `type` 的合法取值 |
 | `PF-CONF-0002` … `two output columns of shop.orders are named id` | 两个条目，或者一个重命名的列与一个保留的列，最终名称相同 |
+| `PF-CONF-0002` … `rules: rule 2: give to, type or drop: true` | 规则需要条件（`match-table`、`match-column`、`match-type`、`match-logical`）和动作 |
+| `PF-CONF-0002` … `per-table: shop.user is not an input table` | `per-table` 的键不是某张输入表的限定名 |
 | `PF-PLAN-0007` | 表达式无法解析或类型检查不通过；错误信息给出行号和列号 |
 | `PF-DATA-0006` | 表达式在某一行上计算失败；为它加上保护（`NULLIF`、`TRY_CAST`）或设置 `on-error` |
 | `PF-DATA-0004` … `the column is NOT NULL, but the value is NULL` | 设置了 `nullable: false` 且没有 `default` 的列收到了 NULL |
@@ -197,7 +238,8 @@ sink:
 
 ## 已知限制
 
-- 同一个映射作用于每张表；按表的规则以及按列名、类型匹配的批量规则随字段映射的多表规则一起提供。
+- `match-type` 需要记录原生类型的 Source；其他 Source 请用 `match-logical`。
+- 规则不能合并多张表或把表改名路由到别处，这由 `router` Transform 提供。
 - 作业运行中 Source 新增的列，只有添加在表的末尾时才会保留。
 - `on-error: null` 转为 NULL 的表达式失败还没有计入指标。
 - `order: target`（按目标表的列顺序）需要 Sink 的表结构，在 Transform 中不可用。

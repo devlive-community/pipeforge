@@ -104,8 +104,21 @@ When the source changes a table while the job runs, the field mapper follows:
 ## Many tables
 
 The same entries and options apply to every input table, each with its own columns; use
-`unmapped: drop` when not every table has every column. Rules by table and by column name or type
-patterns are part of the multi-table rules of the field mapper, which are not available yet.
+`unmapped: drop` when not every table has every column. For tables that need more:
+
+- `per-table` gives a table, by its qualified name, its own `mapping`, `drop` and `others`; a key it
+  leaves out is the node's. A name that is not an input table is an error.
+- `rules` apply, in order, to the columns no entry and no drop names and `others` keeps; the first
+  rule whose conditions all hold decides the column: a new name (`to`), a new type (`type`, as a
+  cast) or `drop: true`. Conditions are `match-table`, `match-column` (regular expressions of the
+  whole name), `match-type` (the source's native type) and `match-logical` (a type pattern).
+- `name-case` writes the names that no entry and no rule's `to` gives.
+- `add-columns` adds constant `STRING NOT NULL` columns after all others, with `${db}`, `${schema}`
+  and `${table}` of each table.
+
+A renamed or retyped column keeps the primary key only when it passes through unchanged, as with
+entries. Every output column records what made it (`mapped-by`) and, when renamed, its input column
+(`mapped-from`); a column the source adds while the job runs gets the same rules.
 
 ## Validation
 

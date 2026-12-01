@@ -96,7 +96,17 @@ class FieldMapperTransformTest {
         assertThat(factory.identifier()).isEqualTo("field-mapper");
         assertThat(factory.optionRule().options())
                 .extracting(o -> o.key())
-                .containsExactly("mapping", "drop", "others", "unmapped", "name-case", "order", "on-error");
+                .containsExactly(
+                        "mapping",
+                        "drop",
+                        "rules",
+                        "add-columns",
+                        "per-table",
+                        "others",
+                        "unmapped",
+                        "name-case",
+                        "order",
+                        "on-error");
         FieldMapperTransform transform = new FieldMapperTransform(
                 MapperConfig.read(ReadonlyConfig.of(Map.of("name-case", "upper")), "map"), Fixtures.EXPRESSIONS);
         assertThat(transform.transformSchema(List.of(TABLE)).get(0).columnNames())
@@ -119,7 +129,11 @@ class FieldMapperTransformTest {
         // the kept column follows the other kept columns, before the computed column loud
         assertThat(transform.transformSchemaChange(
                         new AddColumn(ORDERS, Column.of("shipTo", DataTypes.STRING()), null)))
-                .isEqualTo(new AddColumn(ORDERS, Column.of("ship_to", DataTypes.STRING()), "paid"));
+                .isEqualTo(new AddColumn(
+                        ORDERS,
+                        org.devlive.pipeforge.api.table.ColumnOrigins.withOrigin(
+                                Column.of("ship_to", DataTypes.STRING()), "shipTo", "name-case snake"),
+                        "paid"));
         Row wider = org.devlive.pipeforge.api.row.GenericRow.of(ORDERS, 4L, "kim", null, null, null, "x", "Berlin");
         Row mapped = process(transform, wider).get(0);
         assertThat(mapped.get(5)).isEqualTo("Berlin");

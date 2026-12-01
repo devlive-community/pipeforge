@@ -1,13 +1,13 @@
 [created] <- crm.users  -> dw.users  does not exist  CREATE_IF_NOT_EXISTS / APPEND
-  COLUMN   SOURCE               SOURCE TYPE  LOGICAL         CONVERSIONS                  TARGET   TARGET TYPE   RULE
-  user_id  -                    -            INT64 NOT NULL  [tidy] produces user_id      user_id  bigint        mapping table
-  email    src.crm.users.email  STRING(24)   STRING          [tidy] STRING(24) -> STRING  email    text          mapping table
-  note     src.crm.users.note   STRING       STRING          -                            note     VARCHAR(500)  type-hints.columns: dw.users.note
+  COLUMN   SOURCE               SOURCE TYPE     LOGICAL         CONVERSIONS                                             TARGET   TARGET TYPE   RULE
+  user_id  src.crm.users.id     INT64 NOT NULL  INT64 NOT NULL  [tidy] by mapping entry 1                               user_id  bigint        mapping table
+  email    src.crm.users.email  STRING(24)      STRING          [tidy] by mapping entry 2; [tidy] STRING(24) -> STRING  email    text          mapping table
+  note     src.crm.users.note   STRING          STRING          [tidy] by mapping entry 3                               note     VARCHAR(500)  type-hints.columns: dw.users.note
   ! column 'note' (STRING) written as STRING(500): values longer than 500 are truncated
 
 [kept] <- crm.users  -> dw.kept  exists  CREATE_IF_NOT_EXISTS / TRUNCATE
-  COLUMN   SOURCE               SOURCE TYPE  LOGICAL         CONVERSIONS                  TARGET   TARGET TYPE   RULE
-  user_id  -                    -            INT64 NOT NULL  [tidy] produces user_id      USER_ID  int8          existing table
-  email    src.crm.users.email  STRING(24)   STRING          [tidy] STRING(24) -> STRING  email    varchar(100)  existing table
-  note     src.crm.users.note   STRING       STRING          -                            note     text          existing table
+  COLUMN   SOURCE               SOURCE TYPE     LOGICAL         CONVERSIONS                                             TARGET   TARGET TYPE   RULE
+  user_id  src.crm.users.id     INT64 NOT NULL  INT64 NOT NULL  [tidy] by mapping entry 1                               USER_ID  int8          existing table
+  email    src.crm.users.email  STRING(24)      STRING          [tidy] by mapping entry 2; [tidy] STRING(24) -> STRING  email    varchar(100)  existing table
+  note     src.crm.users.note   STRING          STRING          [tidy] by mapping entry 3                               note     text          existing table
 

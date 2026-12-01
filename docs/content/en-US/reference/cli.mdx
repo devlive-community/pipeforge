@@ -9,7 +9,8 @@ data: cli
 
 `pipeforge` validates, explains and runs jobs, on this machine or on a cluster, shows how their
 columns map to the sinks ([`schema mapping`](#cmd-schema-mapping), [`schema ddl`](#cmd-schema-ddl),
-the same as the **Schema** tab of the [job editor](../guides/job-editor#schema-and-statements)),
+the same as the **Schema** tab of the [job editor](../guides/job-editor#schema-and-statements); a
+column a transform renamed is followed back to its source, with the rule that made it),
 evaluates expressions and starts the Web UI. Build it in a checkout and run it from the app directory, or unpack the release
 `pipeforge-<version>.tar.gz`, which `pipeforge-dist` builds and which also holds the
 [cluster processes](../operations/deployment):

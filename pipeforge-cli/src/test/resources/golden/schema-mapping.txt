@@ -1,5 +1,5 @@
 [out] <- crm.users  (the sink does not say how it writes the columns)
-  COLUMN   SOURCE               SOURCE TYPE  LOGICAL         CONVERSIONS                  TARGET  TARGET TYPE  RULE
-  user_id  -                    -            INT64 NOT NULL  [tidy] produces user_id      -       -            -
-  email    src.crm.users.email  STRING(24)   STRING          [tidy] STRING(24) -> STRING  -       -            -
+  COLUMN   SOURCE               SOURCE TYPE     LOGICAL         CONVERSIONS                                             TARGET  TARGET TYPE  RULE
+  user_id  src.crm.users.id     INT64 NOT NULL  INT64 NOT NULL  [tidy] by mapping entry 1                               -       -            -
+  email    src.crm.users.email  STRING(24)      STRING          [tidy] by mapping entry 2; [tidy] STRING(24) -> STRING  -       -            -
 

@@ -10,7 +10,9 @@ template: plugin
 The field mapper (`type: field-mapper`) reshapes the columns between a source and a sink: it renames
 columns, computes new ones with the [expression language](../../concepts/expressions), adds
 constants, drops columns, changes types, sets defaults and NOT NULL, and writes names in one style
-such as `snake_case`. The output schema is derived while planning, so `explain` and the
+such as `snake_case`. For many tables, rules rename, retype or drop columns by patterns over table
+names, column names and types, `add-columns` adds the same columns to every table, and `per-table`
+gives single tables their own entries. The output schema is derived while planning, so `explain` and the
 [job editor](../../guides/job-editor) show the columns that reach the sink before any data is read.
 
 Use it to fit rows to a target table, to add audit columns such as the source or a batch date, to
@@ -184,6 +186,51 @@ sink:
 The same mapping applies to every table. With `unmapped: drop`, entries and drops that name a column
 a table does not have (`legacy_flag`, `tmp`) are left out for that table instead of failing.
 
+### Rules for a whole database
+
+```yaml
+transform:
+  - id: map_all
+    type: field-mapper
+    rules: # in order; the first that matches a column applies
+      - { match-column: "^is_(.*)$", to: "${1}_flag" } # rename by a pattern, ${1} is its group
+      - { match-type: "TINYINT(1)", type: BOOLEAN } # by the native type the source recorded
+      - { match-logical: "DECIMAL(38,*)", type: "DECIMAL(38,10)" } # by the logical type
+      - { match-column: "(?i).*(password|secret|salt).*", drop: true } # sensitive columns
+      - { match-table: "shop\\.log_.*", match-column: "^raw_.*", drop: true } # only some tables
+    add-columns: # every table gets these
+      _source_db: "${db}"
+      _source_table: "${table}"
+      _synced_at: "${run:start-time}"
+    name-case: snake
+    per-table: # single tables, before the rules
+      "shop.user":
+        mapping: [{ from: mobile, to: phone }]
+        drop: [id_card]
+      "shop.orders":
+        mapping: [{ from: amount, to: amount_yuan, expr: "amount / 100", type: "DECIMAL(14,2)" }]
+```
+
+What decides a column, first to last:
+
+1. The table's own `mapping` and `drop` in `per-table`, else the node's: a column an entry or a drop
+   names is mapped or dropped as it says. `per-table` replaces the node's `mapping`, `drop` and
+   `others` for its table; a key it leaves out is the node's.
+2. The `rules`, for the columns that are left and that `others` keeps, in their order: the first
+   rule whose conditions all hold applies. `match-table` and `match-column` are regular expressions
+   of the whole name, `match-type` the native type as the source recorded it (JDBC sources record it
+   for every column; without parentheses it matches every length), `match-logical` a
+   [type pattern](../../concepts/type-mapping) where `*` is any length or precision. `to` names the
+   column, with `${1}`, `${2}`, … of `match-column` and `${column}`, `${table}`, `${db}` and
+   `${schema}`; `type` casts it, as an entry's `type` does; `drop: true` removes it.
+3. `name-case`, for names no entry and no rule's `to` gives.
+
+`add-columns` come last, as constant `STRING` columns with `${db}`, `${schema}` and `${table}` of
+each table and any [job variable](../../reference/variables); `${run:start-time}` is the time the run
+started. `explain` shows for every column what made it, such as
+`by rules[2]: match-type TINYINT(1) -> type BOOLEAN` (see
+[plan and explain](../../concepts/plan-and-explain#a-transform-that-renames-a-column)).
+
 ## Metrics
 
 The field mapper reports the standard transform metrics: rows in and out of the node, which are
@@ -205,6 +252,8 @@ expressions, for example many regular expressions per row.
 | `PF-CONF-0002` … `entry 1: unknown key 'form'; did you mean 'from'?` | An entry accepts `from`, `to`, `expr`, `value`, `type`, `nullable`, `default` and `comment` |
 | `PF-CONF-0002` … `value 'abc' does not convert` | A constant or default that is not a value of its `type` |
 | `PF-CONF-0002` … `two output columns of shop.orders are named id` | Two entries, or a renamed and a kept column, end with the same name |
+| `PF-CONF-0002` … `rules: rule 2: give to, type or drop: true` | A rule needs a condition (`match-table`, `match-column`, `match-type`, `match-logical`) and an action |
+| `PF-CONF-0002` … `per-table: shop.user is not an input table` | A key of `per-table` that is not the qualified name of an input table |
 | `PF-PLAN-0007` | An expression does not parse or does not type-check; the message gives the line and column |
 | `PF-DATA-0006` | An expression failed on a row; guard it (`NULLIF`, `TRY_CAST`) or set `on-error` |
 | `PF-DATA-0004` … `the column is NOT NULL, but the value is NULL` | A `nullable: false` column without a `default` received NULL |
@@ -212,8 +261,8 @@ expressions, for example many regular expressions per row.
 
 ## Known limitations
 
-- The same mapping applies to every table; rules per table and patterns over column names and types
-  come with the multi-table rules of field mapping.
+- `match-type` needs a source that records native types; with others, match by `match-logical`.
+- A rule cannot merge tables or route them to other names; that is the `router` transform.
 - A column the source adds while the job runs is kept only when it is added at the end of its table.
 - Expression failures turned into NULL by `on-error: null` are not yet counted in the metrics.
 - `order: target`, the order of the target table, needs the sink's table and is not available in a

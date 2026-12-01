@@ -24,6 +24,9 @@ public final class FieldMapperFactory implements TransformFactory {
                 .optional(
                         FieldMapperOptions.MAPPING,
                         FieldMapperOptions.DROP,
+                        FieldMapperOptions.RULES,
+                        FieldMapperOptions.ADD_COLUMNS,
+                        FieldMapperOptions.PER_TABLE,
                         FieldMapperOptions.OTHERS,
                         FieldMapperOptions.UNMAPPED,
                         FieldMapperOptions.NAME_CASE,

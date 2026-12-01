@@ -22,8 +22,8 @@ Schema
   [src] -> crm.users  primary key (id)
       id     INT64 NOT NULL
       email  STRING(24)
-  [tidy] -> crm.users  primary key (user_id)  (+user_id, email STRING(24) -> STRING, -id)
-      user_id  INT64 NOT NULL
-      email    STRING
+  [tidy] -> crm.users  primary key (user_id)  (id -> user_id, email STRING(24) -> STRING)
+      user_id  INT64 NOT NULL  -- from id; by mapping entry 1
+      email    STRING          -- by mapping entry 2
 
 Warnings  none

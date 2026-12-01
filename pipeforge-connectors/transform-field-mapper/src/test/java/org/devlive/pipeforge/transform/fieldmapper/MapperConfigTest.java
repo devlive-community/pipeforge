@@ -50,14 +50,14 @@ class MapperConfigTest {
                                 "nullable", "false",
                                 "default", "0",
                                 "comment", "in cents"))));
-        assertThat(config.entries()).hasSize(2);
-        MappingEntry cents = config.entries().get(1);
+        assertThat(config.scope().entries()).hasSize(2);
+        MappingEntry cents = config.scope().entries().get(1);
         assertThat(cents.type()).isEqualTo(DataTypes.DECIMAL(14, 2));
         assertThat(cents.nullable()).isFalse();
         assertThat(cents.defaultValue()).isEqualTo("0");
         assertThat(cents.comment()).isEqualTo("in cents");
         assertThat(cents.label()).isEqualTo("entry 2 (to: cents)");
-        assertThat(config.others()).isEqualTo(Others.KEEP);
+        assertThat(config.scope().others()).isEqualTo(Others.KEEP);
         assertThat(config.unmapped()).isEqualTo(Unmapped.FAIL);
         assertThat(config.nameCase()).isEqualTo(NameCase.KEEP);
         assertThat(config.order()).isEqualTo(Order.SOURCE);
