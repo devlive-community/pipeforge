@@ -63,7 +63,8 @@ columns, rename and retype them, and the YAML follows. See the
 Once the job is valid, the **Plan** tab shows what `explain` prints, in tables: the job settings
 and variables, the nodes with their plugins, parallelism and inputs, the **Edges** with the
 partitioning of every input and whether the job or the planner chose it, the options of each node
-with where every value comes from, and the tables each node produces. The **Text** tab shows the same
+with where every value comes from, and the tables each node produces; a column a transform renamed
+or remade says which input column it came from and the rule it matched. The **Text** tab shows the same
 plan as text. See [plan and explain](../concepts/plan-and-explain) for what it contains.
 
 ## Schema and statements

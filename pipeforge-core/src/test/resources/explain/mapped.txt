@@ -1,0 +1,33 @@
+Job orders-mapped  mode=batch (derived)  delivery=at-least-once  engine=native  parallelism=1  timezone=Asia/Shanghai
+Description  A transform that renames a column and says why
+Variables  none
+
+Nodes (3, in topological order)
+  [src]  source     fake     builtin  parallelism=1  bounded
+  [map]  transform  mark     builtin  parallelism=1  inputs=src (implied)
+  [out]  sink       console  builtin  parallelism=1  inputs=map (implied)
+
+Edges (partitioning)
+  src -> map  forward  auto
+  map -> out  forward  auto
+
+Options (defaults omitted)
+  [src]  none
+  [map]  from=amount                         node
+         to=amount_text                      node
+         by=rules[1]: match-column ^amount$  node
+  [out]  limit=50                            cluster
+
+Schema
+  [src] -> demo.orders  primary key (id)
+      id          INT64 NOT NULL
+      name        STRING(20)      -- customer name
+      amount      DECIMAL(10, 2)
+      created_at  TIMESTAMP(3)
+  [map] -> demo.orders  primary key (id)  (amount -> amount_text DECIMAL(10, 2) -> STRING)
+      id           INT64 NOT NULL
+      name         STRING(20)      -- customer name
+      amount_text  STRING          -- from amount; by rules[1]: match-column ^amount$
+      created_at   TIMESTAMP(3)
+
+Warnings  none

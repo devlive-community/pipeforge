@@ -63,6 +63,12 @@ function TableSchema({ title, table }: { title: string; table: PlanTable }) {
                 {c.mergedFrom ? (
                   <span className="block font-mono text-xs">{t("editor.mergedFrom", { from: c.mergedFrom })}</span>
                 ) : null}
+                {c.mappedFrom && c.mappedFrom !== c.name ? (
+                  <span className="block font-mono text-xs">{t("editor.mappedFrom", { from: c.mappedFrom })}</span>
+                ) : null}
+                {c.mappedBy ? (
+                  <span className="block font-mono text-xs">{t("editor.mappedBy", { by: c.mappedBy })}</span>
+                ) : null}
               </span>
             ),
           },

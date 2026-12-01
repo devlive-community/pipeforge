@@ -83,6 +83,10 @@ Enumerator 在 JobMaster 中运行，而不是在 Worker 上，并遵守以下�
 `Transform` 在计划阶段推导输出表（`transformSchema`），运行时逐行处理（`process(row, out)`）；Schema 变更由
 `transformSchemaChange` 处理。
 
+改名或重新生成列的 Transform 可以用 `ColumnOrigins`（`@Evolving`）的列选项说明：`ColumnOrigins.withOrigin(column, "amount", "rules[1]: match-column ^amount$")`
+记录取值来自的输入列（`mapped-from`）和产生该列的原因（`mapped-by`）。explain 会显示两者，`pipeforge schema mapping` 据此沿着改名找到来源列；
+没有这两个选项时按列名追溯。Transform 原样传递的列不保留之前的 Transform 给它的来源。
+
 `Sink` 在计划阶段校验输入表并创建 Writer。Writer 负责 `write`、`flush`，需要 exactly-once 时在 `prepareCommit`
 中产生待提交物，由 `SinkCommitter` 或 `GlobalCommitter` 在 checkpoint 完成后提交。
 

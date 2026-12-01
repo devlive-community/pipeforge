@@ -50,7 +50,10 @@ Every type is nullable unless it is marked `NOT NULL`.
 
 ### Tables and schema changes
 
-A table has columns, an optional primary key, partition keys, options and a comment. Changes to a
+A table has columns, an optional primary key, partition keys, options and a comment. A column has
+options too: a source may record its native type (`native-type`), and a transform where the column
+came from (`mapped-from`, the input column it renamed) and what made it (`mapped-by`), which
+[explain](./plan-and-explain#a-transform-that-renames-a-column) shows. Changes to a
 table — create, drop, truncate, rename, add, drop or rename a column, change a column type or
 comment — travel through the job in order with the rows, so transforms and sinks see them at the
 right moment.

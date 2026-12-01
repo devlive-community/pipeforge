@@ -44,7 +44,16 @@ const PLAN = {
         outputTables: [
           {
             id: "demo.orders",
-            columns: [{ name: "id", type: "INT64", nullable: false }],
+            columns: [
+              { name: "id", type: "INT64", nullable: false },
+              {
+                name: "amount_text",
+                type: "STRING",
+                nullable: true,
+                mappedFrom: "amount",
+                mappedBy: "rules[1]: match-column ^amount$",
+              },
+            ],
             primaryKey: ["id"],
             partitionKeys: [],
           },
@@ -126,7 +135,9 @@ describe("JobEditorPage", () => {
     const options = screen.getByRole("table", { name: "Options of node orders" });
     expect(within(options).getByText("fetch-size")).toBeInTheDocument();
     expect(within(options).queryByText("limit")).toBeNull();
-    expect(screen.getByRole("table", { name: "orders produces demo.orders" })).toBeInTheDocument();
+    const produced = screen.getByRole("table", { name: "orders produces demo.orders" });
+    expect(within(produced).getByText("renamed from amount")).toBeInTheDocument();
+    expect(within(produced).getByText("by rules[1]: match-column ^amount$")).toBeInTheDocument();
     const received = screen.getByRole("table", { name: "print receives demo.orders" });
     expect(within(received).getByText("from orders: INT64 NOT NULL; extra: INT32")).toBeInTheDocument();
     const edges = screen.getByRole("table", { name: "Edges" });

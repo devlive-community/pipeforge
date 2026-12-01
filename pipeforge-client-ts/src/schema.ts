@@ -720,6 +720,8 @@ export interface components {
         };
         Column: {
             comment?: string;
+            mappedBy?: string;
+            mappedFrom?: string;
             mergedFrom?: string;
             name?: string;
             nullable?: boolean;

@@ -96,6 +96,13 @@ The enumerator runs in the job master, not on the workers, under these rules:
 A `Transform` derives its output tables while planning (`transformSchema`) and processes rows one
 by one (`process(row, out)`); schema changes go through `transformSchemaChange`.
 
+A transform that renames or remakes columns can say so with the column options of `ColumnOrigins`
+(`@Evolving`): `ColumnOrigins.withOrigin(column, "amount", "rules[1]: match-column ^amount$")`
+records the input column the value came from (`mapped-from`) and what made the column
+(`mapped-by`). Explain shows both, and `pipeforge schema mapping` follows a renamed column back
+through them; without them a column is followed by its name. A column a transform passes on as
+it came loses the origin an earlier transform gave it.
+
 A `Sink` validates its input tables while planning and creates writers. Writers `write`, `flush`
 and, for exactly-once delivery, produce committables in `prepareCommit`; a `SinkCommitter` or
 `GlobalCommitter` commits them after the checkpoint completes.

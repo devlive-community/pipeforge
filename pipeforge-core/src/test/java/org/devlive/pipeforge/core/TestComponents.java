@@ -96,6 +96,7 @@ public final class TestComponents {
             Options.key("properties").mapType().noDefault();
     static final Option<String> FROM = Options.key("from").stringType().noDefault();
     static final Option<String> TO = Options.key("to").stringType().noDefault();
+    static final Option<String> BY = Options.key("by").stringType().noDefault();
     static final Option<Integer> LIMIT = Options.key("limit").intType().defaultValue(20);
     static final Option<java.time.Duration> FLUSH_INTERVAL =
             Options.key("flush-interval").durationType().defaultValue(java.time.Duration.ofSeconds(1));
@@ -130,6 +131,26 @@ public final class TestComponents {
                             for (CatalogTable table : inputs) {
                                 List<Column> columns = table.columns().stream()
                                         .map(c -> c.name().equals(config.get(FROM)) ? c.withName(config.get(TO)) : c)
+                                        .toList();
+                                out.add(table.withColumns(columns));
+                            }
+                            return out;
+                        }))
+                .transform(transform(
+                        "mark", OptionRule.builder().required(FROM, TO, BY).build(), (config, inputs) -> {
+                            // renames a column and casts it to STRING, and says where it came from
+                            List<CatalogTable> out = new ArrayList<>();
+                            for (CatalogTable table : inputs) {
+                                List<Column> columns = table.columns().stream()
+                                        .map(c -> c.name().equals(config.get(FROM))
+                                                ? org.devlive.pipeforge.api.table.ColumnOrigins.withOrigin(
+                                                        c.withName(config.get(TO))
+                                                                .withType(
+                                                                        org.devlive.pipeforge.api.type.DataTypes
+                                                                                .STRING()),
+                                                        c.name(),
+                                                        config.get(BY))
+                                                : c)
                                         .toList();
                                 out.add(table.withColumns(columns));
                             }

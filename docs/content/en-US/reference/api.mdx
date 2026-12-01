@@ -27,7 +27,8 @@ data: api
 - `POST /api/v1/explain` answers the plan as `plan` and as `text`, and in `mappings` every table a
   sink receives column by column, as `pipeforge schema mapping` shows it; a sink node of `plan`
   has `saveModes` only when the sink has [save modes](../concepts/save-modes), each with the
-  `columns` the sink maps when it says how.
+  `columns` the sink maps when it says how. A column of `plan` that a transform renamed or remade
+  has `mappedFrom` and `mappedBy`.
 - `GET /api/v1/runs/{id}/tables` lists every table of every source and sink with its state, rows,
   rate and last error ([table metrics](./metrics#table-metrics)); the rows of a run's earlier
   attempts are added, and it stays available after the run ended.

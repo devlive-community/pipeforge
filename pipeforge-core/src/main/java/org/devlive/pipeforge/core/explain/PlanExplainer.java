@@ -19,6 +19,7 @@ import org.devlive.pipeforge.api.capability.SaveModeOptions;
 import org.devlive.pipeforge.api.capability.SupportsSaveMode;
 import org.devlive.pipeforge.api.table.CatalogTable;
 import org.devlive.pipeforge.api.table.Column;
+import org.devlive.pipeforge.api.table.ColumnOrigins;
 import org.devlive.pipeforge.core.job.NodeKind;
 import org.devlive.pipeforge.core.plan.Edges;
 import org.devlive.pipeforge.core.plan.JobPlan;
@@ -191,17 +192,27 @@ public final class PlanExplainer {
         appendColumns(out, table, false);
     }
 
-    /** The columns of a table; a merged table also says where each column the merge changed came from. */
+    /**
+     * The columns of a table; a merged table also says where each column the merge changed came from,
+     * and the output of a transform which input column a renamed column came from and what made it.
+     */
     private static void appendColumns(StringBuilder out, CatalogTable table, boolean merged) {
         Table columns = new Table();
         for (Column column : table.columns()) {
-            String from = merged ? column.options().get(SchemaMerger.MERGED_FROM) : null;
+            String from = merged
+                    ? column.options().get(SchemaMerger.MERGED_FROM)
+                    : ColumnOrigins.from(column)
+                            .filter(f -> !f.equals(column.name()))
+                            .orElse(null);
             List<String> notes = new ArrayList<>();
             if (column.comment() != null) {
                 notes.add(column.comment());
             }
             if (from != null) {
                 notes.add("from " + from);
+            }
+            if (!merged) {
+                ColumnOrigins.by(column).ifPresent(by -> notes.add("by " + by));
             }
             columns.row(
                     "      " + column.name(),
@@ -220,16 +231,27 @@ public final class PlanExplainer {
             return "(new table)";
         }
         List<String> changes = new ArrayList<>();
+        java.util.Set<String> renamedFrom = new java.util.HashSet<>();
         for (Column column : table.columns()) {
-            Optional<Column> before = input.get().column(column.name());
+            String source = ColumnOrigins.from(column).orElse(column.name());
+            Optional<Column> before = input.get().column(source);
             if (before.isEmpty()) {
                 changes.add("+" + column.name());
-            } else if (!before.get().type().equals(column.type())) {
-                changes.add(column.name() + " " + before.get().type() + " -> " + column.type());
+                continue;
+            }
+            String name = column.name();
+            if (!source.equals(name)) {
+                renamedFrom.add(source);
+                name = source + " -> " + name;
+            }
+            if (!before.get().type().equals(column.type())) {
+                changes.add(name + " " + before.get().type() + " -> " + column.type());
+            } else if (!source.equals(column.name())) {
+                changes.add(name);
             }
         }
         for (Column column : input.get().columns()) {
-            if (table.column(column.name()).isEmpty()) {
+            if (table.column(column.name()).isEmpty() && !renamedFrom.contains(column.name())) {
                 changes.add("-" + column.name());
             }
         }
@@ -416,7 +438,9 @@ public final class PlanExplainer {
                     column.type().nullable().toString(),
                     column.type().isNullable(),
                     column.comment(),
-                    column.options().get(SchemaMerger.MERGED_FROM)));
+                    column.options().get(SchemaMerger.MERGED_FROM),
+                    column.options().get(ColumnOrigins.MAPPED_FROM),
+                    column.options().get(ColumnOrigins.MAPPED_BY)));
         }
         return new ExplainDocument.Table(table.id().toString(), columns, table.primaryKey(), table.partitionKeys());
     }

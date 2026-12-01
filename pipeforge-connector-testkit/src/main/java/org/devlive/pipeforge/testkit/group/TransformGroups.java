@@ -80,8 +80,8 @@ public final class TransformGroups {
                             .plan();
                     PlannedNode node = plan.node(NODE).orElseThrow();
                     assertEquals(
-                            transform.expectedTables(List.of(input)),
-                            node.outputTables(),
+                            withoutOrigins(transform.expectedTables(List.of(input))),
+                            withoutOrigins(node.outputTables()),
                             "tables derived by the transform");
                 } finally {
                     Datasets.release(in);
@@ -201,7 +201,12 @@ public final class TransformGroups {
                     .expectedSchemaChange(List.of(table.table()), sent)
                     .map(List::of)
                     .orElse(List.of());
-            assertEquals(expected, Datasets.schemaChanges(out), "schema changes after the transform");
+            assertEquals(
+                    expected.stream().map(TransformGroups::withoutOrigins).toList(),
+                    Datasets.schemaChanges(out).stream()
+                            .map(TransformGroups::withoutOrigins)
+                            .toList(),
+                    "schema changes after the transform");
         } finally {
             Datasets.release(in);
             Datasets.release(out);
@@ -226,5 +231,26 @@ public final class TransformGroups {
             Datasets.release(in);
             Datasets.release(out);
         }
+    }
+
+    /**
+     * Tables without the origins of their columns ({@code ColumnOrigins}): they explain the
+     * mapping, so the expected tables need not repeat them.
+     */
+    static List<CatalogTable> withoutOrigins(List<CatalogTable> tables) {
+        return tables.stream()
+                .map(t -> t.withColumns(
+                        t.columns().stream().map(TransformGroups::withoutOrigin).toList()))
+                .toList();
+    }
+
+    private static Column withoutOrigin(Column column) {
+        return org.devlive.pipeforge.api.table.ColumnOrigins.withOrigin(column, null, null);
+    }
+
+    private static SchemaChangeEvent withoutOrigins(SchemaChangeEvent event) {
+        return event instanceof AddColumn add
+                ? new AddColumn(add.table(), withoutOrigin(add.column()), add.afterColumn())
+                : event;
     }
 }

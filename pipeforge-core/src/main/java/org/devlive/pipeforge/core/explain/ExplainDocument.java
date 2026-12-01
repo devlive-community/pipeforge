@@ -130,17 +130,27 @@ public record ExplainDocument(
      *
      * @param mergedFrom for a column the merge of several inputs changed, every input with its type
      *     or {@code none}: {@code history: INT64 NOT NULL; live: INT32 NOT NULL}
+     * @param mappedFrom for an output column of a transform, the input column it was renamed from
+     * @param mappedBy for an output column of a transform, what made it, e.g. the rule it matched
      */
     public record Column(
             String name,
             String type,
             boolean nullable,
             @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable String comment,
-            @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable String mergedFrom) {
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable String mergedFrom,
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable String mappedFrom,
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable String mappedBy) {
 
         /** A column no merge changed. */
         public Column(String name, String type, boolean nullable, @Nullable String comment) {
             this(name, type, nullable, comment, null);
+        }
+
+        /** A column no transform says anything about. */
+        public Column(
+                String name, String type, boolean nullable, @Nullable String comment, @Nullable String mergedFrom) {
+            this(name, type, nullable, comment, mergedFrom, null, null);
         }
     }
 }

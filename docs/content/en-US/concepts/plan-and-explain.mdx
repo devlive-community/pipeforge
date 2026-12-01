@@ -126,6 +126,20 @@ column the merge changed says where it came from, for example
 `id  INT64 NOT NULL  -- from history: INT64 NOT NULL; live: INT32 NOT NULL` (`mergedFrom` in the
 JSON output). The job is streaming, because `live` never ends.
 
+### A transform that renames a column
+
+A transform can say where each output column came from. The
+[field mapper](../plugins/transform/field-mapper) does, so a column it renames or retypes reads:
+
+```text
+  [map] -> demo.orders  primary key (id)  (amount -> amount_text DECIMAL(10, 2) -> STRING)
+      amount_text  STRING  -- from amount; by rules[1]: match-column ^amount$
+```
+
+`from` is the input column (`mappedFrom` in the JSON output) and `by` what made the column, such
+as the rule it matched (`mappedBy`). `pipeforge schema mapping` follows such a column back through
+the rename to its source and lists the rule among its conversions.
+
 ## Behavior
 
 - **Tables** lists, for sinks with [save modes](./save-modes), every target table with its modes,

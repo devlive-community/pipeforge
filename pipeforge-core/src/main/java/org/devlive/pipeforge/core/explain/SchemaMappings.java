@@ -13,6 +13,7 @@ import java.util.Optional;
 import org.devlive.pipeforge.api.capability.SaveModeOptions;
 import org.devlive.pipeforge.api.capability.SupportsSaveMode;
 import org.devlive.pipeforge.api.table.CatalogTable;
+import org.devlive.pipeforge.api.table.ColumnOrigins;
 import org.devlive.pipeforge.api.type.NativeTypes;
 import org.devlive.pipeforge.core.job.NodeKind;
 import org.devlive.pipeforge.core.plan.JobPlan;
@@ -24,7 +25,9 @@ import org.jspecify.annotations.Nullable;
  * and {@code schema ddl}: for every table a sink receives, each column from its source column and
  * the source's native type, through the logical types and the transforms that changed it, to the
  * target column, the target's native type and the rule that chose it. A column is followed back by
- * its name; one that a transform produces or renames is followed to that transform.
+ * its name, through a transform that renamed it by the input column the transform names ({@link
+ * ColumnOrigins#MAPPED_FROM}); what made it there ({@link ColumnOrigins#MAPPED_BY}) is a conversion.
+ * One that a transform produces from no input column of its name is followed to that transform.
  */
 public final class SchemaMappings {
 
@@ -128,13 +131,23 @@ public final class SchemaMappings {
         CatalogTable table = input;
         org.devlive.pipeforge.api.table.Column current = column;
         while (true) {
-            Optional<Found> upstream = upstream(plan, node, table, current.name());
+            // a transform's output column names the input column it was renamed from
+            String name = node.kind() == NodeKind.TRANSFORM
+                    ? ColumnOrigins.from(current).orElse(current.name())
+                    : current.name();
+            Optional<Found> upstream = upstream(plan, node, table, name);
             if (upstream.isEmpty()) {
                 break;
             }
             Found found = upstream.get();
             if (!found.column().type().equals(current.type())) {
                 conversions.add(0, "[" + node.id() + "] " + found.column().type() + " -> " + current.type());
+            }
+            if (node.kind() == NodeKind.TRANSFORM) {
+                String by = ColumnOrigins.by(current).orElse(null);
+                if (by != null) {
+                    conversions.add(0, "[" + node.id() + "] by " + by);
+                }
             }
             if (found.node().kind() == NodeKind.SOURCE) {
                 source = found.node().id() + "." + found.table().id().toQualifiedName() + "."
@@ -143,13 +156,18 @@ public final class SchemaMappings {
                 sourceType = found.column().type().toString();
                 break;
             }
+            String inputName =
+                    ColumnOrigins.from(found.column()).orElse(found.column().name());
             Optional<org.devlive.pipeforge.api.table.Column> before = found.node().inputTables().stream()
-                    .flatMap(t -> t.column(found.column().name()).stream())
+                    .flatMap(t -> t.column(inputName).stream())
                     .findFirst();
             if (before.isEmpty()) {
                 conversions.add(
                         0,
-                        "[" + found.node().id() + "] produces " + found.column().name());
+                        "[" + found.node().id() + "] produces " + found.column().name()
+                                + ColumnOrigins.by(found.column())
+                                        .map(by -> " by " + by)
+                                        .orElse(""));
                 break;
             }
             node = found.node();

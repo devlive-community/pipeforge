@@ -94,4 +94,39 @@ class SchemaMappingsTest {
                 .extracting(SchemaMappings.MappedColumn::rule)
                 .containsOnly("existing table");
     }
+
+    @Test
+    void followsARenamedColumnToItsSourceAndShowsWhatMadeIt() {
+        JobPlan plan = plan("source:\n  - { id: src, type: fake }\n"
+                + "transform:\n  - { id: map, type: mark, from: amount, to: amount_text, by: \"rules[1]: match-column"
+                + " ^amount$\" }\n"
+                + "sink:\n  - { id: out, type: tables, target: dw.orders }\n");
+        assertThat(SchemaMappings.of(plan, null).get(0).columns())
+                .filteredOn(c -> c.column().equals("amount_text"))
+                .singleElement()
+                .satisfies(c -> {
+                    assertThat(c.source()).isEqualTo("src.demo.orders.amount");
+                    assertThat(c.conversions())
+                            .containsExactly(
+                                    "[map] by rules[1]: match-column ^amount$",
+                                    "[map] " + c.sourceType() + " -> STRING");
+                });
+    }
+
+    @Test
+    void aTransformThatPassesAColumnOnDropsTheOriginAnEarlierOneGaveIt() {
+        JobPlan plan = plan("source:\n  - { id: src, type: fake }\n"
+                + "transform:\n  - { id: map, type: mark, from: amount, to: amount_text, by: \"rules[1]\" }\n"
+                + "  - { id: later, type: rename, from: name, to: customer, inputs: [map] }\n"
+                + "sink:\n  - { id: out, type: tables, target: dw.orders, inputs: [later] }\n");
+        assertThat(plan.node("later").orElseThrow().outputTables().get(0).column("amount_text"))
+                .hasValueSatisfying(c -> assertThat(c.options()).doesNotContainKeys("mapped-from", "mapped-by"));
+        assertThat(SchemaMappings.of(plan, null).get(0).columns())
+                .filteredOn(c -> c.column().equals("amount_text"))
+                .singleElement()
+                .satisfies(c -> {
+                    assertThat(c.source()).isEqualTo("src.demo.orders.amount");
+                    assertThat(c.conversions()).first().isEqualTo("[map] by rules[1]");
+                });
+    }
 }

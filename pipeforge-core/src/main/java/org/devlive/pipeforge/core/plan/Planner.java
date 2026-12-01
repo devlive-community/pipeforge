@@ -464,8 +464,10 @@ public final class Planner {
             case TRANSFORM -> {
                 Transform transform = component.call("create transform " + node.id(), () -> ((TransformFactory) factory)
                         .createTransform(factoryContext));
-                outputTables = tables(component.call(
-                        "derive the tables of " + node.id(), () -> transform.transformSchema(inputTables)));
+                outputTables = withoutPassedOrigins(
+                        inputTables,
+                        tables(component.call(
+                                "derive the tables of " + node.id(), () -> transform.transformSchema(inputTables))));
             }
             case SINK -> {
                 Sink<?, ?> sink = component.call(
@@ -741,4 +743,38 @@ public final class Planner {
 
     private record PlanningSinkContext(JobContext job, String nodeName, ClassLoader classLoader)
             implements SinkContext {}
+
+    /**
+     * The tables a transform derived, without the origins of columns it passed on as they came: an
+     * origin ({@link org.devlive.pipeforge.api.table.ColumnOrigins}) says what this transform did,
+     * not what one before it did.
+     */
+    static List<CatalogTable> withoutPassedOrigins(List<CatalogTable> inputs, List<CatalogTable> outputs) {
+        List<CatalogTable> cleaned = new ArrayList<>(outputs.size());
+        for (CatalogTable table : outputs) {
+            CatalogTable input = inputs.stream()
+                    .filter(t -> t.id().equals(table.id()))
+                    .findFirst()
+                    .orElse(null);
+            if (input == null) {
+                cleaned.add(table);
+                continue;
+            }
+            cleaned.add(table.withColumns(table.columns().stream()
+                    .map(column -> {
+                        boolean origin = org.devlive.pipeforge.api.table.ColumnOrigins.from(column)
+                                        .isPresent()
+                                || org.devlive.pipeforge.api.table.ColumnOrigins.by(column)
+                                        .isPresent();
+                        boolean passed = input.column(column.name())
+                                .filter(column::equals)
+                                .isPresent();
+                        return origin && passed
+                                ? org.devlive.pipeforge.api.table.ColumnOrigins.withOrigin(column, null, null)
+                                : column;
+                    })
+                    .toList()));
+        }
+        return cleaned;
+    }
 }

@@ -2392,6 +2392,12 @@
           "comment" : {
             "type" : "string"
           },
+          "mappedBy" : {
+            "type" : "string"
+          },
+          "mappedFrom" : {
+            "type" : "string"
+          },
           "mergedFrom" : {
             "type" : "string"
           },

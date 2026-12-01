@@ -108,6 +108,18 @@ sink:
 只有一个 Source 才有的列变为可空，`INT32` 与 `INT64` 合并为 `INT64`，只有两个 Source 的主键一致时才保留主键。合并改变过的每一列都会注明来源，
 例如 `id  INT64 NOT NULL  -- from history: INT64 NOT NULL; live: INT32 NOT NULL`（JSON 输出中为 `mergedFrom`）。由于 `live` 不会结束，作业是流处理。
 
+### 改名的 Transform
+
+Transform 可以说明每个输出列的来源。[字段映射](../plugins/transform/field-mapper)会这样做，因此它改名或改类型的列显示为：
+
+```text
+  [map] -> demo.orders  primary key (id)  (amount -> amount_text DECIMAL(10, 2) -> STRING)
+      amount_text  STRING  -- from amount; by rules[1]: match-column ^amount$
+```
+
+`from` 是输入列（JSON 输出中为 `mappedFrom`），`by` 是产生该列的原因，例如它命中的规则（`mappedBy`）。`pipeforge schema mapping`
+会沿着改名找到它的来源列，并把规则列在它的转换中。
+
 ## 行为与语义
 
 - **Tables** 为带[写入模式](./save-modes)的 Sink 列出每张目标表的模式、表是否存在，以及首次写入前执行的语句；JSON 输出中位于各 Sink 的 `saveModes`，并带有每一列的映射。没有 Sink 带写入模式时不显示这一节。`pipeforge schema mapping` 和 `pipeforge schema ddl` 按表显示相同的内容（见[类型映射](./type-mapping#可观测性)），服务端 explain 应答中的 `mappings` 和[作业编辑器](../guides/job-editor#schema-与语句)的 **Schema** 标签页也是如此。

@@ -1,0 +1,21 @@
+#
+# Copyright (c) 2026 devlive-community/pipeforge
+#
+# Licensed under the MIT License. See the LICENSE file in the
+# project root for full license text.
+#
+version: 1
+name: orders-mapped
+description: A transform that renames a column and says why
+source:
+  - id: src
+    type: fake
+transform:
+  - id: map
+    type: mark
+    from: amount
+    to: amount_text
+    by: "rules[1]: match-column ^amount$"
+sink:
+  - id: out
+    type: console

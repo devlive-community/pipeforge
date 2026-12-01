@@ -145,6 +145,8 @@
     "yes": "yes",
     "no": "no",
     "mergedFrom": "from {from}",
+    "mappedFrom": "renamed from {from}",
+    "mappedBy": "by {by}",
     "primaryKey": "Primary key: {columns}",
     "edges": "Edges",
     "edge": "Edge",
