@@ -69,6 +69,12 @@ public final class JdbcOptions {
                     + " split.column, split.mode, split.count and fetch-size, e.g. {\"shop.order_item\":"
                     + " {split.column: id}}");
 
+    public static final Option<Boolean> PRE_COUNT = Options.key("pre-count")
+            .booleanType()
+            .defaultValue(false)
+            .withDescription("Count the rows of the tables (SELECT COUNT(*)) when the run starts, for an exact"
+                    + " progress; by default the database's statistics give an estimate, which costs nothing");
+
     public static final Option<JdbcTableOrder> TABLE_ORDER = Options.key("table-order")
             .enumType(JdbcTableOrder.class)
             .defaultValue(JdbcTableOrder.SIZE_DESC)
@@ -169,7 +175,7 @@ public final class JdbcOptions {
                 .required(URL)
                 .exclusive(TABLE, QUERY, TABLES_INCLUDE)
                 .optional(USERNAME, PASSWORD, DRIVER, TABLES_EXCLUDE, SPLIT_COLUMN, SPLIT_MODE, SPLIT_COUNT, FETCH_SIZE)
-                .optional(RESUME_MAX_GROUP_ROWS, TABLE_OPTIONS, TABLE_ORDER, TABLE_FAILURE_POLICY)
+                .optional(RESUME_MAX_GROUP_ROWS, TABLE_OPTIONS, TABLE_ORDER, TABLE_FAILURE_POLICY, PRE_COUNT)
                 .optional(org.devlive.pipeforge.api.type.TypeOptions.SOURCE.toArray(Option<?>[]::new))
                 .optional(extra)
                 .nativeNamespaces(PROPERTIES);

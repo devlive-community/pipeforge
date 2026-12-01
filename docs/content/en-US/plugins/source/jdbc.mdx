@@ -177,6 +177,13 @@ finished. Rows whose values cannot be read count as bad rows and follow the job'
 rate and state are in the run's [table metrics](../../reference/metrics#table-metrics)
 (`GET /api/v1/runs/{id}/tables`).
 
+
+**Progress.** When the run starts the source says how many rows it will read, so that the run
+pages show the progress by rows with the time left: by default from the statistics JDBC reports (`getIndexInfo`), which not every driver has, an estimate marked as
+such; with `pre-count: true` (or `env.source.pre-count: true` for every source) it counts them with
+`SELECT COUNT(*)` instead, exact but slow on large tables. Both read whole tables. A query has rows
+only with `pre-count`, and when one of many tables has no statistics the progress goes by splits.
+
 ## Performance and tuning
 
 - Set `split.count` to a few times the parallelism and split on an indexed integer column.

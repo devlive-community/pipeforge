@@ -161,6 +161,32 @@ public interface JdbcDialect extends java.io.Serializable {
         return java.util.OptionalLong.empty();
     }
 
+    /**
+     * The rows the database's statistics give {@code table}, for the progress of a run; empty when
+     * it has none. ANSI asks the statistics of JDBC metadata, as {@link #tableSize} does; dialects
+     * read their catalog.
+     */
+    default java.util.OptionalLong estimatedRows(Connection connection, TableId table) {
+        String[] place = catalogAndSchema(table);
+        try (java.sql.ResultSet rs =
+                connection.getMetaData().getIndexInfo(place[0], place[1], table.table(), false, true)) {
+            while (rs.next()) {
+                if (rs.getShort("TYPE") == java.sql.DatabaseMetaData.tableIndexStatistic) {
+                    long rows = rs.getLong("CARDINALITY");
+                    return rs.wasNull() || rows < 0 ? java.util.OptionalLong.empty() : java.util.OptionalLong.of(rows);
+                }
+            }
+        } catch (SQLException e) {
+            // no statistics: the progress goes by splits
+        }
+        return java.util.OptionalLong.empty();
+    }
+
+    /** The statement that counts the rows of {@code table} exactly, for {@code pre-count}. */
+    default String countQuery(TableId table) {
+        return "SELECT COUNT(*) FROM " + quote(table);
+    }
+
     /** What an error means; ANSI looks at the SQLState. */
     JdbcErrorKind classify(SQLException error);
 }

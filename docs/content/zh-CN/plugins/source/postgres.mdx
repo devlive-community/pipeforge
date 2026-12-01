@@ -167,6 +167,11 @@ sink:
 Source 报告标准的 Source 指标：`rowsRead`、读取速率，以及已分配和已完成的分片数。值无法读取的行计为坏行，按作业的
 [脏数据策略](../../concepts/dirty-data)处理。读取多张表时，每张表的读取行数、速率和状态见运行的[表级指标](../../reference/metrics#table-metrics)（`GET /api/v1/runs/{id}/tables`）。
 
+
+**进度。** 运行开始时 Source 给出将读取的行数，运行页面因此按行数显示进度和剩余时间：默认来自`pg_class.reltuples`（由 `ANALYZE` 和自动清理维护；从未分析过的表没有），作为估算值标出；设置 `pre-count: true`
+（或对所有 Source 设置 `env.source.pre-count: true`）时改为执行 `SELECT COUNT(*)` 计数，结果精确但在大表上较慢。两者都按整张表计算。query
+只有在 `pre-count` 下才有行数；多张表中有一张没有统计信息时，进度按分片计算。
+
 ## 性能与调优
 
 - 把 `split.count` 设为并行度的几倍，并在有索引的整数列上切分；每个分片都是该列上的范围查询。

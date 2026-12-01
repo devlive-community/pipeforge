@@ -16,7 +16,7 @@
     "type" : "source",
     "identifier" : "jdbc-postgres",
     "factory" : "org.devlive.pipeforge.connector.postgres.PostgresSourceFactory",
-    "capabilities" : [ "SupportsMultiTable", "SupportsResume" ],
+    "capabilities" : [ "SupportsMultiTable", "SupportsResume", "SupportsRowCount" ],
     "options" : [ {
       "key" : "url",
       "type" : "string",
@@ -222,6 +222,19 @@
       "min" : null,
       "max" : null,
       "values" : [ "FAIL", "SKIP" ],
+      "sensitive" : false,
+      "deprecatedKeys" : [ ],
+      "since" : null
+    }, {
+      "key" : "pre-count",
+      "type" : "boolean",
+      "requirement" : "optional",
+      "default" : false,
+      "description" : "Count the rows of the tables (SELECT COUNT(*)) when the run starts, for an exact progress; by default the database's statistics give an estimate, which costs nothing",
+      "group" : null,
+      "min" : null,
+      "max" : null,
+      "values" : [ ],
       "sensitive" : false,
       "deprecatedKeys" : [ ],
       "since" : null

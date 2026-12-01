@@ -234,6 +234,8 @@ sink:
 Sink 报告标准的 Sink 指标：`rowsWritten`、写入速率、写入队列和 `writerWaitMs`。策略为 `skip` 时，PostgreSQL 拒绝的行计入 `rowsDirty`，
 并保留样本。
 
+运行的进度按 Source 将读取的行数计算，而不是按 Sink 写入的行数：见 Source 的进度说明，例如 [JDBC Source](../source/jdbc#指标)。
+
 ## 性能与调优
 
 - `batch-size`（默认 1,000）是每个事务的行数；批次越大写得越快，直到受到锁等待或单个事务的 WAL 量的限制。

@@ -165,6 +165,9 @@ The sink reports the standard sink metrics: `rowsWritten`, the write rate, the w
 `writerWaitMs`. Rows the database refuses count in `rowsDirty` with samples when the policy is
 `skip`.
 
+The progress of a run goes by the rows its source will read, not by what the sink writes: see
+the source's progress, such as that of the [JDBC sources](../source/jdbc#metrics).
+
 ## Performance and tuning
 
 - `batch-size` (1,000 by default) is the number of rows per transaction.

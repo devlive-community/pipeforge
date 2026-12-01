@@ -31,6 +31,7 @@ import org.jspecify.annotations.Nullable;
  * @param tableOptions what {@code table-options} overrides, by the qualified name of the table
  * @param tableOrder in which order the tables are read
  * @param failurePolicy what to do with a table that cannot be read
+ * @param preCount whether the rows are counted when the run starts instead of taken from statistics
  */
 public record JdbcSourceConfig(
         JdbcConnectionConfig connection,
@@ -48,7 +49,8 @@ public record JdbcSourceConfig(
         JdbcTypeSettings types,
         java.util.Map<String, JdbcTableOptions> tableOptions,
         JdbcTableOrder tableOrder,
-        JdbcTableFailurePolicy failurePolicy)
+        JdbcTableFailurePolicy failurePolicy,
+        boolean preCount)
         implements Serializable {
 
     public JdbcSourceConfig {
@@ -123,6 +125,7 @@ public record JdbcSourceConfig(
                 JdbcTableOptions.parse(
                         config.getOptional(JdbcOptions.TABLE_OPTIONS).orElse(java.util.Map.of()), node),
                 config.get(JdbcOptions.TABLE_ORDER),
-                config.get(JdbcOptions.TABLE_FAILURE_POLICY));
+                config.get(JdbcOptions.TABLE_FAILURE_POLICY),
+                config.get(JdbcOptions.PRE_COUNT));
     }
 }

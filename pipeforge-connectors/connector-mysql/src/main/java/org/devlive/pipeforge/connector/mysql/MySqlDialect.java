@@ -148,6 +148,30 @@ public final class MySqlDialect extends AbstractJdbcDialect {
         return java.util.OptionalLong.empty();
     }
 
+    /**
+     * {@code TABLE_ROWS} of {@code information_schema.TABLES}: InnoDB's estimate, which {@code ANALYZE
+     * TABLE} refreshes; empty for a view.
+     */
+    @Override
+    public java.util.OptionalLong estimatedRows(Connection connection, TableId table) {
+        String database = table.database() != null ? table.database() : table.schema();
+        try (java.sql.PreparedStatement query = connection.prepareStatement(
+                "SELECT TABLE_ROWS FROM information_schema.TABLES WHERE TABLE_SCHEMA = COALESCE(?, DATABASE())"
+                        + " AND TABLE_NAME = ?")) {
+            query.setString(1, database);
+            query.setString(2, table.table());
+            try (java.sql.ResultSet rs = query.executeQuery()) {
+                if (rs.next()) {
+                    long rows = rs.getLong(1);
+                    return rs.wasNull() ? java.util.OptionalLong.empty() : java.util.OptionalLong.of(rows);
+                }
+            }
+        } catch (SQLException e) {
+            // no statistics: the progress goes by splits
+        }
+        return java.util.OptionalLong.empty();
+    }
+
     /** The table options a created table has unless {@code create-table-options} says otherwise. */
     static final Map<String, String> TABLE_DEFAULTS = Map.of("ENGINE", "InnoDB", "DEFAULT CHARSET", "utf8mb4");
 

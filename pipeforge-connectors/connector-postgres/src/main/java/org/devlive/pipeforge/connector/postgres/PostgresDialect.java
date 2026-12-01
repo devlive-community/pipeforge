@@ -92,6 +92,27 @@ public final class PostgresDialect extends AbstractJdbcDialect {
         return java.util.OptionalLong.empty();
     }
 
+    /**
+     * {@code pg_class.reltuples}, which {@code ANALYZE} and autovacuum keep up to date; empty for a
+     * table never analyzed (-1 since PostgreSQL 14).
+     */
+    @Override
+    public java.util.OptionalLong estimatedRows(Connection connection, org.devlive.pipeforge.api.row.TableId table) {
+        try (java.sql.PreparedStatement query =
+                connection.prepareStatement("SELECT reltuples::bigint FROM pg_class WHERE oid = ?::regclass")) {
+            query.setString(1, quote(table));
+            try (java.sql.ResultSet rs = query.executeQuery()) {
+                if (rs.next()) {
+                    long rows = rs.getLong(1);
+                    return rs.wasNull() || rows < 0 ? java.util.OptionalLong.empty() : java.util.OptionalLong.of(rows);
+                }
+            }
+        } catch (SQLException e) {
+            // no statistics: the progress goes by splits
+        }
+        return java.util.OptionalLong.empty();
+    }
+
     private static final java.util.regex.Pattern PARAMETER = java.util.regex.Pattern.compile("[a-z][a-z0-9_.]*");
     private static final java.util.regex.Pattern PLAIN_VALUE = java.util.regex.Pattern.compile("[A-Za-z0-9_.]+");
 

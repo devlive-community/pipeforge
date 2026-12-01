@@ -30,7 +30,8 @@ import org.devlive.pipeforge.common.error.PipeForgeException;
 public class JdbcSource
         implements Source<JdbcSplit, List<JdbcSplit>>,
                 SupportsMultiTable,
-                org.devlive.pipeforge.api.capability.SupportsResume<JdbcSplit> {
+                org.devlive.pipeforge.api.capability.SupportsResume<JdbcSplit>,
+                org.devlive.pipeforge.api.capability.SupportsRowCount {
 
     private static final long serialVersionUID = 1L;
 
@@ -131,6 +132,60 @@ public class JdbcSource
                                                 .toList()));
             }
         }
+    }
+
+    /**
+     * The rows of the tables the source reads (parallel batch design, section 6): from the
+     * database's statistics, or counted with {@code pre-count}. A query has rows only when counted;
+     * a table without statistics makes the whole unknown, so that the progress goes by splits
+     * rather than by a sum that leaves tables out. Statistics and counts read whole tables.
+     */
+    @Override
+    public long estimatedRowCount() {
+        try (Connection connection =
+                JdbcConnections.open(config.connection(), dialect, getClass().getClassLoader(), config.node())) {
+            if (config.query() != null) {
+                return config.preCount()
+                        ? count(connection, "SELECT COUNT(*) FROM (" + config.query() + ") pipeforge_count")
+                        : -1;
+            }
+            List<TableId> tables = config.manyTables()
+                    ? JdbcTables.discover(connection, dialect, config.include(), config.exclude())
+                    : List.of(JdbcSchemas.describe(
+                                    connection,
+                                    dialect,
+                                    java.util.Objects.requireNonNull(config.table()),
+                                    config.connection().target())
+                            .physical());
+            long total = 0;
+            for (TableId table : tables) {
+                if (config.preCount()) {
+                    total += count(connection, dialect.countQuery(table));
+                    continue;
+                }
+                java.util.OptionalLong rows = dialect.estimatedRows(connection, table);
+                if (rows.isEmpty()) {
+                    LOG.info("{}: table {} has no statistics; the progress goes by splits", config.node(), table);
+                    return -1;
+                }
+                total += rows.getAsLong();
+            }
+            return total;
+        } catch (SQLException e) {
+            throw JdbcErrors.of(e, dialect, config.connection(), true, config.table(), config.node(), true);
+        }
+    }
+
+    private static long count(Connection connection, String statement) throws SQLException {
+        try (java.sql.Statement sql = connection.createStatement();
+                java.sql.ResultSet rs = sql.executeQuery(statement)) {
+            return rs.next() ? rs.getLong(1) : 0;
+        }
+    }
+
+    @Override
+    public RowCountSource rowCountSource() {
+        return config.preCount() ? RowCountSource.PRECOUNT : RowCountSource.STATISTICS;
     }
 
     @Override
