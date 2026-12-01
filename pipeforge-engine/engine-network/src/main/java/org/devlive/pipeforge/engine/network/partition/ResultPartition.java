@@ -99,6 +99,7 @@ public final class ResultPartition {
             throw PipeForgeException.of(ErrorCode.ROW_TOO_LARGE)
                     .param("table", row.table().toString())
                     .param("bytes", size)
+                    .param("setting", "task.max-row-bytes")
                     .param("limit", maxRowBytes)
                     .build();
         }

@@ -44,7 +44,9 @@ import org.yaml.snakeyaml.error.YAMLException;
  * @param drivers driver plugins the plugin needs
  * @param anyDrivers whether the plugin takes every installed driver plugin ({@code requires: {
  *     drivers: any}}), as a generic JDBC plugin whose users bring their own driver
- * @param extra further fields kept as written (lob, state-downgrade, skipped-testkit-groups, ...)
+ * @param lob what the plugin does with large values ({@code lob}); {@link LobSupport#INLINE_ONLY} when
+ *     not written
+ * @param extra further fields kept as written (state-downgrade, skipped-testkit-groups, ...)
  */
 public record PluginDescriptor(
         String id,
@@ -58,6 +60,7 @@ public record PluginDescriptor(
         @Nullable Datasource datasource,
         List<String> drivers,
         boolean anyDrivers,
+        LobSupport lob,
         Map<String, Object> extra) {
 
     /** File name of the descriptor at the root of a plugin package. */
@@ -77,7 +80,8 @@ public record PluginDescriptor(
             "description",
             "provides",
             "datasource",
-            "requires");
+            "requires",
+            "lob");
 
     /** One provided component. */
     public record Component(PluginType type, String identifier, String className) {}
@@ -158,6 +162,15 @@ public record PluginDescriptor(
         Object driverList = map.get("requires") instanceof Map<?, ?> requires ? requires.get("drivers") : null;
         boolean anyDrivers = "any".equals(driverList);
         List<String> drivers = anyDrivers ? List.of() : drivers(map.get("requires"), problems);
+        LobSupport lob = LobSupport.INLINE_ONLY;
+        String lobText = text(map, "lob", problems, false);
+        if (lobText != null) {
+            lob = LobSupport.parse(lobText).orElse(null);
+            if (lob == null) {
+                problems.add("lob must be streaming or inline-only: " + lobText);
+                lob = LobSupport.INLINE_ONLY;
+            }
+        }
         Map<String, Object> extra = new LinkedHashMap<>();
         for (Map.Entry<?, ?> entry : map.entrySet()) {
             String key = String.valueOf(entry.getKey());
@@ -181,6 +194,7 @@ public record PluginDescriptor(
                         datasource,
                         drivers,
                         anyDrivers,
+                        lob,
                         extra),
                 problems);
     }

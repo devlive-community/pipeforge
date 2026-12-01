@@ -20,6 +20,14 @@ public interface Component {
     ClassLoader classLoader();
 
     /**
+     * What the providing plugin does with large values ({@code lob} in its {@code plugin.yaml});
+     * built-in components are {@code inline-only}.
+     */
+    default org.devlive.pipeforge.common.plugin.LobSupport lob() {
+        return org.devlive.pipeforge.common.plugin.LobSupport.INLINE_ONLY;
+    }
+
+    /**
      * Runs plugin code with the plugin's context class loader. {@link
      * org.devlive.pipeforge.common.error.PipeForgeException}s pass through; other exceptions become
      * {@link org.devlive.pipeforge.common.error.ErrorCode#PLUGIN_CALL_FAILED}.

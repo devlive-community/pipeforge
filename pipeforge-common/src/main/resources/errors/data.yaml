@@ -45,11 +45,11 @@
 - code: PF-DATA-0007
   name: ROW_TOO_LARGE
   message:
-    en-US: "A row of table {table} takes {bytes} bytes, more than task.max-row-bytes ({limit})"
-    zh-CN: "表 {table} 的一行占用 {bytes} 字节，超过了 task.max-row-bytes（{limit}）"
+    en-US: "A row of table {table} takes {bytes} bytes, more than {setting} ({limit})"
+    zh-CN: "表 {table} 的一行占用 {bytes} 字节，超过了 {setting}（{limit}）"
   hint:
-    en-US: "Look for very large values in the row, such as documents or files in one column, or raise task.max-row-bytes if the worker has the memory."
-    zh-CN: "请检查行中是否有特别大的值，例如某一列中的文档或文件；如果 Worker 内存充足，也可以调大 task.max-row-bytes。"
+    en-US: "Look for very large values in the row, such as documents or files in one column, or raise the setting if the worker has the memory and the disk. A value larger than lob.inline-threshold is kept on disk and counts against lob.max-bytes instead of task.max-row-bytes, unless a plugin that is not lob: streaming needs it in memory."
+    zh-CN: "请检查行中是否有特别大的值，例如某一列中的文档或文件；如果 Worker 的内存和磁盘充足，也可以调大该设置。大于 lob.inline-threshold 的值保存在磁盘上，受 lob.max-bytes 而不是 task.max-row-bytes 限制，除非某个不是 lob: streaming 的插件需要把它放进内存。"
 
 - code: PF-DATA-0009
   name: BAD_ROW

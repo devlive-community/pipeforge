@@ -61,6 +61,41 @@ public interface ReaderContext {
     }
 
     /**
+     * Reads a large value of a {@code BYTES} column to its end, the way the engine keeps large
+     * values: up to {@code lob.inline-threshold} bytes a plain {@code byte[]}, above it a {@link
+     * org.devlive.pipeforge.api.row.LobRef} spilled to the work directory, so that the value is
+     * never in memory whole. The caller closes {@code content}. The engine counts the spilled bytes
+     * against the disk quota of the job.
+     *
+     * @return a {@code byte[]} or a {@code LobRef}, to put into the row as it is
+     * @throws org.devlive.pipeforge.common.error.PipeForgeException {@code PF-DATA-0007} for a value
+     *     larger than {@code lob.max-bytes}, a bad row
+     */
+    @org.devlive.pipeforge.api.annotation.Evolving
+    default Object largeObject(java.io.InputStream content) throws java.io.IOException {
+        return lobReader().read(content);
+    }
+
+    /**
+     * Reads a large value of a {@code STRING} or {@code JSON} column to its end, as {@link
+     * #largeObject(java.io.InputStream)} does: a {@code String}, or a {@code LobRef} of its UTF-8
+     * bytes.
+     */
+    @org.devlive.pipeforge.api.annotation.Evolving
+    default Object largeObject(java.io.Reader content) throws java.io.IOException {
+        return lobReader().read(content);
+    }
+
+    /**
+     * How {@link #largeObject} keeps values: the engine's thresholds and the work directory; every
+     * value in memory on an engine without large objects.
+     */
+    @org.devlive.pipeforge.api.annotation.Evolving
+    default org.devlive.pipeforge.api.row.LobReader lobReader() {
+        return org.devlive.pipeforge.api.row.LobReader.IN_MEMORY;
+    }
+
+    /**
      * Reports that the plugin left {@code table} out under {@code table.failure-policy: skip}, with
      * the error that made it: the run's metrics mark the table as skipped. Engines without table
      * metrics ignore it.

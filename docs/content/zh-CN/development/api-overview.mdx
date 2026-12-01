@@ -218,6 +218,13 @@ public final class MySink implements Sink<MyCommittable, MyState>, ErrorClassifi
 状态。引擎把它与 Task 日志一起计入该作业在 Worker 上的磁盘配额（见[隔离](../operations/isolation)）。这个方法是 `@Evolving`；
 连接器 testkit 暂时还不提供它。
 
+### 大值
+
+声明 `lob: streaming` 的插件，其 Reader 用 `context.largeObject(stream)`（字节）或 `context.largeObject(reader)`（文本）读取大字段，
+把返回值放进行中：不超过 `lob.inline-threshold` 时是 `byte[]` 或 `String`，否则是引擎溢写到工作目录的 `LobRef`。
+这类插件的 Transform 或 Writer 可能在文本或二进制列中遇到 `LobRef`，用 `open()` 或 `openReader()` 读取，需要完整值时用 `materialize()`；
+`LobRef.plain(value)` 对任意值做同样的事。没有声明 `lob: streaming` 的插件不会遇到它。`LobRef`、`LobReader` 和这些方法都是 `@Evolving`。
+
 ## 表达式
 
 需要用户写表达式的组件（例如字段映射的 `expr`、过滤条件）不需要自带解析器：`context.expressions()` 提供引擎的[表达式语言](../concepts/expressions)，

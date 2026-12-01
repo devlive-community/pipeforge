@@ -220,6 +220,7 @@ pipeforge run report 8f6c1b2e-0000-4000-8000-000000000001 -O report.html
 | `PF-PLAN-0002` … `column 'id' … is INT64 in 'a' and STRING in 'b'` | 两个输入的同一列类型不一致；先转换其中一个 |
 | `PF-PLAN-0011` | `mode: batch` 但有不会结束的 Source |
 | 警告 `env.source.x is not an option of any source in the job` | 该默认值没有被使用，常见原因是选项名拼错 |
+| 警告 `node 'k' needs large values in memory (its plugin is lob: inline-only)` | 作业中有 Source 以引用读取大值（见[数据模型](./data-model#大值)），而 `k` 的插件需要完整的值：所列文本或二进制列（没有长度，或长度超过 256K 字符）的值在那里受 `task.max-row-bytes` 限制 |
 
 ## 限制
 

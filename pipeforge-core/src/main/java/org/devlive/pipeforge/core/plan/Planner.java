@@ -133,6 +133,7 @@ public final class Planner {
         DirtyPolicy dirty = dirty(job, warnings);
         CheckpointSettings checkpoint = checkpoint(job, mode);
         warnPartitions(List.copyOf(planned.values()), warnings);
+        warnLargeObjects(List.copyOf(planned.values()), warnings);
         warnDuplicates(planned, recovery, checkpoint, warnings);
         return new JobPlan(
                 job.name(),
@@ -566,6 +567,49 @@ public final class Planner {
                         .build();
             }
         });
+    }
+
+    /**
+     * Warns, in a job whose sources may read large values as references ({@code lob: streaming}),
+     * about the transforms and sinks whose plugins need every value in memory ({@code lob:
+     * inline-only}): the engine turns the references into plain values before rows reach them, so
+     * a large value of their text or binary columns is held whole, up to {@code task.max-row-bytes}.
+     */
+    private static void warnLargeObjects(List<PlannedNode> nodes, List<String> warnings) {
+        List<String> streaming = nodes.stream()
+                .filter(n -> n.kind() == NodeKind.SOURCE
+                        && n.component().lob() == org.devlive.pipeforge.common.plugin.LobSupport.STREAMING)
+                .map(PlannedNode::id)
+                .toList();
+        if (streaming.isEmpty()) {
+            return;
+        }
+        for (PlannedNode node : nodes) {
+            if (node.kind() == NodeKind.SOURCE
+                    || node.component().lob() == org.devlive.pipeforge.common.plugin.LobSupport.STREAMING) {
+                continue;
+            }
+            java.util.Set<String> columns = new java.util.LinkedHashSet<>();
+            for (var table : node.inputTables()) {
+                for (var column : table.columns()) {
+                    switch (column.type().root()) {
+                        case STRING, JSON, BYTES -> {
+                            Integer length = column.type().length();
+                            if (length == null || length > 256 * 1024) {
+                                columns.add(column.name());
+                            }
+                        }
+                        default -> {}
+                    }
+                }
+            }
+            if (!columns.isEmpty()) {
+                warnings.add("node '" + node.id() + "' needs large values in memory (its plugin is lob: inline-only):"
+                        + " values of " + String.join(", ", columns) + " larger than lob.inline-threshold that "
+                        + String.join(", ", streaming) + " reads as large objects are held whole, up to"
+                        + " task.max-row-bytes");
+            }
+        }
     }
 
     /**

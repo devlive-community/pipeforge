@@ -68,6 +68,11 @@ public final class PluginComponents implements ComponentProvider {
         }
 
         @Override
+        public org.devlive.pipeforge.common.plugin.LobSupport lob() {
+            return lease.plugin().descriptor().lob();
+        }
+
+        @Override
         public <T> T call(String operation, Callable<T> action) {
             return lease.invoker().call(operation, action);
         }

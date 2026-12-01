@@ -45,6 +45,12 @@ omit:
 
 除非标记为 `NOT NULL`，每个类型都可以为空。
 
+### 大值
+
+`STRING`、`JSON` 或 `BYTES` 列中大于 `lob.inline-threshold`（默认 1MB）的值，可以用 `LobRef` 而不是 `String` 或 `byte[]` 承载：
+它引用溢写到 Worker 磁盘上的值，可以多次以流的方式读取。逻辑类型不变。只有声明 `lob: streaming` 的插件会看到引用，
+其他插件拿到的是引擎先完整读出的值。引用不能作为键：它不参与比较和哈希。大于 `lob.max-bytes` 的值按坏行处理（`PF-DATA-0007`）。
+
 ### 表与 Schema 变更
 
 一张表包含列、可选的主键、分区键、选项和注释。列也有选项：Source 可以记录它的原生类型（`native-type`），Transform 可以记录它的来源（`mapped-from`，改名前的输入列）和产生它的原因（`mapped-by`），[explain](./plan-and-explain#改名的-transform) 会显示它们。表的变更（建表、删表、清空、改名，增加、删除、重命名列，修改列类型或注释）
@@ -116,7 +122,7 @@ Row before = row.withKind(RowKind.UPDATE_BEFORE);   // -U shop.orders(1001, 120.
 
 ## 限制
 
-- 以流式引用承载的大对象（LOB）会在统一 Schema 里程碑中加入。逻辑类型如何映射为各系统的原生类型（包括 `type.lossy` 和类型提示）见[类型映射](./type-mapping)，各连接器的插件页展示其映射表。
+- 只有声明 `lob: streaming` 的插件以引用读取大值；大值不能用来切分表或作为行的键。逻辑类型如何映射为各系统的原生类型（包括 `type.lossy` 和类型提示）见[类型映射](./type-mapping)，各连接器的插件页展示其映射表。
 - 暂不支持区间（interval）类型。
 
 ## 版本

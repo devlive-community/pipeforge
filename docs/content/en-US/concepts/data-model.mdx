@@ -48,6 +48,15 @@ sink that cannot apply updates and deletes is rejected while planning.
 
 Every type is nullable unless it is marked `NOT NULL`.
 
+### Large values
+
+A value of a `STRING`, `JSON` or `BYTES` column larger than `lob.inline-threshold` (1MB by
+default) may be carried as a `LobRef` instead of a `String` or `byte[]`: a reference to the value
+spilled to the worker's disk, which can be read any number of times as a stream. The logical type
+stays the same. Only plugins that declare `lob: streaming` see references; for the others the
+engine reads the value whole first. A reference cannot be a key: it is not compared or hashed. A
+value larger than `lob.max-bytes` is a bad row (`PF-DATA-0007`).
+
 ### Tables and schema changes
 
 A table has columns, an optional primary key, partition keys, options and a comment. A column has
@@ -127,8 +136,8 @@ Row before = row.withKind(RowKind.UPDATE_BEFORE);   // -U shop.orders(1001, 120.
 
 ## Limitations
 
-- Large values (LOBs) as streaming references arrive with the unified schema milestone. How logical
-  types map to the native types of each system, with `type.lossy` and type hints, is described in
+- Large values are read as references only by plugins that declare `lob: streaming`; a value never
+  splits a table or keys a row. How logical types map to the native types of each system, with `type.lossy` and type hints, is described in
   [type mapping](./type-mapping); each connector's plugin page shows its mapping table.
 - Interval types are not supported yet.
 

@@ -52,7 +52,16 @@ class PluginDescriptorTest {
                 .isEqualTo(new PluginDescriptor.Datasource("mysql", List.of("5.7", "8.0", "8.4")));
         assertThat(descriptor.drivers()).containsExactly("mysql-connector-j");
         assertThat(descriptor.anyDrivers()).isFalse();
-        assertThat(descriptor.extra()).containsEntry("lob", "streaming");
+        assertThat(descriptor.lob()).isEqualTo(LobSupport.STREAMING);
+        assertThat(descriptor.extra()).doesNotContainKey("lob");
+        assertThat(PluginDescriptor.parse(VALID.replace("lob: streaming\n", ""))
+                        .orElseThrow()
+                        .lob())
+                .as("a plugin that does not say needs values in memory")
+                .isEqualTo(LobSupport.INLINE_ONLY);
+        assertThat(PluginDescriptor.parse(VALID.replace("lob: streaming", "lob: chunked"))
+                        .problems())
+                .containsExactly("lob must be streaming or inline-only: chunked");
         PluginDescriptor any = PluginDescriptor.parse(
                         VALID.replace("requires:\n  drivers: [mysql-connector-j]", "requires:\n  drivers: any"))
                 .orElseThrow();

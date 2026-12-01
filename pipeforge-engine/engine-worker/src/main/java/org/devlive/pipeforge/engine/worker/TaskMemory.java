@@ -47,6 +47,7 @@ final class TaskMemory {
             throw PipeForgeException.of(ErrorCode.ROW_TOO_LARGE)
                     .param("table", String.valueOf(row.table()))
                     .param("bytes", size)
+                    .param("setting", "task.max-row-bytes")
                     .param("limit", limits.maxRowBytes())
                     .scope(ErrorScope.node(node))
                     .build();

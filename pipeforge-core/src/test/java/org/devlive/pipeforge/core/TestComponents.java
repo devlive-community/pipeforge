@@ -227,6 +227,17 @@ public final class TestComponents {
         return source(identifier, boundedness, TestComponents::orders);
     }
 
+    /** A test source of a table {@code demo.docs} (id, body STRING without a length), for large values. */
+    public static SourceFactory documentsFactory(String identifier) {
+        return source(
+                identifier,
+                Boundedness.BOUNDED,
+                config -> List.of(CatalogTable.of(
+                                TableId.parse("demo.docs"),
+                                List.of(Column.of("id", INT64().notNull()), Column.of("body", STRING())))
+                        .withPrimaryKey("id")));
+    }
+
     /** The factory of a test sink that accepts everything. */
     public static SinkFactory sinkFactory(String identifier) {
         return sink(identifier, false, false);

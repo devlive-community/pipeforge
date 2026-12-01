@@ -54,6 +54,17 @@ and each plugin gets its own class loader, so libraries in different versions ne
     A plugin that needs third-party drivers it does not ship adds `requires: { drivers: [<id>, ...] }`
     with the ids of [driver plugins](../concepts/plugins#driver-plugins), or `requires: { drivers: any }`
     to take every installed one.
+
+    `lob` says what the plugin does with large values, those of a text or binary column larger than
+    `lob.inline-threshold` (1MB by default):
+
+    - `inline-only` (the default) — the plugin needs every value in memory. The engine reads a large
+      value whole before a row reaches it, up to `task.max-row-bytes`, and the planner warns about
+      its columns when a source of the job reads large values.
+    - `streaming` — its readers return large values as `LobRef`s from
+      `ReaderContext.largeObject(...)`, which spills them to the task's work directory, and its
+      transforms and writers read a `LobRef` they find in place of a `String` or `byte[]` with
+      `open()` or `openReader()`.
   </Step>
   <Step title="Add the Maven plugin">
     ```xml title="pom.xml"

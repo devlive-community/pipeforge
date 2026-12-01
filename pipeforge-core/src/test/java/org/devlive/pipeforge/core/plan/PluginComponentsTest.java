@@ -54,6 +54,26 @@ class PluginComponentsTest {
         }
     }
 
+    /** A source of documents, whose body has no length. */
+    public static final class DocumentSource implements SourceFactory {
+        private final SourceFactory delegate = TestComponents.documentsFactory("docs");
+
+        @Override
+        public String identifier() {
+            return "docs";
+        }
+
+        @Override
+        public OptionRule optionRule() {
+            return delegate.optionRule();
+        }
+
+        @Override
+        public Source<?, ?> createSource(FactoryContext context) throws Exception {
+            return delegate.createSource(context);
+        }
+    }
+
     /** A sink factory with a public no-argument constructor. */
     public static final class ConsoleSink implements SinkFactory {
         private final SinkFactory delegate = TestComponents.sinkFactory("console");
@@ -116,5 +136,45 @@ class PluginComponentsTest {
             }
             assertThat(manager.openLoaders()).isZero();
         }
+    }
+
+    @Test
+    void warnsAboutInlineOnlyNodesAfterASourceOfLargeObjects(@TempDir Path dir) throws IOException {
+        plugin(dir, "reader", "lob: streaming\n", "source", "docs", DocumentSource.class);
+        plugin(dir, "orders", "lob: streaming\n", "source", "fake", FakeSource.class);
+        plugin(dir, "writer", "", "sink", "console", ConsoleSink.class);
+        try (PluginManager manager = PluginManager.load(
+                        List.of(dir.resolve("plugins")), dir.resolve("cache"), PluginManager.Options.defaults());
+                PluginComponents components = new PluginComponents(manager, "p")) {
+            JobPlan plan = new Planner(components)
+                    .plan(TestComponents.parse("version: 1\nname: p\nsource: [{ id: s, type: docs }]\n"
+                            + "sink: [{ id: k, type: console }]"));
+            assertThat(plan.node("s").orElseThrow().component().lob())
+                    .isEqualTo(org.devlive.pipeforge.common.plugin.LobSupport.STREAMING);
+            assertThat(plan.warnings()).singleElement().satisfies(w -> assertThat(w)
+                    .startsWith("node 'k' needs large values in memory")
+                    .contains("values of body larger than lob.inline-threshold that s reads"));
+            JobPlan bounded = new Planner(components)
+                    .plan(TestComponents.parse(
+                            "version: 1\nname: p\nsource: [{ id: s, type: fake, table: demo.orders }]\n"
+                                    + "sink: [{ id: k, type: console }]"));
+            assertThat(bounded.warnings())
+                    .as("no column of orders is long enough")
+                    .isEmpty();
+        }
+    }
+
+    private static void plugin(Path dir, String id, String lob, String type, String identifier, Class<?> factory)
+            throws IOException {
+        Path lib = Files.createDirectories(
+                dir.resolve("plugins").resolve(id + "-1.0.0").resolve("lib"));
+        try (OutputStream out = Files.newOutputStream(lib.resolve(id + ".jar"));
+                JarOutputStream jar = new JarOutputStream(out, new Manifest())) {
+            jar.flush();
+        }
+        Files.writeString(
+                lib.getParent().resolve("plugin.yaml"),
+                "id: %s\nname: %s\nversion: 1.0.0\napi-version: \"%s\"\n%sprovides:\n  - { type: %s, identifier: %s, class: %s }\n"
+                        .formatted(id, id, ApiVersion.descriptorForm(), lob, type, identifier, factory.getName()));
     }
 }

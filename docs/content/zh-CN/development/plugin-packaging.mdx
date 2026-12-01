@@ -51,6 +51,13 @@ greeting-plugin-1.0.0.zip
 
     插件需要自己不打包的第三方驱动时，加上 `requires: { drivers: [<id>, ...] }`，写出[驱动插件](../concepts/plugins#驱动插件)的 id；
     写 `requires: { drivers: any }` 则使用所有已安装的驱动插件。
+
+    `lob` 说明插件如何处理大值，即文本或二进制列中大于 `lob.inline-threshold`（默认 1MB）的值：
+
+    - `inline-only`（默认）——插件需要所有值都在内存中。行到达它之前，引擎把大值整个读入内存，上限为
+      `task.max-row-bytes`；作业中有 Source 读取大值时，计划阶段会对它的这些列给出告警。
+    - `streaming`——它的 Reader 通过 `ReaderContext.largeObject(...)` 把大值返回为 `LobRef`（溢写到 Task 的工作目录），
+      它的 Transform 和 Writer 在原本是 `String` 或 `byte[]` 的位置遇到 `LobRef` 时，用 `open()` 或 `openReader()` 读取。
   </Step>
   <Step title="加入 Maven 插件">
     ```xml title="pom.xml"

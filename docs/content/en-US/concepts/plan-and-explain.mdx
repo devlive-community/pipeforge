@@ -266,6 +266,7 @@ same in every language and times are in UTC, so that two reports compare line by
 | `PF-PLAN-0002` … `column 'id' … is INT64 in 'a' and STRING in 'b'` | Two inputs disagree on a column; convert one of them first |
 | `PF-PLAN-0011` | `mode: batch` with a source that never ends |
 | Warning `env.source.x is not an option of any source in the job` | The default is unused, often a misspelt option |
+| Warning `node 'k' needs large values in memory (its plugin is lob: inline-only)` | A source of the job reads large values as references ([data model](./data-model#large-values)) and `k`'s plugin needs them whole: values of the listed text or binary columns (without a length, or longer than 256K characters) count against `task.max-row-bytes` there |
 
 ## Limitations
 

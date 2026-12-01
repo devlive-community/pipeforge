@@ -283,6 +283,16 @@ the task logs, against the disk quota of the job on the worker (see
 [isolation](../operations/isolation)). The method is `@Evolving`; the connector testkit does not
 provide it yet.
 
+### Large values
+
+A reader of a plugin that declares `lob: streaming` reads a large column with
+`context.largeObject(stream)` (bytes) or `context.largeObject(reader)` (text) and puts what it returns
+into the row: a `byte[]` or `String` up to `lob.inline-threshold`, else a `LobRef` that the engine
+spilled to the work directory. A transform or writer of such a plugin may find a `LobRef` in a text
+or binary column and reads it with `open()` or `openReader()`, or `materialize()` when it needs it
+whole; `LobRef.plain(value)` does that for any value. Plugins without `lob: streaming` never see one.
+`LobRef`, `LobReader` and the methods are `@Evolving`.
+
 ## Expressions
 
 Components that take expressions from the user, such as the `expr` of a field mapping or a filter
