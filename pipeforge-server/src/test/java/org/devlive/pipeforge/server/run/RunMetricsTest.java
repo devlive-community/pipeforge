@@ -1,0 +1,34 @@
+/*
+ * Copyright (c) 2026 devlive-community/pipeforge
+ *
+ * Licensed under the MIT License. See the LICENSE file in the
+ * project root for full license text.
+ */
+package org.devlive.pipeforge.server.run;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.time.Instant;
+import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
+
+/** Samples the server kept stay readable when the metrics gain fields. */
+class RunMetricsTest {
+
+    @Test
+    void readsASampleKeptBeforeTableMetrics() {
+        JsonMapper json = JsonMapper.builder().build();
+        ObjectNode sample = (ObjectNode) json.valueToTree(RunMetrics.none(Instant.parse("2026-11-29T08:00:00Z")));
+        sample.remove("tables");
+        sample.remove("tablesTruncated");
+        sample.remove("subtasks");
+        sample.remove("edges");
+
+        RunMetrics read = json.treeToValue(sample, RunMetrics.class);
+
+        assertThat(read.tables()).isEmpty();
+        assertThat(read.tablesTruncated()).isFalse();
+        assertThat(read.subtasks()).isEmpty();
+    }
+}

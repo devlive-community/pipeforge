@@ -29,7 +29,8 @@ import org.jspecify.annotations.Nullable;
  * @param edges the metrics of every edge between chains
  * @param tables the metrics of every table of every source and sink, at most 10,000: those with the
  *     most rows; empty in samples taken before they were reported
- * @param tablesTruncated whether the run has more tables than {@code tables} holds
+ * @param tablesTruncated whether the run has more tables than {@code tables} holds; false in samples
+ *     taken before table metrics
  */
 public record RunMetrics(
         Instant at,
@@ -64,7 +65,7 @@ public record RunMetrics(
         @Nullable List<SubtaskMetrics> subtasks,
         @Nullable List<EdgeMetrics> edges,
         @Nullable List<TableMetrics> tables,
-        boolean tablesTruncated) {
+        @Nullable Boolean tablesTruncated) {
 
     /** Metrics of a run without the breakdown by table. */
     public RunMetrics(
@@ -265,6 +266,8 @@ public record RunMetrics(
         subtasks = subtasks == null ? List.of() : List.copyOf(subtasks);
         edges = edges == null ? List.of() : List.copyOf(edges);
         tables = tables == null ? List.of() : List.copyOf(tables);
+        // samples kept before table metrics have neither
+        tablesTruncated = Boolean.TRUE.equals(tablesTruncated);
     }
 
     /**
