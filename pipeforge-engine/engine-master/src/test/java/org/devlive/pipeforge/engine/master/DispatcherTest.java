@@ -478,7 +478,8 @@ class DispatcherTest {
         assertThat(after)
                 .as("the rest of the 3 s after %d ms before the pause", before)
                 .isGreaterThanOrEqualTo(3000 - before - 100)
-                .isLessThan(3000);
+                // the timeout is checked on a tick: up to one tick late
+                .isLessThanOrEqualTo(3000 - before + 100);
     }
 
     @Test
