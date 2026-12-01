@@ -170,7 +170,7 @@ export function TablesTab({
                   variant={chosen && tableKey(table) === tableKey(chosen) ? "secondary" : "ghost"}
                   aria-pressed={chosen !== undefined && tableKey(table) === tableKey(chosen)}
                   onClick={() => onSelect(tableKey(table))}
-                  className="font-mono"
+                  className="-ml-2.5 font-mono"
                 >
                   {table.table}
                 </Button>
@@ -193,14 +193,16 @@ export function TablesTab({
               key: "rows",
               header: t("runDetail.tables.rows"),
               cell: (table) => formatCount(table.rows, language),
-              className: "whitespace-nowrap text-right tabular-nums",
+              align: "right",
+              className: "whitespace-nowrap tabular-nums",
             },
             {
               key: "rate",
               header: t("runDetail.tables.rate"),
               cell: (table) =>
                 t("runDetail.perSecond", { rate: formatCount(Math.round(table.rowsPerSecond ?? 0), language) }),
-              className: "whitespace-nowrap text-right tabular-nums",
+              align: "right",
+              className: "whitespace-nowrap tabular-nums",
             },
             {
               key: "failed",
@@ -211,7 +213,8 @@ export function TablesTab({
                 ) : (
                   "0"
                 ),
-              className: "whitespace-nowrap text-right tabular-nums",
+              align: "right",
+              className: "whitespace-nowrap tabular-nums",
             },
             {
               key: "error",

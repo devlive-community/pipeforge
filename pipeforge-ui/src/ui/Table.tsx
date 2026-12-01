@@ -13,6 +13,8 @@ export interface Column<T> {
   header: ReactNode;
   cell: (row: T) => ReactNode;
   className?: string;
+  /** Where the header and the cells of the column align; numbers go right. */
+  align?: "left" | "right";
 }
 
 /** A data table with a caption for assistive technology and an empty text. */
@@ -38,7 +40,11 @@ export function Table<T>({
         <thead>
           <tr className="border-b border-border bg-surface-2 text-left text-xs text-fg-muted">
             {columns.map((column) => (
-              <th key={column.key} scope="col" className="whitespace-nowrap px-3 py-2 font-medium">
+              <th
+                key={column.key}
+                scope="col"
+                className={cx("whitespace-nowrap px-3 py-2 font-medium", column.align === "right" && "text-right")}
+              >
                 {column.header}
               </th>
             ))}
@@ -55,7 +61,14 @@ export function Table<T>({
             rows.map((row, index) => (
               <tr key={rowKey(row, index)} className="border-b border-border last:border-b-0">
                 {columns.map((column) => (
-                  <td key={column.key} className={cx("px-3 py-2 align-top text-fg", column.className)}>
+                  <td
+                    key={column.key}
+                    className={cx(
+                      "px-3 py-2 align-middle text-fg",
+                      column.align === "right" && "text-right",
+                      column.className,
+                    )}
+                  >
                     {column.cell(row)}
                   </td>
                 ))}

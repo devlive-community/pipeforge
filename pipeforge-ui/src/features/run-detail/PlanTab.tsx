@@ -291,19 +291,22 @@ function ChainTasks({
             key: "rows",
             header: t("runDetail.rowsIn"),
             cell: (task) => formatCount(task.rowsIn, language),
-            className: "text-right tabular-nums",
+            align: "right",
+            className: "tabular-nums",
           },
           {
             key: "busy",
             header: t("runDetail.busyShare"),
             cell: (task) => share(busyMs(task), task),
-            className: "text-right tabular-nums",
+            align: "right",
+            className: "tabular-nums",
           },
           {
             key: "backpressured",
             header: t("runDetail.backpressuredShare"),
             cell: (task) => share(task.backpressuredMs ?? 0, task),
-            className: "text-right tabular-nums",
+            align: "right",
+            className: "tabular-nums",
           },
         ]}
       />

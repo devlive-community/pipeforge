@@ -112,13 +112,15 @@ export function RunsPage() {
       key: "read",
       header: t("runs.columns.read"),
       cell: (run) => formatCount(run.rowsRead, language),
-      className: "text-right tabular-nums",
+      align: "right",
+      className: "tabular-nums",
     },
     {
       key: "written",
       header: t("runs.columns.written"),
       cell: (run) => formatCount(run.rowsWritten, language),
-      className: "text-right tabular-nums",
+      align: "right",
+      className: "tabular-nums",
     },
     {
       key: "error",

@@ -128,25 +128,29 @@ function CheckpointTasks({ checkpoint }: { checkpoint: RunCheckpoint }) {
             key: "sync",
             header: t("runDetail.checkpoints.sync"),
             cell: (task) => formatDuration(task.syncMs),
-            className: "text-right tabular-nums",
+            align: "right",
+            className: "tabular-nums",
           },
           {
             key: "async",
             header: t("runDetail.checkpoints.async"),
             cell: (task) => formatDuration(task.asyncMs),
-            className: "text-right tabular-nums",
+            align: "right",
+            className: "tabular-nums",
           },
           {
             key: "alignment",
             header: t("runDetail.checkpoints.alignment"),
             cell: (task) => formatDuration(task.alignmentMs),
-            className: "text-right tabular-nums",
+            align: "right",
+            className: "tabular-nums",
           },
           {
             key: "size",
             header: t("runDetail.checkpoints.stateSize"),
             cell: (task) => formatBytes(task.stateBytes, language),
-            className: "text-right tabular-nums",
+            align: "right",
+            className: "tabular-nums",
           },
         ]}
       />
@@ -244,7 +248,7 @@ export function CheckpointsTab({
                       variant={checkpoint === chosen ? "secondary" : "ghost"}
                       aria-pressed={checkpoint === chosen}
                       onClick={() => onSelect(String(checkpoint.id))}
-                      className="tabular-nums"
+                      className="-ml-2.5 tabular-nums"
                     >
                       #{checkpoint.id}
                     </Button>
@@ -289,19 +293,22 @@ export function CheckpointsTab({
                   key: "duration",
                   header: t("runDetail.checkpoints.duration"),
                   cell: (checkpoint) => formatDuration(checkpointDuration(checkpoint)),
-                  className: "whitespace-nowrap text-right tabular-nums",
+                  align: "right",
+                  className: "whitespace-nowrap tabular-nums",
                 },
                 {
                   key: "alignment",
                   header: t("runDetail.checkpoints.alignment"),
                   cell: (checkpoint) => formatDuration(longestAlignment(checkpoint)),
-                  className: "whitespace-nowrap text-right tabular-nums",
+                  align: "right",
+                  className: "whitespace-nowrap tabular-nums",
                 },
                 {
                   key: "size",
                   header: t("runDetail.checkpoints.size"),
                   cell: (checkpoint) => formatBytes(checkpoint.sizeBytes, language),
-                  className: "whitespace-nowrap text-right tabular-nums",
+                  align: "right",
+                  className: "whitespace-nowrap tabular-nums",
                 },
                 {
                   key: "detail",
