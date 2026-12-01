@@ -89,7 +89,8 @@ public record JdbcSinkConfig(
 
     /**
      * The target of {@code input}: {@code table} with {@code ${db}}, {@code ${schema}} and {@code
-     * ${table}} replaced by the parts of the input's name.
+     * ${table}} replaced by the parts of the input's name. In a two-part name such as PostgreSQL's
+     * {@code schema.table} the first part is both {@code ${db}} and {@code ${schema}}.
      *
      * @throws IllegalArgumentException when the input's name has no part a variable names
      */
@@ -111,7 +112,8 @@ public record JdbcSinkConfig(
             String value =
                     switch (matcher.group(1)) {
                         case "db" -> input.database();
-                        case "schema" -> input.schema();
+                            // a two-part name has its schema where a database would be, as the dialects read it
+                        case "schema" -> input.schema() != null ? input.schema() : input.database();
                         default -> input.table();
                     };
             if (value == null) {

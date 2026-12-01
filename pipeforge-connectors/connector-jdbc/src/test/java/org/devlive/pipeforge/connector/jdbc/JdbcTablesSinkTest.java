@@ -76,6 +76,14 @@ class JdbcTablesSinkTest {
                 ReadonlyConfig.of(Map.of("url", "jdbc:h2:mem:x", "table", "${db}_ods.p_${table}")), H2.DIALECT, "out");
         assertThat(config.namesTablesAfterInputs()).isTrue();
         assertThat(config.target(TableId.of("shop", "orders"))).isEqualTo(TableId.of("shop_ods", "p_orders"));
+        JdbcSinkConfig bySchema = JdbcSinkConfig.of(
+                ReadonlyConfig.of(Map.of("url", "jdbc:h2:mem:x", "table", "ods.${schema}_${table}")),
+                H2.DIALECT,
+                "out");
+        assertThat(bySchema.target(TableId.of("fleet", "big")))
+                .as("the first part of a two-part name, such as a PostgreSQL schema")
+                .isEqualTo(TableId.of("ods", "fleet_big"));
+        assertThat(bySchema.target(new TableId(null, "pg", "fleet", "big"))).isEqualTo(TableId.of("ods", "fleet_big"));
         assertThatThrownBy(() -> config.target(TableId.of("orders")))
                 .as("a table without a database")
                 .hasMessageContaining("has no db");
@@ -131,12 +139,6 @@ class JdbcTablesSinkTest {
                     assertThat(e.getMessage()).contains("${table}");
                 });
         assertThatThrownBy(() -> plan(new TestFactories.TablesSink(), options(Map.of("resume.progress-table", "on"))))
-                .isInstanceOfSatisfying(
-                        PipeForgeException.class, e -> assertThat(e.code()).isEqualTo(ErrorCode.OPTION_INVALID));
-        Map<String, Object> bySchema = new HashMap<>(options(Map.of()));
-        bySchema.put("table", "ods.${schema}_${table}");
-        assertThatThrownBy(() -> plan(new TestFactories.TablesSink(), bySchema))
-                .as("the input tables have no schema")
                 .isInstanceOfSatisfying(
                         PipeForgeException.class, e -> assertThat(e.code()).isEqualTo(ErrorCode.OPTION_INVALID));
     }

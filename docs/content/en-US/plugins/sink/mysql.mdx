@@ -152,8 +152,9 @@ sink:
   flushed too. All tables of a task share one connection, so the number of connections does not
   grow with the number of tables.
 - `table` must contain `${table}`, and two input tables may not end in one target; merging tables
-  comes with the `router` transform. A name part the input lacks, such as `${schema}` for MySQL
-  tables, is refused while planning.
+  comes with the `router` transform. For MySQL's `db.table` names `${schema}` is the same as
+  `${db}`; a part the input lacks, such as `${db}` for a table named without its database, is
+  refused while planning.
 - `table.failure-policy: skip` leaves out a table the sink cannot write, for example one the user
   may not insert into, and writes the others; the run's
   [table metrics](../../reference/metrics#table-metrics) show it as `SKIPPED` with MySQL's reason.
