@@ -67,6 +67,18 @@ sink:
 插件不认识的类型读为文本，并在计划的 Schema 中标记 `unsupported-native-type`。`type.zero-date` 决定 MySQL 的零日期 `0000-00-00`
 读为什么：`null`（默认）、`fail`（坏行，`PF-TYPE-0004`）或 `epoch`。详见[类型映射](../../concepts/type-mapping)。
 
+### 字符集与大对象
+
+- 连接按 UTF-8 读取文本（`characterEncoding=UTF-8`）：MySQL 会转换每一列，无论它的字符集是 `gbk`、`latin1` 还是 `utf8mb4`，
+  因此不需要设置。`charset` 可以按 Java 的名称设置其他连接字符集，用于需要它的驱动。
+- 老系统常把 GBK 或 UTF-8 字节存放在 `latin1` 列中，读出来是乱码（`你好` 读成 `ÄãºÃ`）。`charset.reinterpret: GBK`
+  读取每个文本列存储的原始字节（`CAST(col AS BINARY)`）并按 GBK 解码。不是合法 GBK 的字节按 `charset.on-error` 处理：
+  `replace`（默认）替换为 U+FFFD，`skip` 删除，`fail` 把该行作为坏行（[`PF-DATA-0008`](../../reference/errors#pf-data-0008)）。
+  被替换和删除的字符计入节点的插件指标 `charsetReplacements`。
+- `TEXT`、`MEDIUMTEXT`、`LONGTEXT`、各种 `BLOB` 类型和 `JSON` 以流的方式读取。不超过 `lob.inline-threshold`（1MB）的值留在内存中；
+  更大的值溢写到 Task 的工作目录，以引用的方式传递（见[大对象](../../concepts/type-mapping#大对象)），上限为 `lob.max-bytes`（1GB）。
+  这些列不能作为 `split.column`。
+
 ## 节点选项
 
 <PluginOptions plugin="mysql" component="source" />

@@ -65,9 +65,9 @@ class JdbcManyTablesTest {
         }
 
         @Override
-        public String selectQuery(
-                TableId table, List<String> columns, @Nullable String predicate, @Nullable String partition) {
-            String select = super.selectQuery(table, columns, predicate, partition);
+        public String selectExpressions(
+                TableId table, List<String> expressions, @Nullable String predicate, @Nullable String partition) {
+            String select = super.selectExpressions(table, expressions, predicate, partition);
             return table.table().equalsIgnoreCase("broken")
                     ? select.replace(quote(table), "\"fleet\".\"nowhere\"")
                     : select;

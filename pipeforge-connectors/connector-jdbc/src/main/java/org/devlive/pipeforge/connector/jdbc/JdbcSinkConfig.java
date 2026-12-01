@@ -34,6 +34,8 @@ import org.jspecify.annotations.Nullable;
  * @param tableOptions the options of a table the sink creates
  * @param ddlTemplate the statement that creates it instead of the dialect's, or {@code null}
  * @param tables the table writers of a sink of many tables
+ * @param charsetPolicy what to do with characters a target column cannot hold
+ * @param batchBytes the bytes of the values of a batch, at most
  */
 public record JdbcSinkConfig(
         JdbcConnectionConfig connection,
@@ -49,7 +51,9 @@ public record JdbcSinkConfig(
         SupportsSaveMode.DataSaveMode dataSaveMode,
         Map<String, String> tableOptions,
         @Nullable String ddlTemplate,
-        MultiTableOptions.Settings tables)
+        MultiTableOptions.Settings tables,
+        JdbcCharsetPolicy charsetPolicy,
+        long batchBytes)
         implements Serializable {
 
     private static final java.util.regex.Pattern VARIABLE = java.util.regex.Pattern.compile("\\$\\{(db|schema|table)}");
@@ -79,7 +83,9 @@ public record JdbcSinkConfig(
                 config.get(SaveModeOptions.DATA_SAVE_MODE),
                 config.getOptional(JdbcOptions.CREATE_TABLE_OPTIONS).orElse(Map.of()),
                 config.getOptional(JdbcOptions.DDL_TEMPLATE).orElse(null),
-                MultiTableOptions.Settings.of(config));
+                MultiTableOptions.Settings.of(config),
+                config.get(JdbcOptions.CHARSET_ON_ERROR),
+                config.get(JdbcOptions.BATCH_BYTES));
     }
 
     /** Whether {@code table} names each target after its input with {@code ${table}}. */

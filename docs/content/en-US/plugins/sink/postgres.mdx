@@ -155,6 +155,15 @@ sink:
 - With many tables the sink keeps no [progress table](#progress-table): `resume.progress-table: on`
   is refused, and `auto` writes without one.
 
+### Charsets and large objects
+
+- PostgreSQL stores text in the database encoding; a character it cannot hold is refused by the
+  server. `charset.on-error` applies to columns whose charset the database reports per column, which
+  PostgreSQL does not.
+- Large values from a source that reads them as references are written from the worker's disk:
+  `bytea` as a stream, text as a string (pgjdbc sends text whole). A batch ends at `batch-size` rows
+  or `batch-bytes` (8MB) of values, whichever comes first.
+
 ## Node options
 
 <PluginOptions plugin="postgres" component="sink" />

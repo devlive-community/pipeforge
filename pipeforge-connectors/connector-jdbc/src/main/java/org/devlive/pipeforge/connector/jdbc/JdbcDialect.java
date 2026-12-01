@@ -264,6 +264,53 @@ public interface JdbcDialect extends java.io.Serializable {
         return predicate == null ? select : select + " WHERE " + predicate;
     }
 
+    /**
+     * The driver property that sets the connection's character set from {@code charset}, or {@code
+     * null} when the driver takes none (ANSI).
+     */
+    default @Nullable String charsetProperty() {
+        return null;
+    }
+
+    /**
+     * An expression of the bytes a text column stores, for {@code charset.reinterpret}; {@code null}
+     * when the dialect cannot read them (ANSI).
+     */
+    default @Nullable String rawText(String quotedColumn) {
+        return null;
+    }
+
+    /**
+     * Whether a column may hold values of any size, read as streams through the engine's large
+     * objects: ANSI CLOB, BLOB and the LONG types.
+     */
+    default boolean largeObject(JdbcColumn column) {
+        return switch (column.sqlType()) {
+            case java.sql.Types.CLOB,
+                    java.sql.Types.NCLOB,
+                    java.sql.Types.BLOB,
+                    java.sql.Types.LONGVARCHAR,
+                    java.sql.Types.LONGNVARCHAR,
+                    java.sql.Types.LONGVARBINARY -> true;
+            default -> false;
+        };
+    }
+
+    /**
+     * The character sets of the columns of {@code table} that the database keeps per column, by
+     * column name; empty when it has none (ANSI).
+     */
+    default Map<String, String> columnCharsets(Connection connection, TableId table) throws SQLException {
+        return Map.of();
+    }
+
+    /** {@code SELECT expressions FROM table [WHERE predicate]}, within {@code partition}; the expressions as they are. */
+    default String selectExpressions(
+            TableId table, List<String> expressions, @Nullable String predicate, @Nullable String partition) {
+        String select = "SELECT " + String.join(", ", expressions) + " FROM " + from(table, partition);
+        return predicate == null ? select : select + " WHERE " + predicate;
+    }
+
     /** What an error means; ANSI looks at the SQLState. */
     JdbcErrorKind classify(SQLException error);
 }

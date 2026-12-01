@@ -77,6 +77,22 @@ A type the plugin does not know is read as its text and marked `unsupported-nati
 schema of the plan. `type.zero-date` says what the zero date `0000-00-00` of MySQL reads as: `null`
 (the default), `fail` (a bad row, `PF-TYPE-0004`) or `epoch`. See [type mapping](../../concepts/type-mapping).
 
+### Charsets and large objects
+
+- The connection reads text as UTF-8 (`characterEncoding=UTF-8`): MySQL converts every column,
+  whatever its charset (`gbk`, `latin1`, `utf8mb4`), so no setting is needed. `charset` sets
+  another connection charset, as Java names it, for a driver that needs one.
+- Old systems kept GBK or UTF-8 bytes in `latin1` columns, which read as mojibake (`ÄãºÃ` for
+  `你好`). `charset.reinterpret: GBK` reads the stored bytes of every text column
+  (`CAST(col AS BINARY)`) and decodes them as GBK. Bytes that are not valid GBK follow
+  `charset.on-error`: `replace` (the default) puts U+FFFD, `skip` leaves them out, `fail` makes the
+  row a bad row ([`PF-DATA-0008`](../../reference/errors#pf-data-0008)). Replaced and skipped
+  characters count in the node's plugin metric `charsetReplacements`.
+- `TEXT`, `MEDIUMTEXT`, `LONGTEXT`, the `BLOB` types and `JSON` are read as streams. A value up to
+  `lob.inline-threshold` (1MB) stays in memory; a larger one is spilled to the task's work directory
+  and travels as a reference ([large objects](../../concepts/type-mapping#large-objects)), up to
+  `lob.max-bytes` (1GB). These columns cannot be the `split.column`.
+
 ## Node options
 
 <PluginOptions plugin="mysql" component="source" />

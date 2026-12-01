@@ -56,6 +56,21 @@ public record JdbcConnectionConfig(
         if (password != null) {
             properties.put("password", password);
         }
+        String charset = config.get(JdbcOptions.CHARSET);
+        if (charset != null) {
+            String key = dialect.charsetProperty();
+            if (key == null) {
+                throw PipeForgeException.of(ErrorCode.OPTION_INVALID)
+                        .param("option", JdbcOptions.CHARSET.key())
+                        .param("node", node)
+                        .param("value", charset)
+                        .param("reason", dialect.name() + " connections take no charset; the driver decodes the text")
+                        .scope(ErrorScope.node(node))
+                        .build();
+            }
+            JdbcCharsets.charset(charset, JdbcOptions.CHARSET.key(), node);
+            properties.put(key, charset);
+        }
         Map<String, String> controlled = dialect.controlledProperties();
         for (Map.Entry<String, String> entry :
                 config.nativeConfig(JdbcOptions.PROPERTIES).entrySet()) {

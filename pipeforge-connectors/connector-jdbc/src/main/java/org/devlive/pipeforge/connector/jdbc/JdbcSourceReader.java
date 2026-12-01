@@ -47,12 +47,75 @@ public final class JdbcSourceReader implements SourceReader<JdbcSplit> {
     /** Rows emitted per poll, so that the task can take its mail between them. */
     static final int ROWS_PER_POLL = 256;
 
-    /** A table as the reader reads it: its produced schema, its name in SQL and the reader of each column. */
-    private record Target(CatalogTable table, @Nullable TableId physical, List<JdbcValueReader> readers) {
-        static Target of(CatalogTable table, @Nullable TableId physical, JdbcTypeConverter types) {
-            List<JdbcValueReader> readers = new ArrayList<>();
-            table.columns().forEach(c -> readers.add(types.valueReader(c)));
-            return new Target(table, physical, List.copyOf(readers));
+    /**
+     * A table as the reader reads it: its produced schema, its name in SQL, the reader of each column
+     * and what the query selects for it.
+     */
+    private record Target(
+            CatalogTable table, @Nullable TableId physical, List<JdbcValueReader> readers, List<String> selected) {}
+
+    /**
+     * How to read a table: text columns of {@code charset.reinterpret} as their stored bytes, decoded;
+     * large object columns as streams through the engine's large objects; the others with their
+     * getters.
+     *
+     * @param natives the columns as the database describes them, or {@code null} for a query
+     */
+    private Target target(CatalogTable table, @Nullable TableId physical, @Nullable List<JdbcColumn> natives) {
+        List<JdbcValueReader> readers = new ArrayList<>();
+        List<String> selected = new ArrayList<>();
+        java.nio.charset.Charset reinterpret =
+                config.reinterpret() == null ? null : java.nio.charset.Charset.forName(config.reinterpret());
+        for (int i = 0; i < table.columns().size(); i++) {
+            org.devlive.pipeforge.api.table.Column column = table.columns().get(i);
+            org.devlive.pipeforge.api.type.TypeRoot root = column.type().root();
+            boolean text = root == org.devlive.pipeforge.api.type.TypeRoot.STRING
+                    || root == org.devlive.pipeforge.api.type.TypeRoot.JSON;
+            boolean bytes = root == org.devlive.pipeforge.api.type.TypeRoot.BYTES;
+            String quoted = dialect.quote(column.name());
+            String name = column.name();
+            if (text && reinterpret != null && physical != null) {
+                selected.add(java.util.Objects.requireNonNull(dialect.rawText(quoted)) + " AS " + quoted);
+                readers.add((rs, index) -> {
+                    byte[] stored = rs.getBytes(index);
+                    return stored == null ? null : charsets.decode(stored, reinterpret, name);
+                });
+                continue;
+            }
+            selected.add(quoted);
+            JdbcColumn described = natives == null ? null : natives.get(i);
+            if (described != null && (text || bytes) && dialect.largeObject(described)) {
+                readers.add(
+                        text
+                                ? (rs, index) -> large(rs.getCharacterStream(index))
+                                : (rs, index) -> large(rs.getBinaryStream(index)));
+            } else {
+                readers.add(types.valueReader(column));
+            }
+        }
+        return new Target(table, physical, List.copyOf(readers), List.copyOf(selected));
+    }
+
+    /** A large value as the engine keeps it: in memory up to lob.inline-threshold, else spilled. */
+    private @Nullable Object large(java.io.@Nullable Reader content) throws SQLException {
+        if (content == null) {
+            return null;
+        }
+        try (java.io.Reader in = content) {
+            return context.largeObject(in);
+        } catch (java.io.IOException e) {
+            throw new SQLException("reading a large value failed: " + e.getMessage(), e);
+        }
+    }
+
+    private @Nullable Object large(java.io.@Nullable InputStream content) throws SQLException {
+        if (content == null) {
+            return null;
+        }
+        try (java.io.InputStream in = content) {
+            return context.largeObject(in);
+        } catch (java.io.IOException e) {
+            throw new SQLException("reading a large value failed: " + e.getMessage(), e);
         }
     }
 
@@ -93,7 +156,11 @@ public final class JdbcSourceReader implements SourceReader<JdbcSplit> {
         this.dialect = dialect;
         this.types = dialect.types(config.types());
         this.context = context;
+        this.charsets = new JdbcCharsets(
+                config.charsetPolicy(), context.metricGroup().counter(JdbcCharsets.REPLACEMENTS), config.node());
     }
+
+    private final JdbcCharsets charsets;
 
     @Override
     public void start() {
@@ -274,9 +341,9 @@ public final class JdbcSourceReader implements SourceReader<JdbcSplit> {
         Target opened = target(open, split);
         String sql = split.table() == null
                 ? "SELECT * FROM (" + config.query() + ") pipeforge_query"
-                : dialect.selectQuery(
+                : dialect.selectExpressions(
                                 java.util.Objects.requireNonNull(opened.physical()),
-                                opened.table().columnNames(),
+                                opened.selected(),
                                 split.predicate(dialect),
                                 split.partition())
                         + split.orderBy(dialect);
@@ -315,11 +382,11 @@ public final class JdbcSourceReader implements SourceReader<JdbcSplit> {
         if (table == null) {
             Target described = query;
             if (described == null) {
-                described = Target.of(
+                described = target(
                         JdbcSchemas.describeQuery(
                                 open, dialect, java.util.Objects.requireNonNull(config.query()), config.produced()),
                         null,
-                        types);
+                        null);
                 query = described;
             }
             return described;
@@ -328,7 +395,7 @@ public final class JdbcSourceReader implements SourceReader<JdbcSplit> {
         if (described == null) {
             JdbcSchemas.Described found = JdbcSchemas.describe(
                     open, dialect, table, config.connection().target());
-            described = Target.of(found.table(), found.physical(), types);
+            described = target(found.table(), found.physical(), found.natives());
             tables.put(table, described);
         }
         return described;

@@ -80,6 +80,16 @@ public final class JdbcBatchWriter
 
     private boolean warnedWithoutPosition;
 
+    /** The bytes of the values in {@link #batch}, about. */
+    private long batchBytes;
+
+    private final JdbcCharsets charsets;
+    /**
+     * The encoder of each input column whose target column cannot hold every character; {@code null}
+     * for the others, or the whole list until the target was described.
+     */
+    private java.util.@Nullable List<java.nio.charset.@Nullable CharsetEncoder> narrow;
+
     /** The writer of a sink of one table: it has a connection of its own. */
     JdbcBatchWriter(JdbcSink sink, WriterContext context, CatalogTable input) {
         this(sink, context, input, new JdbcSession(sink.config(), sink.dialect(), context.classLoader()), true);
@@ -96,6 +106,61 @@ public final class JdbcBatchWriter
         this.target = sink.targetOf(input.id());
         this.session = session;
         this.ownsSession = ownsSession;
+        this.charsets = new JdbcCharsets(
+                config.charsetPolicy(), context.metricGroup().counter(JdbcCharsets.REPLACEMENTS), config.node());
+    }
+
+    /**
+     * {@code row} as the target columns can hold it: text with characters their charset cannot hold
+     * fitted as {@code charset.on-error} says; the row itself when nothing changes.
+     */
+    private Row fitted(Row row) {
+        java.util.List<java.nio.charset.@Nullable CharsetEncoder> encoders = narrow;
+        if (encoders == null) {
+            try {
+                JdbcSink.Target described = sink.target(connection(), input);
+                java.util.List<java.nio.charset.@Nullable CharsetEncoder> made = new ArrayList<>();
+                for (String charset : described.charsets()) {
+                    made.add(JdbcCharsets.narrow(charset));
+                }
+                encoders = made;
+            } catch (SQLException e) {
+                throw JdbcErrors.of(e, dialect, config.connection(), false, target, config.node(), false);
+            }
+            narrow = encoders;
+        }
+        Object[] values = null;
+        for (int i = 0; i < encoders.size() && i < row.arity(); i++) {
+            java.nio.charset.CharsetEncoder encoder = encoders.get(i);
+            if (encoder != null && row.get(i) instanceof String text) {
+                String fit = charsets.fit(text, encoder, input.columns().get(i).name());
+                if (!fit.equals(text)) {
+                    if (values == null) {
+                        values = new Object[row.arity()];
+                        for (int k = 0; k < values.length; k++) {
+                            values[k] = row.get(k);
+                        }
+                    }
+                    values[i] = fit;
+                }
+            }
+        }
+        return values == null ? row : org.devlive.pipeforge.api.row.GenericRow.ofKind(row.table(), row.kind(), values);
+    }
+
+    /** The bytes of a row's values, about: text by its characters, large values by their length. */
+    static long bytes(Row row) {
+        long total = 0;
+        for (int i = 0; i < row.arity(); i++) {
+            total += switch (row.get(i)) {
+                case null -> 1;
+                case String text -> text.length();
+                case byte[] value -> value.length;
+                case org.devlive.pipeforge.api.row.LobRef lob -> lob.length();
+                default -> 8;
+            };
+        }
+        return total;
     }
 
     /** The table it writes into. */
@@ -104,8 +169,15 @@ public final class JdbcBatchWriter
     }
 
     @Override
-    public void write(Row row) {
+    public void write(Row given) {
+        Row row = fitted(given);
         batch.add(row);
+        batchBytes += bytes(row);
+        if (batchBytes >= config.batchBytes()) {
+            // large values make batches smaller: by bytes, whether or not a position came
+            flush();
+            return;
+        }
         if (progress == null) {
             if (batch.size() >= config.batchSize()) {
                 flush();
@@ -131,8 +203,17 @@ public final class JdbcBatchWriter
         List<Row> rows = List.copyOf(batch);
         java.util.Map<String, String> reached = java.util.Map.copyOf(positions);
         batch.clear();
+        batchBytes = 0;
         positions.clear();
         write(rows, reached);
+        // written: the large values on the worker's disk are not needed any more
+        for (Row row : rows) {
+            for (int i = 0; i < row.arity(); i++) {
+                if (row.get(i) instanceof org.devlive.pipeforge.api.row.LobRef lob) {
+                    lob.release();
+                }
+            }
+        }
     }
 
     // ------------------------------------------------------------------ progress
@@ -271,13 +352,15 @@ public final class JdbcBatchWriter
                 insert = statement;
                 insertGeneration = session.generation();
             }
-            for (Row row : rows) {
-                for (int i = 0; i < writers.size(); i++) {
-                    writers.get(i).write(statement, i + 1, row.get(i));
+            try (JdbcStreams streams = JdbcStreams.open()) {
+                for (Row row : rows) {
+                    for (int i = 0; i < writers.size(); i++) {
+                        writers.get(i).write(statement, i + 1, row.get(i));
+                    }
+                    statement.addBatch();
                 }
-                statement.addBatch();
+                statement.executeBatch();
             }
-            statement.executeBatch();
         }
         JdbcProgressTable table = progress;
         if (table != null) {

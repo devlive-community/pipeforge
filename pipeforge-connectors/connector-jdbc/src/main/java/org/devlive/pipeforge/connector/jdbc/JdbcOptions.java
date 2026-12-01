@@ -117,6 +117,33 @@ public final class JdbcOptions {
             .withDescription("With split.mode: partition, a partition with more rows by the database's statistics is"
                     + " cut into ranges of the split column of about this many rows each");
 
+    public static final Option<String> CHARSET = Options.key("charset")
+            .stringType()
+            .noDefault()
+            .withDescription("The character set of the connection, as Java names it (UTF-8, GBK, ...), for a database"
+                    + " whose driver takes one; by default the dialect's (UTF-8 for MySQL)");
+
+    public static final Option<String> CHARSET_REINTERPRET = Options.key("charset.reinterpret")
+            .stringType()
+            .noDefault()
+            .withDescription("Read text columns as their stored bytes and decode them with this charset, for text"
+                    + " kept in the wrong charset, such as GBK or UTF-8 bytes in a MySQL latin1 column");
+
+    public static final Option<JdbcCharsetPolicy> CHARSET_ON_ERROR = Options.key("charset.on-error")
+            .enumType(JdbcCharsetPolicy.class)
+            .defaultValue(JdbcCharsetPolicy.REPLACE)
+            .withDescription(
+                    "What to do with bytes that charset.reinterpret cannot decode, or characters a target column"
+                            + " cannot hold: fail the row (PF-DATA-0008), replace them (U+FFFD when reading, ? when writing)"
+                            + " or skip them; replaced and skipped characters count in charsetReplacements");
+
+    public static final Option<Long> BATCH_BYTES = Options.key("batch-bytes")
+            .longType()
+            .defaultValue(8L * 1024 * 1024)
+            .withRange(1L, null)
+            .withDescription("The bytes of the values of a batch, at most: a batch is written when it has batch-size"
+                    + " rows or this many bytes, so that batches of large values stay small");
+
     public static final Option<Integer> CHUNK_SIZE = Options.key("chunk-size")
             .intType()
             .defaultValue(10_000)
@@ -204,6 +231,7 @@ public final class JdbcOptions {
                 .optional(
                         RESUME_MAX_GROUP_ROWS, TABLE_OPTIONS, TABLE_ORDER, TABLE_FAILURE_POLICY, PRE_COUNT, CHUNK_SIZE)
                 .optional(SPLIT_CONDITIONS, PARTITION_MAX_ROWS)
+                .optional(CHARSET, CHARSET_REINTERPRET, CHARSET_ON_ERROR)
                 .optional(org.devlive.pipeforge.api.type.TypeOptions.SOURCE.toArray(Option<?>[]::new))
                 .optional(extra)
                 .nativeNamespaces(PROPERTIES);
@@ -215,6 +243,7 @@ public final class JdbcOptions {
                 .required(URL, TABLE)
                 .optional(USERNAME, PASSWORD, DRIVER, BATCH_SIZE, MAX_RETRIES, RETRY_BACKOFF)
                 .optional(PROGRESS_TABLE, PROGRESS_TABLE_NAME)
+                .optional(CHARSET, CHARSET_ON_ERROR, BATCH_BYTES)
                 .optional(org.devlive.pipeforge.api.type.TypeOptions.SINK.toArray(Option<?>[]::new))
                 .optional(extra)
                 .nativeNamespaces(PROPERTIES);

@@ -51,6 +51,15 @@
     en-US: "Look for very large values in the row, such as documents or files in one column, or raise the setting if the worker has the memory and the disk. A value larger than lob.inline-threshold is kept on disk and counts against lob.max-bytes instead of task.max-row-bytes, unless a plugin that is not lob: streaming needs it in memory."
     zh-CN: "请检查行中是否有特别大的值，例如某一列中的文档或文件；如果 Worker 的内存和磁盘充足，也可以调大该设置。大于 lob.inline-threshold 的值保存在磁盘上，受 lob.max-bytes 而不是 task.max-row-bytes 限制，除非某个不是 lob: streaming 的插件需要把它放进内存。"
 
+- code: PF-DATA-0008
+  name: CHARSET_ERROR
+  message:
+    en-US: "'{node}' cannot convert column {column} with charset {charset}: {reason}"
+    zh-CN: "'{node}' 无法按字符集 {charset} 转换列 {column}：{reason}"
+  hint:
+    en-US: "The bytes are not valid in that charset, or the target cannot hold a character. Check charset and charset.reinterpret of the source, use a wider charset for the target column (utf8mb4 in MySQL), or set charset.on-error to replace or skip."
+    zh-CN: "字节在该字符集中不合法，或者目标端无法保存某个字符。请检查 Source 的 charset 和 charset.reinterpret，为目标列使用更宽的字符集（MySQL 中为 utf8mb4），或把 charset.on-error 设为 replace 或 skip。"
+
 - code: PF-DATA-0009
   name: BAD_ROW
   message:

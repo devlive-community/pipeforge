@@ -139,9 +139,42 @@ public class JdbcSaveModeSink extends JdbcSink implements SupportsSaveMode {
         if (kept && dataSaveMode == DataSaveMode.ERROR_IF_NOT_EMPTY && hasRows(connection, table)) {
             throw refused(ErrorCode.TABLE_NOT_EMPTY, table);
         }
+        if (kept) {
+            narrowCharsets(connection, input, table, warnings);
+        }
         boolean creates = statements.stream().anyMatch(st -> st.action() == Action.CREATE);
         List<ColumnMapping> columns = creates ? created(input) : exists ? existing(connection, input) : List.of();
         return new Plan(table, exists, statements, warnings, columns);
+    }
+
+    /**
+     * Warns about text columns of an existing table whose charset cannot hold every character, such
+     * as MySQL's {@code utf8} without 4-byte characters: what does not fit follows {@code
+     * charset.on-error}.
+     */
+    private void narrowCharsets(Connection connection, CatalogTable input, TableId table, List<String> warnings)
+            throws SQLException {
+        java.util.Map<String, String> charsets = dialect().columnCharsets(connection, table);
+        if (charsets.isEmpty()) {
+            return;
+        }
+        for (Column column : input.columns()) {
+            org.devlive.pipeforge.api.type.TypeRoot root = column.type().root();
+            if (root != org.devlive.pipeforge.api.type.TypeRoot.STRING
+                    && root != org.devlive.pipeforge.api.type.TypeRoot.JSON) {
+                continue;
+            }
+            String charset = charsets.entrySet().stream()
+                    .filter(e -> e.getKey().equalsIgnoreCase(column.name()))
+                    .map(java.util.Map.Entry::getValue)
+                    .findFirst()
+                    .orElse(null);
+            if (JdbcCharsets.narrow(charset) != null) {
+                warnings.add("column " + column.name() + " is " + charset + ", which cannot hold every character;"
+                        + " characters that do not fit are handled by charset.on-error ("
+                        + config().charsetPolicy().name().toLowerCase(java.util.Locale.ROOT) + ")");
+            }
+        }
     }
 
     /**

@@ -189,6 +189,8 @@ public class JdbcSink implements Sink<Void, Void>, org.devlive.pipeforge.api.cap
                 connection, dialect, table, config.connection().target());
         List<String> columns = new ArrayList<>();
         List<JdbcColumn> natives = new ArrayList<>();
+        List<@Nullable String> charsets = new ArrayList<>();
+        java.util.Map<String, String> declared = dialect.columnCharsets(connection, target.physical());
         for (Column column : input.columns()) {
             Column match = target.table().columns().stream()
                     .filter(c -> c.name().equals(column.name()))
@@ -203,15 +205,20 @@ public class JdbcSink implements Sink<Void, Void>, org.devlive.pipeforge.api.cap
                             .build());
             columns.add(match.name());
             natives.add(target.nativeOf(match.name()));
+            charsets.add(declared.get(match.name()));
         }
-        return new Target(dialect.insertStatement(target.physical(), columns), input, natives);
+        return new Target(dialect.insertStatement(target.physical(), columns), input, natives, charsets);
     }
 
     /**
      * The insert statement, the table whose rows it binds and the target's native column of each
      * of its columns.
      */
-    record Target(String insert, CatalogTable input, List<JdbcColumn> natives) {}
+    /**
+     * @param charsets the character set of each target column as the database names it, or {@code
+     *     null} where the database keeps none per column
+     */
+    record Target(String insert, CatalogTable input, List<JdbcColumn> natives, List<@Nullable String> charsets) {}
 
     @Override
     public SinkWriter<Void, Void> createWriter(WriterContext context, List<Void> restored) {

@@ -134,6 +134,15 @@ sink:
   `SKIPPED`，并给出 MySQL 的原因。连接断开、重试后仍未恢复的暂时性错误以及坏行仍按原来的方式处理：作业失败，或者坏行按脏数据策略处理。
 - 多表时 Sink 不使用[进度表](#进度表)：`resume.progress-table: on` 会被拒绝，`auto` 时不使用进度表写入。
 
+### 字符集与大对象
+
+- Sink 建的表使用 `utf8mb4`，可以保存所有字符。已有的列如果字符集更窄——`utf8`（`utf8mb3`，不能保存表情符号等 4 字节字符）、`latin1`、`gbk`——
+  会在计划的告警中列出，它无法保存的字符按 `charset.on-error` 处理：`replace`（默认）写入 `?`，`skip` 删除，`fail` 把该行作为坏行
+  （[`PF-DATA-0008`](../../reference/errors#pf-data-0008)）。被替换和删除的字符计入节点的插件指标 `charsetReplacements`。
+- 由以引用读取大值的 Source 传来的大值从 Worker 磁盘写入：字节以流的方式，文本以字符串的方式（Connector/J 在内存中拼出整条语句）。
+  一批在达到 `batch-size` 行或 `batch-bytes`（8MB）的值时结束，以先到者为准，因此含大值的批会变小。MySQL 拒绝大于 `max_allowed_packet`
+  （默认 64MB）的语句：值更大时请调大它。
+
 ## 节点选项
 
 <PluginOptions plugin="mysql" component="sink" />

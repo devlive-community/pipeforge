@@ -35,6 +35,9 @@ import org.jspecify.annotations.Nullable;
  * @param preCount whether the rows are counted when the run starts instead of taken from statistics
  * @param conditions the WHERE conditions of {@code split.mode: custom}; empty without them
  * @param partitionMaxRows rows above which a partition is cut into ranges
+ * @param reinterpret the charset text columns are decoded with from their stored bytes, or {@code
+ *     null}
+ * @param charsetPolicy what to do with bytes it cannot decode
  */
 public record JdbcSourceConfig(
         JdbcConnectionConfig connection,
@@ -56,7 +59,9 @@ public record JdbcSourceConfig(
         boolean preCount,
         int chunkSize,
         java.util.List<String> conditions,
-        long partitionMaxRows)
+        long partitionMaxRows,
+        @Nullable String reinterpret,
+        JdbcCharsetPolicy charsetPolicy)
         implements Serializable {
 
     public JdbcSourceConfig {
@@ -136,6 +141,27 @@ public record JdbcSourceConfig(
                 config.get(JdbcOptions.PRE_COUNT),
                 config.get(JdbcOptions.CHUNK_SIZE),
                 config.getOptional(JdbcOptions.SPLIT_CONDITIONS).orElse(java.util.List.of()),
-                config.get(JdbcOptions.PARTITION_MAX_ROWS));
+                config.get(JdbcOptions.PARTITION_MAX_ROWS),
+                reinterpret(config, dialect, node),
+                config.get(JdbcOptions.CHARSET_ON_ERROR));
+    }
+
+    /** The charset of {@code charset.reinterpret}, checked: Java knows it and the dialect can read bytes. */
+    private static @Nullable String reinterpret(ReadonlyConfig config, JdbcDialect dialect, String node) {
+        String name = config.get(JdbcOptions.CHARSET_REINTERPRET);
+        if (name == null) {
+            return null;
+        }
+        JdbcCharsets.charset(name, JdbcOptions.CHARSET_REINTERPRET.key(), node);
+        if (dialect.rawText("c") == null) {
+            throw org.devlive.pipeforge.common.error.PipeForgeException.of(
+                            org.devlive.pipeforge.common.error.ErrorCode.OPTION_INVALID)
+                    .param("option", JdbcOptions.CHARSET_REINTERPRET.key())
+                    .param("node", node)
+                    .param("value", name)
+                    .param("reason", dialect.name() + " cannot read the stored bytes of text; the driver decodes it")
+                    .build();
+        }
+        return name;
     }
 }

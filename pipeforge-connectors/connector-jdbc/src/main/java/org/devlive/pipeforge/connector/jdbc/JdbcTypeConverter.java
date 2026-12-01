@@ -477,6 +477,10 @@ public class JdbcTypeConverter implements TypeConverter<JdbcColumn> {
 
     /** Binds a converted value with the JDBC setter of its logical type. */
     protected void bind(PreparedStatement statement, int index, Object value, DataType type) throws SQLException {
+        if (value instanceof org.devlive.pipeforge.api.row.LobRef lob) {
+            bindLarge(statement, index, lob, type);
+            return;
+        }
         switch (type.root()) {
             case BOOLEAN -> statement.setBoolean(index, (Boolean) value);
             case INT8 -> statement.setByte(index, (Byte) value);
@@ -489,6 +493,24 @@ public class JdbcTypeConverter implements TypeConverter<JdbcColumn> {
             case STRING, JSON -> statement.setString(index, (String) value);
             case BYTES -> statement.setBytes(index, (byte[]) value);
             default -> statement.setObject(index, value);
+        }
+    }
+
+    /**
+     * Binds a large value as a stream the driver reads when the batch runs: the characters of text,
+     * the bytes of binary values. ANSI uses the setters without a length.
+     */
+    protected void bindLarge(
+            PreparedStatement statement, int index, org.devlive.pipeforge.api.row.LobRef lob, DataType type)
+            throws SQLException {
+        try {
+            if (lob.text()) {
+                statement.setCharacterStream(index, JdbcStreams.track(lob.openReader()));
+            } else {
+                statement.setBinaryStream(index, JdbcStreams.track(lob.open()), lob.length());
+            }
+        } catch (java.io.IOException e) {
+            throw new SQLException("cannot open a large value of " + lob.length() + " bytes: " + e.getMessage(), e);
         }
     }
 

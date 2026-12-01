@@ -158,4 +158,19 @@ public final class MySqlTypes extends JdbcTypeConverter {
         }
         return super.ddl(column);
     }
+
+    /**
+     * Connector/J builds the whole statement in memory and writes nothing for a character stream
+     * without a length: large text is bound as a string; bytes stay a stream.
+     */
+    @Override
+    protected void bindLarge(
+            java.sql.PreparedStatement statement, int index, org.devlive.pipeforge.api.row.LobRef lob, DataType type)
+            throws SQLException {
+        if (lob.text()) {
+            statement.setString(index, (String) lob.materialize());
+            return;
+        }
+        super.bindLarge(statement, index, lob, type);
+    }
 }

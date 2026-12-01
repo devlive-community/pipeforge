@@ -163,6 +163,20 @@ sink:
 - With many tables the sink keeps no [progress table](#progress-table): `resume.progress-table: on`
   is refused, and `auto` writes without one.
 
+### Charsets and large objects
+
+- A table the sink creates is `utf8mb4` and holds every character. An existing column of a narrower
+  charset — `utf8` (`utf8mb3`, no 4-byte characters such as emoji), `latin1`, `gbk` — is named in
+  the plan's warnings, and characters it cannot hold follow `charset.on-error`: `replace` (the
+  default) writes `?`, `skip` leaves them out, `fail` makes the row a bad row
+  ([`PF-DATA-0008`](../../reference/errors#pf-data-0008)). Replaced and skipped characters count in
+  the node's plugin metric `charsetReplacements`.
+- Large values from a source that reads them as references are written from the worker's disk:
+  bytes as a stream, text as a string (Connector/J builds each statement in memory). A batch ends
+  at `batch-size` rows or `batch-bytes` (8MB) of values, whichever comes first, so a batch with large
+  values is small. MySQL refuses a statement larger than `max_allowed_packet` (64MB by default):
+  raise it for larger values.
+
 ## Node options
 
 <PluginOptions plugin="mysql" component="sink" />

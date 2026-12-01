@@ -63,6 +63,13 @@ sink:
 
 插件不认识的类型读为文本，并在计划的 Schema 中标记 `unsupported-native-type`。详见[类型映射](../../concepts/type-mapping)。
 
+### 字符集与大对象
+
+- 由驱动解码文本；不接受 `charset` 和 `charset.reinterpret`，因为插件不了解通用驱动的字符集设置。请在 `jdbc.properties` 中传入驱动自己的设置。
+- `CLOB`、`NCLOB`、`BLOB` 以及 `LONGVARCHAR` / `LONGVARBINARY` 类型以流的方式读取。不超过 `lob.inline-threshold`（1MB）的值留在内存中；
+  更大的值溢写到 Task 的工作目录，以引用的方式传递（见[大对象](../../concepts/type-mapping#大对象)），上限为 `lob.max-bytes`（1GB）。
+  这些列不能作为 `split.column`。
+
 ## 节点选项
 
 <PluginOptions plugin="jdbc" component="source" />

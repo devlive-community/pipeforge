@@ -70,6 +70,15 @@ The password never appears in logs, metrics or exported jobs.
 A type the plugin does not know is read as its text and marked `unsupported-native-type` in the
 schema of the plan. See [type mapping](../../concepts/type-mapping).
 
+### Charsets and large objects
+
+- The driver decodes text; `charset` and `charset.reinterpret` are refused, since a generic driver
+  takes no charset the plugin knows of. Pass the driver's own setting under `jdbc.properties`.
+- `CLOB`, `NCLOB`, `BLOB` and the `LONGVARCHAR` / `LONGVARBINARY` types are read as streams. A value
+  up to `lob.inline-threshold` (1MB) stays in memory; a larger one is spilled to the task's work
+  directory and travels as a reference ([large objects](../../concepts/type-mapping#large-objects)),
+  up to `lob.max-bytes` (1GB). These columns cannot be the `split.column`.
+
 ## Node options
 
 <PluginOptions plugin="jdbc" component="source" />

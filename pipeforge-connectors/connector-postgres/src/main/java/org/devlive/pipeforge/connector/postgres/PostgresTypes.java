@@ -138,6 +138,29 @@ public final class PostgresTypes extends JdbcTypeConverter {
         };
     }
 
+    /**
+     * pgjdbc reads a text value whole whatever the setter, and takes a stream of bytes only with an
+     * int length: text is bound as a string, bytes as a stream of their length.
+     */
+    @Override
+    protected void bindLarge(
+            PreparedStatement statement, int index, org.devlive.pipeforge.api.row.LobRef lob, DataType type)
+            throws SQLException {
+        if (lob.text()) {
+            statement.setString(index, (String) lob.materialize());
+            return;
+        }
+        if (lob.length() > Integer.MAX_VALUE) {
+            throw new SQLException("a bytea value of " + lob.length() + " bytes is larger than PostgreSQL takes");
+        }
+        try {
+            statement.setBinaryStream(
+                    index, org.devlive.pipeforge.connector.jdbc.JdbcStreams.track(lob.open()), (int) lob.length());
+        } catch (java.io.IOException e) {
+            throw new SQLException("cannot open a large value: " + e.getMessage(), e);
+        }
+    }
+
     @Override
     protected void bind(PreparedStatement statement, int index, Object value, DataType type) throws SQLException {
         if (type.root() != TypeRoot.ARRAY) {

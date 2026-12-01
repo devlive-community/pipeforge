@@ -131,6 +131,12 @@ sink:
   `SKIPPED`，并给出 PostgreSQL 的原因。连接断开、重试后仍未恢复的暂时性错误以及坏行仍按原来的方式处理：作业失败，或者坏行按脏数据策略处理。
 - 多表时 Sink 不使用[进度表](#进度表)：`resume.progress-table: on` 会被拒绝，`auto` 时不使用进度表写入。
 
+### 字符集与大对象
+
+- PostgreSQL 按数据库编码保存文本；它无法保存的字符由服务端拒绝。`charset.on-error` 只作用于数据库按列给出字符集的列，PostgreSQL 不提供。
+- 由以引用读取大值的 Source 传来的大值从 Worker 磁盘写入：`bytea` 以流的方式，文本以字符串的方式（pgjdbc 整体发送文本）。
+  一批在达到 `batch-size` 行或 `batch-bytes`（8MB）的值时结束，以先到者为准。
+
 ## 节点选项
 
 <PluginOptions plugin="postgres" component="sink" />

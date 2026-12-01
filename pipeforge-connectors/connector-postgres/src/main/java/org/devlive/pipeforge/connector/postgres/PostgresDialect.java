@@ -145,6 +145,15 @@ public final class PostgresDialect extends AbstractJdbcDialect {
                 table.catalog(), table.database(), table.schema(), partition));
     }
 
+    /** text, bytea, json, jsonb and xml: values of up to 1GB. */
+    @Override
+    public boolean largeObject(org.devlive.pipeforge.connector.jdbc.JdbcColumn column) {
+        return switch (column.typeName().toLowerCase(java.util.Locale.ROOT)) {
+            case "text", "bytea", "json", "jsonb", "xml" -> true;
+            default -> super.largeObject(column);
+        };
+    }
+
     @Override
     public java.util.OptionalLong estimatedRows(Connection connection, org.devlive.pipeforge.api.row.TableId table) {
         try (java.sql.PreparedStatement query =

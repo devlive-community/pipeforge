@@ -60,6 +60,13 @@ TLS 通过常用的 `ssl`、`sslmode` 和 `sslrootcert` 属性配置。密码不
 
 插件不认识的类型读为文本，并在计划的 Schema 中标记 `unsupported-native-type`。详见[类型映射](../../concepts/type-mapping)。
 
+### 字符集与大对象
+
+- 无论数据库的编码是什么，PostgreSQL 都以 UTF-8 发送文本，因此不接受 `charset` 和 `charset.reinterpret`：由驱动解码文本。
+- `text`、`bytea`、`json`、`jsonb` 和 `xml` 以流的方式读取。不超过 `lob.inline-threshold`（1MB）的值留在内存中；更大的值溢写到 Task 的工作目录，
+  以引用的方式传递（见[大对象](../../concepts/type-mapping#大对象)），上限为 `lob.max-bytes`（1GB）。pgjdbc 在取行时会读出整个值，
+  因此大值在读取时会在 Worker 内存中出现一次。
+
 ## 节点选项
 
 <PluginOptions plugin="postgres" component="source" />

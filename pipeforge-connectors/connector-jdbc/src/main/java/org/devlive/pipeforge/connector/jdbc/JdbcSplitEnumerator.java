@@ -212,6 +212,9 @@ public final class JdbcSplitEnumerator implements SplitEnumerator<JdbcSplit, Lis
         }
         boolean sampling = mode == JdbcSplitMode.SAMPLING;
         Column column = splitColumn(described.table(), config.splitColumn(table), sampling);
+        if (column != null) {
+            refuseLargeObject(described, column.name());
+        }
         if (column == null) {
             return List.of(JdbcSplit.all(table));
         }
@@ -355,6 +358,24 @@ public final class JdbcSplitEnumerator implements SplitEnumerator<JdbcSplit, Lis
         }
         Column key = table.column(table.primaryKey().get(0)).orElse(null);
         return key != null && splittable(key.type(), sampling) ? key : null;
+    }
+
+    /**
+     * A large object column (TEXT, BLOB, CLOB and the LONG types) is no split column: its values may
+     * be kept on disk as references, which cannot be compared.
+     */
+    private void refuseLargeObject(JdbcSchemas.Described described, String column) {
+        JdbcColumn type = described.nativeOf(column);
+        if (dialect.largeObject(type) && type.sqlType() != java.sql.Types.VARCHAR) {
+            throw PipeForgeException.of(ErrorCode.OPTION_INVALID)
+                    .param("option", JdbcOptions.SPLIT_COLUMN.key())
+                    .param("node", config.node())
+                    .param("value", column)
+                    .param(
+                            "reason",
+                            "the column is " + type.typeName() + ", a large object, which cannot split a table")
+                    .build();
+        }
     }
 
     /** Whether a column of {@code type} can be split: integers always, strings by sampling. */

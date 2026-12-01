@@ -62,6 +62,12 @@ sink:
 `env.timezone` 下的本地时间；把本地 `TIMESTAMP` 写入带时区的列时，按该时区解释。`type.lossy`、`type.string-length-unit` 和 `type-hints`
 在计划阶段校验；Sink 能够建表（随保存模式加入）后，由它们决定所建表的原生类型（见[类型映射](../../concepts/type-mapping)）。
 
+### 字符集与大对象
+
+- 由驱动编码文本；不接受 `charset`。`charset.on-error` 只作用于方言给出字符集的列，通用方言不提供。
+- 由以引用读取大值的 Source 传来的大值从 Worker 磁盘以流的方式写入（`setCharacterStream`、`setBinaryStream`）。
+  一批在达到 `batch-size` 行或 `batch-bytes`（8MB）的值时结束，以先到者为准。
+
 ## 节点选项
 
 <PluginOptions plugin="jdbc" component="sink" />

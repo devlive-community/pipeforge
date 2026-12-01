@@ -73,6 +73,14 @@ with one is taken in that zone. `type.lossy`, `type.string-length-unit` and `typ
 checked while planning; they choose native types once the sink creates tables, which arrives with
 save modes (see [type mapping](../../concepts/type-mapping)).
 
+### Charsets and large objects
+
+- The driver encodes text; `charset` is refused. `charset.on-error` applies to columns whose charset
+  the dialect reports, which the generic dialect does not.
+- Large values from a source that reads them as references are written as streams
+  (`setCharacterStream`, `setBinaryStream`) from the worker's disk. A batch ends at `batch-size` rows
+  or `batch-bytes` (8MB) of values, whichever comes first.
+
 ## Node options
 
 <PluginOptions plugin="jdbc" component="sink" />

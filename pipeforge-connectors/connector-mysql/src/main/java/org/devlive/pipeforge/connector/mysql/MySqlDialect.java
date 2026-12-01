@@ -121,6 +121,47 @@ public final class MySqlDialect extends AbstractJdbcDialect {
                         "a reconnect in the middle of a batch would lose its transaction; the writer reconnects itself");
     }
 
+    /** The connection's charset: Connector/J's {@code characterEncoding}, a Java name. */
+    @Override
+    public String charsetProperty() {
+        return "characterEncoding";
+    }
+
+    /** The stored bytes of a text column, without the conversion into the connection's charset. */
+    @Override
+    public String rawText(String quotedColumn) {
+        return "CAST(" + quotedColumn + " AS BINARY)";
+    }
+
+    /** The TEXT and BLOB types and JSON, which hold values of up to 4GB. */
+    @Override
+    public boolean largeObject(org.devlive.pipeforge.connector.jdbc.JdbcColumn column) {
+        return switch (column.typeName().toUpperCase(java.util.Locale.ROOT)) {
+            case "TEXT", "MEDIUMTEXT", "LONGTEXT", "BLOB", "MEDIUMBLOB", "LONGBLOB", "JSON" -> true;
+            default -> false;
+        };
+    }
+
+    /** {@code CHARACTER_SET_NAME} of {@code information_schema.COLUMNS}. */
+    @Override
+    public Map<String, String> columnCharsets(Connection connection, TableId table) throws SQLException {
+        String database = table.database() != null ? table.database() : table.schema();
+        Map<String, String> charsets = new java.util.LinkedHashMap<>();
+        try (java.sql.PreparedStatement query =
+                connection.prepareStatement("SELECT COLUMN_NAME, CHARACTER_SET_NAME FROM information_schema.COLUMNS"
+                        + " WHERE TABLE_SCHEMA = COALESCE(?, DATABASE()) AND TABLE_NAME = ?"
+                        + " AND CHARACTER_SET_NAME IS NOT NULL")) {
+            query.setString(1, database);
+            query.setString(2, table.table());
+            try (java.sql.ResultSet rs = query.executeQuery()) {
+                while (rs.next()) {
+                    charsets.put(rs.getString(1), rs.getString(2));
+                }
+            }
+        }
+        return charsets;
+    }
+
     /** MySQL's types: see {@link MySqlTypes}. */
     @Override
     public JdbcTypeConverter types(JdbcTypeSettings settings) {
