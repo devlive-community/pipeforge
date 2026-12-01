@@ -368,7 +368,8 @@ public final class GrpcMasterClient implements MasterClient {
                                 n.getRowsExpanded(),
                                 n.getRowsDirty(),
                                 n.getBytesIn(),
-                                n.getBytesOut()))
+                                n.getBytesOut(),
+                                n.getCountersMap()))
                         .toList(),
                 metrics.getDirtySamplesList().stream()
                         .map(d -> new RunMetrics.DirtySample(

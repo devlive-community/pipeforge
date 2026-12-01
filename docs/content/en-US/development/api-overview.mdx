@@ -273,6 +273,21 @@ thread that is still alive afterwards as leaked (see [isolation](../operations/i
 uncaught exception in one of them fails the task. Stop the threads in `close()`, and let them end
 when they are interrupted.
 
+### Metrics of a plugin
+
+A reader, transform or writer counts things of its own with `context.metricGroup()`:
+
+```java
+Counter replaced = context.metricGroup().counter("charsetReplacements");
+replaced.inc();
+```
+
+Names are lower camel case; asking twice for one name gives the same counter. The engine sums each
+counter over the parallel instances of the node and shows it with the node's metrics, in the run's
+execution plan and in `GET /api/v1/runs/{id}/metrics` (`nodes[].counters`). Rows read and written,
+bad rows and retries are counted by the engine and need no counter. `MetricGroup` and `Counter` are
+`@Evolving`; only counters exist so far.
+
 ### Local files of a plugin
 
 A reader or writer that needs local files while it runs, for example to spill rows or to buffer an

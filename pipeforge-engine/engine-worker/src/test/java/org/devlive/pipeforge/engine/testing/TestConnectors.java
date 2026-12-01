@@ -665,6 +665,8 @@ public final class TestConnectors {
             // every row of the split was emitted: up to its last id
             output.progress(done.splitId(), String.valueOf(done.to() - 1));
             context.splitFinished(done.splitId());
+            // a metric of the plugin's own, summed over the readers
+            context.metricGroup().counter("splitsRead").inc();
             finishedSplits++;
             if (finishedSplits == config.get(PAUSE_AFTER_SPLITS)) {
                 probe.blocking.countDown();

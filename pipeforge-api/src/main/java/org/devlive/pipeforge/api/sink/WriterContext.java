@@ -89,4 +89,14 @@ public interface WriterContext {
      */
     @org.devlive.pipeforge.api.annotation.Evolving
     default void reportTableSkipped(org.devlive.pipeforge.api.row.TableId table, Throwable error) {}
+
+    /**
+     * Where the plugin registers metrics of its own; the engine sums each over the parallel
+     * instances of the node and shows it with the node's metrics. Engines without plugin metrics
+     * count but report nothing.
+     */
+    @org.devlive.pipeforge.api.annotation.Evolving
+    default org.devlive.pipeforge.api.metrics.MetricGroup metricGroup() {
+        return org.devlive.pipeforge.api.metrics.MetricGroup.unregistered();
+    }
 }

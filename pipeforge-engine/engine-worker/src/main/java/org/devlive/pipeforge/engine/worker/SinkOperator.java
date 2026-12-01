@@ -115,7 +115,8 @@ final class SinkOperator implements ChainOutput {
                 node.id(),
                 restoredCheckpointId,
                 work,
-                (table, error) -> metrics.tables.skipped(table, String.valueOf(error.getMessage())));
+                (table, error) -> metrics.tables.skipped(table, String.valueOf(error.getMessage())),
+                metrics.counters);
         List<Object> states = new ArrayList<>(restored.size());
         if (!restored.isEmpty()) {
             VersionedSerializer<Object> serializer =
@@ -435,7 +436,8 @@ final class SinkOperator implements ChainOutput {
             String nodeId,
             long restoredCheckpointId,
             java.util.function.Function<String, java.nio.file.Path> work,
-            java.util.function.BiConsumer<org.devlive.pipeforge.api.row.TableId, Throwable> skipped)
+            java.util.function.BiConsumer<org.devlive.pipeforge.api.row.TableId, Throwable> skipped,
+            org.devlive.pipeforge.api.metrics.MetricGroup metricGroup)
             implements WriterContext {
 
         @Override

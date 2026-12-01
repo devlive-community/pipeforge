@@ -303,6 +303,10 @@ final class MetricsAggregator {
         long[] self = new long[nodes.size()];
         long[] bytesIn = new long[nodes.size()];
         long[] dirty = new long[nodes.size()];
+        List<java.util.Map<String, Long>> counters = new ArrayList<>(nodes.size());
+        for (int i = 0; i < nodes.size(); i++) {
+            counters.add(new java.util.HashMap<>());
+        }
         List<org.devlive.pipeforge.core.dirty.DirtySample> samples = new ArrayList<>();
         long[] bytesOut = new long[nodes.size()];
         long running = 0;
@@ -345,6 +349,7 @@ final class MetricsAggregator {
                 expanded[node] += operator.rowsExpanded();
                 self[node] += operator.selfTimeNanos();
                 dirty[node] += operator.rowsDirty();
+                operator.counters().forEach((name, count) -> counters.get(node).merge(name, count, Long::sum));
             }
         }
         int sink = nodes.size() - 1;
@@ -387,7 +392,8 @@ final class MetricsAggregator {
                     ratio,
                     bytesIn[i],
                     bytesOut[i],
-                    dirty[i]));
+                    dirty[i],
+                    counters.get(i)));
         }
 
         window.addLast(new Sample(now, read, written));

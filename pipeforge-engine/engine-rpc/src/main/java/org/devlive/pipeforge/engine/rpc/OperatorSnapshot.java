@@ -18,6 +18,7 @@ import java.util.Objects;
  * @param rowsExpanded extra rows when a transform emitted several rows for one input row
  * @param selfTimeNanos time spent in the operator's own code, excluding the operators after it
  * @param rowsDirty bad rows the operator skipped: they went into it and not out
+ * @param counters the metrics the plugin counts itself, by name
  */
 public record OperatorSnapshot(
         String node,
@@ -26,10 +27,24 @@ public record OperatorSnapshot(
         long rowsFiltered,
         long rowsExpanded,
         long selfTimeNanos,
-        long rowsDirty) {
+        long rowsDirty,
+        java.util.Map<String, Long> counters) {
 
     public OperatorSnapshot {
         Objects.requireNonNull(node, "node");
+        counters = java.util.Map.copyOf(counters);
+    }
+
+    /** Counters of an operator whose plugin counts nothing itself. */
+    public OperatorSnapshot(
+            String node,
+            long rowsIn,
+            long rowsOut,
+            long rowsFiltered,
+            long rowsExpanded,
+            long selfTimeNanos,
+            long rowsDirty) {
+        this(node, rowsIn, rowsOut, rowsFiltered, rowsExpanded, selfTimeNanos, rowsDirty, java.util.Map.of());
     }
 
     /** Counters of an operator that skipped no bad rows. */

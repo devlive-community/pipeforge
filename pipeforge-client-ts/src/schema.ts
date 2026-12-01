@@ -988,6 +988,9 @@ export interface components {
             bytesIn?: number;
             /** Format: int64 */
             bytesOut?: number;
+            counters?: {
+                [key: string]: number;
+            };
             node?: string;
             /** Format: int64 */
             rowsDirty?: number;

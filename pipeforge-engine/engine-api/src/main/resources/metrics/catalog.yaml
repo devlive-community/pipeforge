@@ -310,6 +310,14 @@
     en-US: "Bad rows the node skipped: they went into it and not out."
     zh-CN: "节点跳过的坏行：它们进入了节点，但没有输出。"
 
+- name: counters
+  scope: node
+  type: counter
+  unit: named
+  description:
+    en-US: "The metrics the node's plugin counts itself (context.metricGroup()), by name, summed over the node's instances; each counts in the plugin's own unit, such as charsetReplacements in characters."
+    zh-CN: "节点的插件自己计数的指标（context.metricGroup()），按名称列出，并在节点的各个实例上求和；单位由插件决定，例如 charsetReplacements 以字符计。"
+
 - name: rowsIn
   scope: subtask
   type: counter

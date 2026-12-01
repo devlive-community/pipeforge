@@ -448,6 +448,7 @@
       "bytesOut": "输出字节",
       "rateIn": "输入速率",
       "rateOut": "输出速率",
+      "pluginMetrics": "插件指标",
       "noDefinition": "服务端没有这次运行的定义，无法显示执行图。"
     },
     "logs": {

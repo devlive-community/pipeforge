@@ -34,4 +34,14 @@ public interface TransformContext {
     default ExpressionCompiler expressions() {
         throw new UnsupportedOperationException("Expressions are not available in this context");
     }
+
+    /**
+     * Where the plugin registers metrics of its own; the engine sums each over the parallel
+     * instances of the node and shows it with the node's metrics. Engines without plugin metrics
+     * count but report nothing.
+     */
+    @org.devlive.pipeforge.api.annotation.Evolving
+    default org.devlive.pipeforge.api.metrics.MetricGroup metricGroup() {
+        return org.devlive.pipeforge.api.metrics.MetricGroup.unregistered();
+    }
 }

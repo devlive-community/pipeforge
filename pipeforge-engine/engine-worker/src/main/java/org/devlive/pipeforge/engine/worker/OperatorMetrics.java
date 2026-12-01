@@ -23,6 +23,9 @@ final class OperatorMetrics {
     final LongAdder rowsDirty = new LongAdder();
     /** The rows of every table: those a source read, or a sink wrote. */
     final TableCounters tables;
+    /** The metrics the plugin counts itself. */
+    final org.devlive.pipeforge.api.metrics.MetricGroup.Local counters =
+            new org.devlive.pipeforge.api.metrics.MetricGroup.Local();
 
     OperatorMetrics(String node) {
         this.node = node;
@@ -41,6 +44,7 @@ final class OperatorMetrics {
                 rowsFiltered.sum(),
                 rowsExpanded.sum(),
                 selfTimeNanos,
-                rowsDirty.sum());
+                rowsDirty.sum(),
+                counters.counts());
     }
 }

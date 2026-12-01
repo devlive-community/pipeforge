@@ -17,6 +17,8 @@ package org.devlive.pipeforge.client;
  * @param rowsDirty bad rows skipped
  * @param bytesIn bytes in
  * @param bytesOut bytes out
+ * @param counters the metrics the node's plugin counts itself, by name; empty from a server that
+ *     sends none
  */
 public record NodeMetrics(
         String node,
@@ -26,4 +28,10 @@ public record NodeMetrics(
         long rowsExpanded,
         long rowsDirty,
         long bytesIn,
-        long bytesOut) {}
+        long bytesOut,
+        java.util.@org.jspecify.annotations.Nullable Map<String, Long> counters) {
+
+    public NodeMetrics {
+        counters = counters == null ? java.util.Map.of() : java.util.Map.copyOf(counters);
+    }
+}

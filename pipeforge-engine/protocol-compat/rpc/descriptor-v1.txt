@@ -247,6 +247,7 @@ field pipeforge.rpc.v1.NodeMetrics 10 self_time_nanos int64
 field pipeforge.rpc.v1.NodeMetrics 11 reader_wait_nanos int64
 field pipeforge.rpc.v1.NodeMetrics 12 writer_wait_nanos int64
 field pipeforge.rpc.v1.NodeMetrics 13 back_pressured_nanos int64
+field pipeforge.rpc.v1.NodeMetrics 14 counters repeated pipeforge.rpc.v1.NodeMetrics.CountersEntry
 field pipeforge.rpc.v1.NodeMetrics 2 parallelism int32
 field pipeforge.rpc.v1.NodeMetrics 3 rows_in int64
 field pipeforge.rpc.v1.NodeMetrics 4 rows_out int64
@@ -255,6 +256,8 @@ field pipeforge.rpc.v1.NodeMetrics 6 rows_expanded int64
 field pipeforge.rpc.v1.NodeMetrics 7 rows_dirty int64
 field pipeforge.rpc.v1.NodeMetrics 8 bytes_in int64
 field pipeforge.rpc.v1.NodeMetrics 9 bytes_out int64
+field pipeforge.rpc.v1.NodeMetrics.CountersEntry 1 key string
+field pipeforge.rpc.v1.NodeMetrics.CountersEntry 2 value int64
 field pipeforge.rpc.v1.NodeRestore 1 node_id string
 field pipeforge.rpc.v1.NodeRestore 2 states repeated pipeforge.rpc.v1.StateHandle
 field pipeforge.rpc.v1.OperatorEvent 1 header pipeforge.rpc.v1.Header
@@ -272,6 +275,9 @@ field pipeforge.rpc.v1.OperatorMetrics 4 rows_filtered int64
 field pipeforge.rpc.v1.OperatorMetrics 5 rows_expanded int64
 field pipeforge.rpc.v1.OperatorMetrics 6 rows_dirty int64
 field pipeforge.rpc.v1.OperatorMetrics 7 self_time_nanos int64
+field pipeforge.rpc.v1.OperatorMetrics 8 counters repeated pipeforge.rpc.v1.OperatorMetrics.CountersEntry
+field pipeforge.rpc.v1.OperatorMetrics.CountersEntry 1 key string
+field pipeforge.rpc.v1.OperatorMetrics.CountersEntry 2 value int64
 field pipeforge.rpc.v1.OutputEdge 1 output_index int32
 field pipeforge.rpc.v1.OutputEdge 2 target_vertex string
 field pipeforge.rpc.v1.OutputEdge 3 partitioning pipeforge.rpc.v1.Partitioning
@@ -566,9 +572,11 @@ message pipeforge.rpc.v1.MetricsReport
 message pipeforge.rpc.v1.NoMoreSplits
 message pipeforge.rpc.v1.NodeDescriptor
 message pipeforge.rpc.v1.NodeMetrics
+message pipeforge.rpc.v1.NodeMetrics.CountersEntry
 message pipeforge.rpc.v1.NodeRestore
 message pipeforge.rpc.v1.OperatorEvent
 message pipeforge.rpc.v1.OperatorMetrics
+message pipeforge.rpc.v1.OperatorMetrics.CountersEntry
 message pipeforge.rpc.v1.OutputEdge
 message pipeforge.rpc.v1.Partitioning
 message pipeforge.rpc.v1.PluginRef

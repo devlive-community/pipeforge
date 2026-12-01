@@ -35,4 +35,18 @@ class RunMetricsTest {
         assertThat(read.rowsExpected()).isEqualTo(-1L);
         assertThat(read.rowsExpectedSource()).isNull();
     }
+
+    @Test
+    void readsANodeKeptBeforePluginCounters() {
+        JsonMapper json = JsonMapper.builder().build();
+        ObjectNode node = (ObjectNode) json.valueToTree(new RunMetrics.NodeMetrics("src", 1, 1, 0, 0, 0, 0, 0));
+        node.remove("counters");
+
+        RunMetrics.NodeMetrics read = json.treeToValue(node, RunMetrics.NodeMetrics.class);
+
+        assertThat(read.counters()).isEmpty();
+        assertThat(new RunMetrics.NodeMetrics("src", 1, 1, 0, 0, 0, 0, 0, java.util.Map.of("b", 2L, "a", 1L))
+                        .counters())
+                .containsExactly(java.util.Map.entry("a", 1L), java.util.Map.entry("b", 2L));
+    }
 }

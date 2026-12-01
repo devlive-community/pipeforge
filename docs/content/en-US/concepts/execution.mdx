@@ -354,6 +354,8 @@ runs, refreshed every `metricsInterval`. On a cluster that takes checkpoints the
   [rowsExpected](../reference/metrics#job-rowsexpected).
 - **Rates.** Read and write rates are sampled once per interval: the current rate over the last
   5 seconds, the average since the start and the peak over one second.
+- **Plugin metrics.** `counters` of a node lists what its plugin counts itself, such as
+  `charsetReplacements`, summed over the node's instances.
 - **Self time.** `selfTimeRatio` is the share of the running time a node spends in its own code,
   without the nodes after it. It is measured on every 16th read, so that the hot path does not read
   the clock for every row; for a sink with the write buffer it is the busy time of the write thread.

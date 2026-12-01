@@ -270,6 +270,7 @@ handle.result().get().status();   // CANCELLED
   此时进度为已读取的行数占 `rowsExpected` 的比例，剩余时间为剩余行数除以当前的读取速率；作业成功结束后该数为精确值（`COMPLETED`）。没有这个数时，进度为已读完的分片占全部分片的比例（`SPLITS`），
   或者未知（`UNKNOWN`）；见 [rowsExpected](../reference/metrics#job-rowsexpected)。
 - **速率。** 读写速率每个周期采样一次：最近 5 秒的瞬时速率、全程平均速率和 1 秒内的峰值。
+- **插件指标。** 节点的 `counters` 列出它的插件自己计数的指标，例如 `charsetReplacements`，在节点的各个实例上求和。
 - **自身耗时。** `selfTimeRatio` 是节点自身代码（不含其下游节点）占运行时间的比例。每 16 次读取测量一次，热路径上不必每行都读取时钟；
   开启写缓冲的 Sink 取写线程的忙碌时间。
 - **等待。** `readerWaitMs` 是 Task 因写队列已满或达到 [Task 内存](../operations/isolation)上限而阻塞的时间（目标端慢），`writerWaitMs` 是写线程等待数据的时间（源端慢），

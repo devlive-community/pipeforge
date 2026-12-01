@@ -86,6 +86,7 @@ message OperatorMetrics {           // 累计值
   int64 rows_expanded = 5;
   int64 rows_dirty = 6;
   int64 self_time_nanos = 7;
+  map<string, int64> counters = 8;  // 插件自己计数的指标，按名称
 }
 
 message SplitProgress {

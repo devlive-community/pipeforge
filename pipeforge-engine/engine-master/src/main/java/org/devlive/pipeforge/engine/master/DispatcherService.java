@@ -483,7 +483,8 @@ public final class DispatcherService extends DispatcherServiceGrpc.DispatcherSer
                     .setRowsExpanded(node.rowsExpanded())
                     .setRowsDirty(node.rowsDirty())
                     .setBytesIn(node.bytesIn())
-                    .setBytesOut(node.bytesOut()));
+                    .setBytesOut(node.bytesOut())
+                    .putAllCounters(node.counters()));
         }
         metrics.tables().forEach(table -> proto.addTables(ProtoMapping.toProto(table)));
         proto.setTablesTruncated(metrics.tablesTruncated());

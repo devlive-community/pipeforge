@@ -98,7 +98,8 @@ on it:
 Choose a node to see its rows in and out, filtered and added by expansion, bad rows skipped, bytes
 in and out, and rates in and out. The chosen node is part of the address
 (`/runs/<id>?tab=plan&node=warehouse`). A node's counters add up all of its parallel subtasks;
-below them, the tasks of the node's chain show each subtask with its worker, rows, and the shares
+**Plugin metrics** follow when its plugin counts something of its own, such as
+`charsetReplacements` of a JDBC sink. Below them, the tasks of the node's chain show each subtask with its worker, rows, and the shares
 of its time it was busy and backpressured. A task that took more than twice the median rows of its
 chain is marked **skewed**, by the same rule as the run analysis.
 

@@ -307,7 +307,8 @@ public final class ProtoMapping {
                     .setRowsFiltered(operator.rowsFiltered())
                     .setRowsExpanded(operator.rowsExpanded())
                     .setRowsDirty(operator.rowsDirty())
-                    .setSelfTimeNanos(operator.selfTimeNanos()));
+                    .setSelfTimeNanos(operator.selfTimeNanos())
+                    .putAllCounters(operator.counters()));
         }
         return builder.build();
     }
@@ -401,7 +402,8 @@ public final class ProtoMapping {
                     operator.getRowsFiltered(),
                     operator.getRowsExpanded(),
                     operator.getSelfTimeNanos(),
-                    operator.getRowsDirty()));
+                    operator.getRowsDirty(),
+                    operator.getCountersMap()));
         }
         return new TaskMetricsSnapshot(
                 operators,

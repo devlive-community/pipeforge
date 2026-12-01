@@ -197,6 +197,17 @@ export function PlanTab({
                   },
                 ]}
               />
+              {Object.keys(counter?.counters ?? {}).length > 0 ? (
+                <section aria-label={t("runDetail.plan.pluginMetrics")} className="mt-4">
+                  <h3 className="mb-2 text-sm font-medium text-fg">{t("runDetail.plan.pluginMetrics")}</h3>
+                  <DescriptionList
+                    items={Object.entries(counter?.counters ?? {}).map(([name, count]) => ({
+                      label: <span className="font-mono">{name}</span>,
+                      value: formatCount(count, language),
+                    }))}
+                  />
+                </section>
+              ) : null}
               <ChainTasks structure={structure} metrics={metrics} node={chosen.id} />
             </>
           ) : (

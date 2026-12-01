@@ -45,7 +45,8 @@ public final class MetricCatalog {
             "checkpoints",
             "id",
             "actions",
-            "loaders");
+            "loaders",
+            "named");
     static final Set<String> LANGUAGES = Set.of("en-US", "zh-CN");
     private static final Pattern NAME = Pattern.compile("[a-z][a-zA-Z0-9]*");
 

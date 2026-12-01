@@ -342,6 +342,12 @@ public record RunMetrics(
             String source, String target, long localBytes, long remoteBytes, long creditWaitMs, int queuedBuffers) {}
 
     /** The counters of one node of the plan. */
+    /**
+     * The counters of one node.
+     *
+     * @param counters the metrics the node's plugin counts itself, summed over its instances; empty
+     *     in samples kept before plugins could count
+     */
     public record NodeMetrics(
             String node,
             long rowsIn,
@@ -350,7 +356,28 @@ public record RunMetrics(
             long rowsExpanded,
             long rowsDirty,
             long bytesIn,
-            long bytesOut) {}
+            long bytesOut,
+            java.util.@Nullable Map<String, Long> counters) {
+
+        public NodeMetrics {
+            counters = counters == null
+                    ? java.util.Map.of()
+                    : java.util.Collections.unmodifiableMap(new java.util.TreeMap<>(counters));
+        }
+
+        /** A node whose plugin counts nothing itself. */
+        public NodeMetrics(
+                String node,
+                long rowsIn,
+                long rowsOut,
+                long rowsFiltered,
+                long rowsExpanded,
+                long rowsDirty,
+                long bytesIn,
+                long bytesOut) {
+            this(node, rowsIn, rowsOut, rowsFiltered, rowsExpanded, rowsDirty, bytesIn, bytesOut, null);
+        }
+    }
 
     /** A bad row the run skipped: where, why and the row as text. */
     public record DirtySample(

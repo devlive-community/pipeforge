@@ -169,6 +169,7 @@ message NodeMetrics {
   int64 reader_wait_nanos = 11;
   int64 writer_wait_nanos = 12;
   int64 back_pressured_nanos = 13;
+  map<string, int64> counters = 14;  // 插件自己计数的指标，并行实例之和
 }
 
 message JobMetrics {

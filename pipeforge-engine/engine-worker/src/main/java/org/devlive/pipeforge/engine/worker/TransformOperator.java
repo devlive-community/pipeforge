@@ -76,7 +76,7 @@ final class TransformOperator implements ChainOutput {
                 () -> call.created(factory.createTransform(NodeContext.of(node, job, expressions))));
         transform = created;
         TransformContext context = new TaskTransformContext(
-                job, subtask, parallelism, node.inputTables(), call.classLoader(), expressions);
+                job, subtask, parallelism, node.inputTables(), call.classLoader(), expressions, metrics.counters);
         call.run("open the transform", () -> created.open(context));
     }
 
@@ -158,6 +158,7 @@ final class TransformOperator implements ChainOutput {
             int parallelism,
             List<CatalogTable> inputTables,
             ClassLoader classLoader,
-            ExpressionCompiler expressions)
+            ExpressionCompiler expressions,
+            org.devlive.pipeforge.api.metrics.MetricGroup metricGroup)
             implements TransformContext {}
 }

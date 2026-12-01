@@ -48,7 +48,8 @@ final class SourceOperator {
             PluginThreads threads,
             java.util.function.Function<String, java.nio.file.Path> work,
             TableCounters tables,
-            MemoryLimits limits) {
+            MemoryLimits limits,
+            org.devlive.pipeforge.api.metrics.MetricGroup counters) {
         this.node = node;
         this.call = call;
         org.devlive.pipeforge.api.row.LobReader lobs = new org.devlive.pipeforge.api.row.LobReader(
@@ -63,7 +64,8 @@ final class SourceOperator {
                 threads.factory(call),
                 work,
                 tables,
-                lobs);
+                lobs,
+                counters);
     }
 
     @SuppressWarnings("unchecked")
@@ -240,7 +242,8 @@ final class SourceOperator {
             java.util.concurrent.ThreadFactory threadFactory,
             java.util.function.Function<String, java.nio.file.Path> work,
             TableCounters tables,
-            org.devlive.pipeforge.api.row.LobReader lobs)
+            org.devlive.pipeforge.api.row.LobReader lobs,
+            org.devlive.pipeforge.api.metrics.MetricGroup metricGroup)
             implements ReaderContext {
 
         @Override

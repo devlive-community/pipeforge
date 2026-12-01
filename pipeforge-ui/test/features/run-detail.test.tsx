@@ -40,7 +40,7 @@ const METRICS = {
   splitsTotal: 8,
   splitsFinished: 6,
   nodes: [
-    { node: "in", rowsIn: 0, rowsOut: 120_000 },
+    { node: "in", rowsIn: 0, rowsOut: 120_000, counters: { charsetReplacements: 1_234 } },
     { node: "out", rowsIn: 118_000, rowsOut: 118_000 },
   ],
   subtasks: [
@@ -215,6 +215,12 @@ describe("RunDetailPage", () => {
     expect(screen.getByRole("heading", { level: 2, name: "out" })).toBeInTheDocument();
     expect(screen.getByText("The run analysis finds this node to be the bottleneck; see below.")).toBeInTheDocument();
     expect(screen.getAllByText("1,967 rows/s")).toHaveLength(2);
+    expect(screen.queryByRole("region", { name: "Plugin metrics" })).toBeNull();
+
+    await userEvent.click(within(graph).getByRole("button", { name: /^in, source/ }));
+    const plugin = screen.getByRole("region", { name: "Plugin metrics" });
+    expect(within(plugin).getByText("charsetReplacements")).toBeInTheDocument();
+    expect(within(plugin).getByText("1,234")).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("tab", { name: "Overview" }));
     expect(router.state.location.search).toBe("");

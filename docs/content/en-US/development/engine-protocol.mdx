@@ -50,7 +50,9 @@ number comes from in `rows_expected_source` (35): `PRECOUNT`, `STATISTICS`, `COM
 `UNKNOWN`. A task sends in
 `TaskMetrics.tables` (16) only the tables that changed since its last report, with totals, and every
 table in its final report; its `state` is only ever `SKIPPED` or unset, since the job master derives
-the others.
+the others. `OperatorMetrics.counters` (8) carries the counters a plugin registered with
+`context.metricGroup()`, by name; the job master sums them per node into `NodeMetrics.counters`
+(14).
 
 A task that restarts in its [region](../concepts/failure-handling#region-restarts) is deployed as a
 new attempt with `restore_state` and `restore_checkpoint_id` set; a fresh task leaves them empty and

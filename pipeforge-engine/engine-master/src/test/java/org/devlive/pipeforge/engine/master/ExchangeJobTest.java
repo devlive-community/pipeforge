@@ -208,6 +208,12 @@ class ExchangeJobTest {
         assertThat(result.metrics().rowsWritten()).isEqualTo(3000);
         assertThat(result.metrics().reconciled()).isTrue();
         assertThat(result.metrics().parallelism()).isEqualTo(5);
+        assertThat(result.metrics().nodes())
+                .filteredOn(node -> node.node().equals("src"))
+                .singleElement()
+                .satisfies(node -> assertThat(node.counters())
+                        .as("the source's own counter, summed over its two readers")
+                        .containsExactly(java.util.Map.entry("splitsRead", 6L)));
         // the rows crossed tasks: what the source vertex sent is what the sink vertex received
         JobMetricsCheck.exchange(result.metrics(), "src", "out", 6);
         assertThat(workers.values()).as("the channels cross workers").anySatisfy(w -> assertThat(

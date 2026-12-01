@@ -148,7 +148,8 @@ final class OperatorChain {
                     threads,
                     work,
                     sourceMetrics.tables,
-                    memory.limits());
+                    memory.limits(),
+                    sourceMetrics.counters);
             output = new ChainReaderOutput(next, sourceMetrics, memory, node.id(), dirty, throttle);
         } else {
             source = null;

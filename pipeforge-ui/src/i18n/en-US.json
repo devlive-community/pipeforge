@@ -448,6 +448,7 @@
       "bytesOut": "Bytes out",
       "rateIn": "Rate in",
       "rateOut": "Rate out",
+      "pluginMetrics": "Plugin metrics",
       "noDefinition": "The server has no definition of this run, so there is no graph to show."
     },
     "logs": {

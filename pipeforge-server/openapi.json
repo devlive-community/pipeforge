@@ -3181,6 +3181,13 @@
             "type" : "integer",
             "format" : "int64"
           },
+          "counters" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "integer",
+              "format" : "int64"
+            }
+          },
           "node" : {
             "type" : "string"
           },

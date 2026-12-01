@@ -478,6 +478,7 @@ function runMetrics() {
         rowsDirty: 0,
         bytesIn: 1_149_720_000,
         bytesOut: 0,
+        counters: { charsetReplacements: 37 },
       },
     ],
     // orders and enrich run in one chain of four tasks; the sink in a chain of two
