@@ -815,7 +815,79 @@ function cluster() {
   };
 }
 
+/** The tables of the running run: a whole shop database, one table skipped, one with errors. */
+function runTables() {
+  const table = (node: string, name: string, state: string, rows: number, rate: number, extra = {}) => ({
+    node,
+    table: name,
+    state,
+    rows,
+    rowsPerSecond: rate,
+    failedBatches: 0,
+    ...extra,
+  });
+  return {
+    truncated: false,
+    tables: [
+      table("orders", "shop.orders", "RUNNING", 1_284_310, 9_820),
+      table("orders", "shop.order_items", "RUNNING", 3_902_115, 21_460),
+      table("orders", "shop.customers", "FINISHED", 182_004, 0),
+      table("orders", "shop.coupons", "WAITING", 0, 0),
+      table("orders", "shop.audit_log", "SKIPPED", 0, 0, {
+        errorMessage: "SELECT command denied to user 'sync'@'%' for table 'audit_log'",
+      }),
+      table("warehouse", "shop.orders", "RUNNING", 1_281_900, 9_790, {
+        failedBatches: 2,
+        errorCode: "PF-DATA-0009",
+        errorMessage: "'warehouse' refused a row: Data too long for column 'note'",
+      }),
+      table("warehouse", "shop.order_items", "RUNNING", 3_899_000, 21_380),
+      table("warehouse", "shop.customers", "FINISHED", 182_004, 0),
+      table("warehouse", "shop.coupons", "WAITING", 0, 0),
+    ],
+  };
+}
+
+/** The schemas the running run registered for its orders table. */
+function runSchemas() {
+  const columns = [
+    { name: "id", type: "INT64", nullable: false, comment: "order id" },
+    { name: "customer_id", type: "INT64", nullable: false },
+    { name: "amount", type: "DECIMAL(12, 2)", nullable: true, comment: "in yuan" },
+    { name: "note", type: "STRING(200)", nullable: true },
+    { name: "created_at", type: "TIMESTAMP(3)", nullable: false },
+  ];
+  return [
+    {
+      node: "orders",
+      side: "SOURCE",
+      table: "shop.orders",
+      version: 4,
+      fingerprint: "5d2f8e41c09a7b36e1f4",
+      registeredAt: "2026-11-28T02:00:00Z",
+      registeredBy: "2b7c4e9a-1f3d-4a6b-8c2e-9d0f1a3b5c7e",
+      columns,
+      primaryKey: ["id"],
+      partitionKeys: [],
+    },
+    {
+      node: "warehouse",
+      side: "SINK",
+      table: "shop.orders",
+      version: 2,
+      fingerprint: "a81c3f06d47e92b5c0d8",
+      registeredAt: "2026-11-21T02:00:00Z",
+      registeredBy: "7e1a2c3d-4b5f-4e6a-9b8c-0d1e2f3a4b5c",
+      columns,
+      primaryKey: ["id"],
+      partitionKeys: [],
+    },
+  ];
+}
+
 export const SERVER: Record<string, unknown> = {
+  [`/api/v1/runs/${RUN_ID}/tables`]: () => runTables(),
+  [`/api/v1/runs/${RUN_ID}/schemas`]: () => runSchemas(),
   "/api/v1/cluster": () => cluster(),
   ...DRAIN,
   [`/api/v1/runs/${RUN_ID}/splits`]: () => runSplits(),

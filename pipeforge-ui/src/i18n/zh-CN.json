@@ -325,7 +325,8 @@
       "splits": "分片",
       "logs": "日志",
       "checkpoints": "Checkpoint",
-      "attempts": "尝试"
+      "attempts": "尝试",
+      "tables": "表"
     },
     "facts": {
       "state": "状态",
@@ -476,6 +477,48 @@
       "none": "还没有分片",
       "noneHint": "运行开始后 Source 才会分发分片；不分片的 Source 没有分片。",
       "failed": "无法加载分片：{message}"
+    },
+    "tables": {
+      "failed": "无法加载表：{message}",
+      "none": "还没有表",
+      "noneHint": "运行规划后会显示 Source 和 Sink 的表；在采集指标之前就结束的运行没有表。",
+      "filter": "按状态筛选表",
+      "all": "全部 {count}",
+      "search": "搜索表",
+      "sort": "表的顺序",
+      "sorts": {
+        "plan": "计划顺序",
+        "rows": "行数最多",
+        "rate": "速率最快"
+      },
+      "truncated": "只列出行数最多的 {count} 张表，运行中还有更多表。",
+      "caption": "运行中 Source 和 Sink 的表",
+      "noMatch": "没有符合筛选条件的表。",
+      "table": "表",
+      "node": "节点",
+      "state": "状态",
+      "rows": "行数",
+      "rate": "速率",
+      "failedBatches": "失败批次",
+      "lastError": "最近的错误",
+      "states": {
+        "WAITING": "等待",
+        "RUNNING": "进行中",
+        "FINISHED": "完成",
+        "FAILED": "失败",
+        "SKIPPED": "已跳过"
+      },
+      "choose": "选择一张表，查看它在每个 Source 和 Sink 上的 Schema。",
+      "detail": "{node} 上的 {table}",
+      "schemas": "运行登记的 Schema",
+      "noSchema": "运行没有登记这张表的 Schema：Master 只在有元数据库时保存 Schema。",
+      "source": "Source",
+      "sink": "Sink",
+      "version": "版本 {version}",
+      "columnsOf": "{node} 上 {table} 的列",
+      "column": "列",
+      "type": "类型",
+      "key": "主键"
     },
     "checkpoints": {
       "summary": "Checkpoint",

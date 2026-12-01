@@ -146,6 +146,23 @@ test("lists the checkpoints of a run and takes a savepoint", async ({ page }) =>
   await expect(page.getByText("Savepoint #8 completed at checkpoints/run/sp-8/")).toBeVisible();
 });
 
+test("lists the tables of a run and shows the schemas of one", async ({ page }) => {
+  await page.goto("/runs/3d0f9c1a-5b7e-4c2a-9f10-6a8e2b4c7d01?tab=tables");
+  const table = page.getByRole("table", { name: "Tables of the run's sources and sinks" });
+  await expect(table.getByText("3,902,115")).toBeVisible();
+  await expect(table.getByText(/SELECT command denied/)).toBeVisible();
+  await page.getByRole("radio", { name: "Skipped 1" }).click();
+  await expect(table.getByRole("row")).toHaveCount(2);
+  await page.getByRole("radio", { name: /^All/ }).click();
+  await page.getByRole("textbox", { name: "Search tables" }).fill("items");
+  await expect(table.getByRole("row")).toHaveCount(3);
+  await page.getByRole("textbox", { name: "Search tables" }).fill("");
+  await table.getByRole("button", { name: "shop.orders" }).first().click();
+  await expect(page).toHaveURL(/table=orders%2Fshop.orders/);
+  await expect(page.getByRole("table", { name: "Columns of shop.orders at warehouse" })).toBeVisible();
+  await expect(page.getByText("version 4")).toBeVisible();
+});
+
 test("lists the attempts of a run", async ({ page }) => {
   await page.goto("/runs/3d0f9c1a-5b7e-4c2a-9f10-6a8e2b4c7d01");
   await page.getByRole("tab", { name: "Attempts" }).click();

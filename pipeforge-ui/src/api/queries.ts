@@ -107,6 +107,23 @@ export function useRunSplits(id: string, live: boolean) {
   });
 }
 
+/** The tables of a run with their state, rows, rate and last error; asked again while it runs. */
+export function useRunTables(id: string, live: boolean) {
+  return useQuery({
+    queryKey: ["run-tables", id],
+    queryFn: () => api.listRunTables(id),
+    refetchInterval: live ? RUN_POLL_MS : false,
+  });
+}
+
+/** The schemas the run registered for its tables; they do not change while it runs. */
+export function useRunSchemas(id: string) {
+  return useQuery({
+    queryKey: ["run-schemas", id],
+    queryFn: () => api.listRunSchemas(id),
+  });
+}
+
 export function useRunTasks(id: string, live: boolean) {
   return useQuery({
     queryKey: ["run-tasks", id],

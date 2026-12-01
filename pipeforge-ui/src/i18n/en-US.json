@@ -325,7 +325,8 @@
       "splits": "Splits",
       "logs": "Logs",
       "checkpoints": "Checkpoints",
-      "attempts": "Attempts"
+      "attempts": "Attempts",
+      "tables": "Tables"
     },
     "facts": {
       "state": "State",
@@ -476,6 +477,48 @@
       "none": "No split yet",
       "noneHint": "Sources hand out their splits once the run starts; a source that is not split has none.",
       "failed": "The splits cannot be loaded: {message}"
+    },
+    "tables": {
+      "failed": "The tables cannot be loaded: {message}",
+      "none": "No table yet",
+      "noneHint": "The tables of the sources and sinks show once the run is planned; a run that ended before metrics were taken has none.",
+      "filter": "Tables by state",
+      "all": "All {count}",
+      "search": "Search tables",
+      "sort": "Order of the tables",
+      "sorts": {
+        "plan": "Plan order",
+        "rows": "Most rows",
+        "rate": "Fastest"
+      },
+      "truncated": "Only the {count} tables with the most rows are listed; the run has more.",
+      "caption": "Tables of the run's sources and sinks",
+      "noMatch": "No table matches the filter.",
+      "table": "Table",
+      "node": "Node",
+      "state": "State",
+      "rows": "Rows",
+      "rate": "Rate",
+      "failedBatches": "Failed batches",
+      "lastError": "Last error",
+      "states": {
+        "WAITING": "Waiting",
+        "RUNNING": "Running",
+        "FINISHED": "Finished",
+        "FAILED": "Failed",
+        "SKIPPED": "Skipped"
+      },
+      "choose": "Choose a table to see its schema at each source and sink.",
+      "detail": "{table} at {node}",
+      "schemas": "Schemas registered by the run",
+      "noSchema": "The run registered no schema of this table: the master keeps schemas only with a metastore.",
+      "source": "Source",
+      "sink": "Sink",
+      "version": "version {version}",
+      "columnsOf": "Columns of {table} at {node}",
+      "column": "Column",
+      "type": "Type",
+      "key": "key"
     },
     "checkpoints": {
       "summary": "Checkpoints",

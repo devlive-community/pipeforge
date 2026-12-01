@@ -110,6 +110,24 @@ Splits appear once the run starts; a source that is not split has none.
 
 <Screenshot name="run-splits" alt="The splits of a run" />
 
+The **Tables** tab lists every table of every source and sink, in the order of the plan: its state
+(**Waiting** until its first row, **Running**, **Finished**, **Failed**, or **Skipped** under
+`table.failure-policy: skip`), the rows read or written, the rate over the last seconds, the batches
+the sink could not write and the last error. The buttons above filter by state, with the number of
+tables in each; the search finds tables by name or node; the order is the plan's, the most rows first
+or the fastest first. A run with more than 10,000 tables lists those with the most rows and says so.
+The [table metrics](../reference/metrics#table-metrics) are what the tab shows, and
+`GET /api/v1/runs/{id}/tables` serves them.
+
+<Screenshot name="run-tables" alt="The tables of a run" />
+
+Choose a table to see its figures and the schemas the run registered for it at each source and sink:
+the version in the schema registry, its fingerprint, the columns with their types and the primary key.
+The chosen table is kept in the address (`?tab=tables&table=orders/shop.orders`). A run on a master
+without a metastore registers no schema.
+
+<Screenshot name="run-table-schemas" alt="The schemas of a table at its source and sink" />
+
 The **Checkpoints** tab (`/runs/<id>?tab=checkpoints`) lists the [checkpoints](../concepts/checkpoint)
 and savepoints of the run across its attempts, newest first:
 

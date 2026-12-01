@@ -128,5 +128,7 @@ pnpm --filter @pipeforge/ui screenshots   # documentation screenshots, light and
 The development server forwards `/api` to `PIPEFORGE_SERVER` (default `http://127.0.0.1:8080`).
 The workspace uses the shared theme tokens. `LoadingPanel` displays the animated PipeForge mark for page and API waits, and uses a static mark when the system requests reduced motion.
 
-The browser tests and screenshots mock the API, so they need no server. Locally they use the
+The browser tests and screenshots mock the API, so they need no server: `e2e/mocks.ts` answers
+every endpoint a page asks, with data that makes a good screenshot (a running run of a shop database
+with its tables and schemas, for example); add the answers of a new endpoint there. Locally they use the
 installed Google Chrome; CI installs Playwright's Chromium.

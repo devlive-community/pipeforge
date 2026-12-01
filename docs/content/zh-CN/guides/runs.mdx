@@ -92,6 +92,18 @@ order: 22
 
 <Screenshot name="run-splits" alt="运行的分片" />
 
+**表**标签页（`/runs/<id>?tab=tables`）按计划顺序列出每个 Source 和 Sink 的每张表：状态（第一行到达之前为**等待**，然后是**进行中**、**完成**、**失败**，
+在 `table.failure-policy: skip` 下被跳过的为**已跳过**）、读取或写入的行数、最近几秒的速率、Sink 未能写入的批次以及最近的错误。上方的按钮按状态筛选并显示每种状态的表数；
+搜索框按表名或节点查找；排序可选计划顺序、行数最多或速率最快。表超过 10,000 张的运行只列出行数最多的表，并给出提示。标签页显示的就是[表级指标](../reference/metrics#table-metrics)，
+由 `GET /api/v1/runs/{id}/tables` 提供。
+
+<Screenshot name="run-tables" alt="运行的表" />
+
+选择一张表，查看它的各项数字，以及运行在每个 Source 和 Sink 上为它登记的 Schema：Schema 注册表中的版本、指纹、各列的类型和主键。选择记录在地址中
+（`?tab=tables&table=orders/shop.orders`）。Master 没有元数据库时，运行不登记 Schema。
+
+<Screenshot name="run-table-schemas" alt="一张表在 Source 和 Sink 上的 Schema" />
+
 **Checkpoint** 标签页（`/runs/<id>?tab=checkpoints`）从新到旧列出运行在各次尝试中的 [checkpoint](../concepts/checkpoint) 和 savepoint：
 
 - 顶部是最近完成的 checkpoint，以及已完成、savepoint 和失败的数量

@@ -23,6 +23,7 @@ import { LogsTab } from "./LogsTab";
 import { PlanTab } from "./PlanTab";
 import { RunControls } from "./RunControls";
 import { SplitsTab } from "./SplitsTab";
+import { TablesTab } from "./TablesTab";
 
 const TERMINAL: RunState[] = ["SUCCESS", "FAILED", "CANCELLED", "TIMEOUT"];
 
@@ -319,13 +320,14 @@ export function RunDetailPage() {
     requested === "metrics" ||
     requested === "plan" ||
     requested === "splits" ||
+    requested === "tables" ||
     requested === "checkpoints" ||
     requested === "attempts" ||
     requested === "logs"
       ? requested
       : "overview";
   /** Keeps a choice of the current tab (a node, a task) in the address. */
-  const choose = (key: "node" | "task" | "checkpoint", value: string) => {
+  const choose = (key: "node" | "task" | "checkpoint" | "table", value: string) => {
     const changed = new URLSearchParams(params);
     changed.set(key, value);
     setParams(changed, { replace: true });
@@ -403,6 +405,7 @@ export function RunDetailPage() {
           changed.delete("node");
           changed.delete("task");
           changed.delete("checkpoint");
+          changed.delete("table");
           setParams(changed, { replace: true });
         }}
         tabs={[
@@ -438,6 +441,18 @@ export function RunDetailPage() {
             id: "splits",
             label: t("runDetail.tabs.splits"),
             content: <SplitsTab id={id} live={live} />,
+          },
+          {
+            id: "tables",
+            label: t("runDetail.tabs.tables"),
+            content: (
+              <TablesTab
+                id={id}
+                live={live}
+                selected={params.get("table")}
+                onSelect={(table) => choose("table", table)}
+              />
+            ),
           },
           {
             id: "checkpoints",

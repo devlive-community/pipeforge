@@ -92,6 +92,17 @@ const PAGES: Shot[] = [
     },
   },
   {
+    name: "run-tables",
+    path: `/runs/${RUN_ID}?tab=tables&table=orders%2Fshop.orders`,
+    ready: { "en-US": "Schemas registered by the run", "zh-CN": "运行登记的 Schema" },
+  },
+  {
+    name: "run-table-schemas",
+    path: `/runs/${RUN_ID}?tab=tables&table=orders%2Fshop.orders`,
+    ready: { "en-US": "Schemas registered by the run", "zh-CN": "运行登记的 Schema" },
+    scroll: { "en-US": "shop.orders at orders", "zh-CN": "orders 上的 shop.orders" },
+  },
+  {
     name: "run-checkpoints",
     path: `/runs/${RUN_ID}?tab=checkpoints`,
     ready: { "en-US": "before-index-rebuild", "zh-CN": "before-index-rebuild" },
