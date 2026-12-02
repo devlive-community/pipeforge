@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.devlive.pipeforge.api.capability.SupportsRollback;
 import org.devlive.pipeforge.api.capability.SupportsSaveMode;
 import org.devlive.pipeforge.api.row.TableId;
 import org.devlive.pipeforge.api.sink.SinkContext;
@@ -186,6 +187,8 @@ public class JdbcSaveModeSink extends JdbcSink implements SupportsSaveMode {
         JdbcSinkConfig config = config();
         try (Connection connection =
                 JdbcConnections.open(config.connection(), dialect(), context.classLoader(), config.node())) {
+            String runId = context.runId();
+            SupportsRollback.Mode rollback = context.rollbackMode();
             for (Plan plan : plans) {
                 boolean created = false;
                 for (Statement statement : plan.statements()) {
@@ -197,9 +200,52 @@ public class JdbcSaveModeSink extends JdbcSink implements SupportsSaveMode {
                     created |= statement.action() == Action.CREATE;
                     run(connection, plan.table(), statement.text());
                 }
+                if (runId == null || rollback == null) {
+                    continue;
+                }
+                if (created) {
+                    // a rollback drops it again when nothing else was written into it
+                    markCreated(connection, physical(connection, plan.table()), runId);
+                } else if (rollback == SupportsRollback.Mode.STAGING_SWAP
+                        && plan.exists()
+                        && config.saveMode() == SchemaSaveMode.RECREATE) {
+                    recreateAsStaging(connection, plan, runId);
+                }
             }
         } catch (SQLException e) {
             throw JdbcErrors.of(e, dialect(), config.connection(), true, config.table(), config.node(), false);
+        }
+    }
+
+    private TableId physical(Connection connection, TableId table) throws SQLException {
+        return JdbcSchemas.describe(
+                        connection, dialect(), table, config().connection().target())
+                .physical();
+    }
+
+    /**
+     * {@code RECREATE} under {@code staging-swap}: the table as the job defines it is built as the
+     * run's staging table, which takes the old table's place when the run succeeds; a failed run
+     * leaves the old table as it was.
+     */
+    private void recreateAsStaging(Connection connection, Plan plan, String runId) throws SQLException {
+        TableId physical = physical(connection, plan.table());
+        TableId staging = staging(physical, runId);
+        if (exists(connection, staging)) {
+            return;
+        }
+        CatalogTable input = inputTables().stream()
+                .filter(t -> targetOf(t.id()).equals(plan.table()))
+                .findFirst()
+                .orElse(null);
+        if (input == null) {
+            return;
+        }
+        JdbcTableDefinition defined = definition(input, new ArrayList<>());
+        JdbcTableDefinition onStaging = new JdbcTableDefinition(
+                staging, defined.columns(), defined.primaryKey(), defined.comment(), defined.options());
+        for (String statement : create(onStaging)) {
+            run(connection, staging, statement);
         }
     }
 
@@ -225,7 +271,11 @@ public class JdbcSaveModeSink extends JdbcSink implements SupportsSaveMode {
      * dialect's.
      */
     protected List<String> create(CatalogTable input, List<String> warnings) {
-        JdbcTableDefinition definition = definition(input, warnings);
+        return create(definition(input, warnings));
+    }
+
+    /** The statements that create {@code definition}: the template's, or the dialect's. */
+    protected List<String> create(JdbcTableDefinition definition) {
         String template = config().ddlTemplate();
         if (template == null) {
             return dialect().createTable(definition);

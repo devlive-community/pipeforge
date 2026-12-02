@@ -257,6 +257,86 @@ public class JdbcSink
         return new TableId(target.catalog(), target.database(), target.schema(), staging.table() + "_old");
     }
 
+    /** The input tables, as the sink was created with them. */
+    protected List<CatalogTable> inputTables() {
+        return inputs.stream().map(Input::catalogTable).toList();
+    }
+
+    /** The table that records the tables runs created, next to {@code target}. */
+    static TableId registry(TableId target) {
+        return new TableId(target.catalog(), target.database(), target.schema(), "_pf_created_tables");
+    }
+
+    /**
+     * Records that run {@code runId} created {@code target}, so that a rollback drops it again when
+     * nothing else was written into it.
+     */
+    protected void markCreated(Connection connection, TableId target, String runId) throws SQLException {
+        TableId registry = registry(target);
+        if (!exists(connection, registry)) {
+            run(
+                    connection,
+                    "CREATE TABLE " + dialect.quote(registry) + " (" + dialect.quote("table_name")
+                            + " VARCHAR(512) NOT NULL, " + dialect.quote("run_id") + " VARCHAR(64) NOT NULL)");
+        }
+        try (java.sql.PreparedStatement insert = connection.prepareStatement("INSERT INTO " + dialect.quote(registry)
+                + " (" + dialect.quote("table_name") + ", " + dialect.quote("run_id") + ") VALUES (?, ?)")) {
+            insert.setString(1, target.toQualifiedName());
+            insert.setString(2, runId);
+            insert.executeUpdate();
+        }
+        if (!connection.getAutoCommit()) {
+            connection.commit();
+        }
+    }
+
+    /** Whether run {@code runId} created {@code target}; forgets it when {@code forget}. */
+    private boolean created(Connection connection, TableId target, String runId, boolean forget) throws SQLException {
+        TableId registry = registry(target);
+        if (!exists(connection, registry)) {
+            return false;
+        }
+        String where = " WHERE " + dialect.quote("table_name") + " = ? AND " + dialect.quote("run_id") + " = ?";
+        try (java.sql.PreparedStatement statement = connection.prepareStatement(
+                forget
+                        ? "DELETE FROM " + dialect.quote(registry) + where
+                        : "SELECT COUNT(*) FROM " + dialect.quote(registry) + where)) {
+            statement.setString(1, target.toQualifiedName());
+            statement.setString(2, runId);
+            if (forget) {
+                return statement.executeUpdate() > 0;
+            }
+            try (java.sql.ResultSet rs = statement.executeQuery()) {
+                return rs.next() && rs.getLong(1) > 0;
+            }
+        }
+    }
+
+    /** Drops {@code target} when run {@code runId} created it and it holds no row now; forgets it either way. */
+    private void dropIfCreated(Connection connection, TableId target, String runId) throws SQLException {
+        if (!exists(connection, target) || !created(connection, target, runId, false)) {
+            return;
+        }
+        boolean empty;
+        try (java.sql.PreparedStatement any = connection.prepareStatement(dialect.anyRowQuery(target))) {
+            any.setMaxRows(1);
+            try (java.sql.ResultSet rows = any.executeQuery()) {
+                empty = !rows.next();
+            }
+        }
+        if (empty) {
+            run(connection, dialect.dropTableIfExists(target));
+        } else {
+            org.slf4j.LoggerFactory.getLogger(JdbcSink.class)
+                    .warn(
+                            "{}: run {} created {}, but other rows were written into it; it is kept",
+                            config.node(),
+                            runId,
+                            target.toQualifiedName());
+        }
+        created(connection, target, runId, true);
+    }
+
     @Override
     public java.util.Set<SupportsRollback.Mode> supportedRollbackModes() {
         return dialect.rollbackModes();
@@ -337,22 +417,25 @@ public class JdbcSink
 
     /**
      * Makes what run {@code runId} wrote the targets': swaps each staging table in, or copies it
-     * into the target in one transaction; nothing for {@code delete-by-run}. A target without its
-     * staging table was finalized already.
+     * into the target in one transaction; nothing more for {@code delete-by-run}. A target without
+     * its staging table was finalized already. A table the run created is the target's from now on.
      */
     @Override
     public void finalizeSuccess(SupportsRollback.Mode mode, String runId) throws SQLException {
-        if (mode == SupportsRollback.Mode.DELETE_BY_RUN) {
-            return;
-        }
         eachTarget("finalize", (connection, input, physical) -> {
+            if (exists(connection, physical)) {
+                created(connection, physical, runId, true);
+            }
+            if (mode == SupportsRollback.Mode.DELETE_BY_RUN) {
+                return;
+            }
             TableId staging = staging(physical, runId);
             if (!exists(connection, staging)) {
                 return;
             }
             connection.setAutoCommit(false);
             try {
-                if (mode == SupportsRollback.Mode.STAGING_SWAP) {
+                if (mode == SupportsRollback.Mode.STAGING_SWAP && exists(connection, physical)) {
                     TableId old = replaced(physical, runId);
                     for (String statement : dialect.swap(physical, staging, old)) {
                         run(connection, statement);
@@ -377,43 +460,39 @@ public class JdbcSink
 
     /**
      * Takes back what run {@code runId} wrote: drops each staging table, or deletes the run's rows in
-     * batches of 10,000. Doing it again does nothing.
+     * batches of 10,000; then drops a target the run created that holds no row. Doing it again does
+     * nothing.
      */
     @Override
     public void rollback(SupportsRollback.Mode mode, String runId) throws SQLException {
-        eachTarget(
-                "roll back", (connection, input, physical) -> {
-                    if (mode != SupportsRollback.Mode.DELETE_BY_RUN) {
-                        run(connection, dialect.dropTableIfExists(staging(physical, runId)));
-                        return;
+        eachTarget("roll back", (connection, input, physical) -> {
+            if (mode != SupportsRollback.Mode.DELETE_BY_RUN) {
+                run(connection, dialect.dropTableIfExists(staging(physical, runId)));
+            } else if (exists(connection, physical) && marked(connection, physical)) {
+                String delete = dialect.deleteRun(physical, 10_000);
+                while (true) {
+                    int deleted;
+                    try (java.sql.PreparedStatement statement = connection.prepareStatement(delete)) {
+                        statement.setString(1, runId);
+                        deleted = statement.executeUpdate();
                     }
-                    if (!exists(connection, physical)) {
-                        return;
+                    if (deleted < 10_000 || !delete.contains("10000")) {
+                        break;
                     }
-                    boolean marked = JdbcSchemas.describe(
-                                    connection,
-                                    dialect,
-                                    physical,
-                                    config.connection().target())
-                            .table()
-                            .columns()
-                            .stream()
-                            .anyMatch(c -> c.name().equalsIgnoreCase(JdbcDialect.RUN_COLUMN));
-                    if (!marked) {
-                        return;
-                    }
-                    String delete = dialect.deleteRun(physical, 10_000);
-                    while (true) {
-                        int deleted;
-                        try (java.sql.PreparedStatement statement = connection.prepareStatement(delete)) {
-                            statement.setString(1, runId);
-                            deleted = statement.executeUpdate();
-                        }
-                        if (deleted < 10_000 || !delete.contains("10000")) {
-                            return;
-                        }
-                    }
-                });
+                }
+            }
+            dropIfCreated(connection, physical, runId);
+        });
+    }
+
+    /** Whether {@code table} has the column of {@code delete-by-run}. */
+    private boolean marked(Connection connection, TableId table) throws SQLException {
+        return JdbcSchemas.describe(
+                        connection, dialect, table, config.connection().target())
+                .table()
+                .columns()
+                .stream()
+                .anyMatch(c -> c.name().equalsIgnoreCase(JdbcDialect.RUN_COLUMN));
     }
 
     /**

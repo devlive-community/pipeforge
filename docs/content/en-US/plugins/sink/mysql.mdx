@@ -249,8 +249,9 @@ supports `staging-swap` (the default), `staging-append` and `delete-by-run`:
 - `delete-by-run`: the target gets a `_pf_run_id` column, which the run fills with its ID; a failed
   run deletes its rows in batches of 10,000. Readers see the rows while the run writes.
 
-Every step is idempotent, so a rollback that failed can run again. A table the run created stays
-when it is rolled back.
+Every step is idempotent, so a rollback that failed can run again. A table the run created (it is
+recorded in `_pf_created_tables` next to it) is dropped when the run is rolled back, unless other
+rows were written into it. Under `staging-swap`, `save-mode: RECREATE` builds the table as the job defines it as the run's staging table, so a failed run keeps the old table and a successful one brings the new one.
 
 ## Examples
 
