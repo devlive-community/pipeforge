@@ -109,7 +109,18 @@ class JobSchemaTest {
                 .contains("default=at-least-once");
         assertThat(env.get("source").toString()).contains("fetch-size", "rows");
         Map<String, Object> sink = (Map<String, Object>) defs.get("sinkNode").get("properties");
-        assertThat(sink.keySet()).containsExactlyElementsOf(JobParser.NODE_FIELDS);
+        assertThat(sink.keySet())
+                .as("the fields of a node, then the failure handling the planner takes from a sink")
+                .containsExactlyElementsOf(java.util.stream.Stream.concat(
+                                JobParser.NODE_FIELDS.stream(),
+                                java.util.stream.Stream.of("on-failure", "rollback.strategy", "rollback.keep-staging"))
+                        .toList());
+        assertThat(sink.get("rollback.strategy").toString())
+                .contains("staging-swap", "x-zh-CN")
+                .doesNotContain("default=");
+        assertThat(sink.get("rollback.keep-staging").toString()).contains("default=86400s");
+        assertThat((Map<String, Object>) defs.get("transformNode").get("properties"))
+                .doesNotContainKey("on-failure");
         Map<String, Object> source =
                 (Map<String, Object>) defs.get("sourceNode").get("properties");
         assertThat(source).doesNotContainKey("inputs");

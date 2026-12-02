@@ -175,6 +175,22 @@ public final class JobSchema {
                         orVariable(Map.of("type", "boolean", "default", true)),
                         "false runs the node in tasks of its own, not chained with its neighbours",
                         "false 时节点单独运行，不与相邻节点合并成链"));
+        if (kind == NodeKind.SINK) {
+            // what a sink does with what a failed run wrote; the planner takes these, not the plugin
+            Map<String, String> chinese = Map.of(
+                    org.devlive.pipeforge.api.capability.RollbackOptions.ON_FAILURE.key(),
+                    "运行最终失败、超时或带回滚取消时如何处理它写入的行：keep 保留，rollback 撤回（目标端恢复到运行之前）；只适用于有界作业",
+                    org.devlive.pipeforge.api.capability.RollbackOptions.STRATEGY.key(),
+                    "Sink 撤回行的方式：staging-swap、staging-append、delete-by-run、partition-overwrite 或"
+                            + " commit-on-finish，取决于 Sink 支持哪些；默认按此顺序取第一个支持的",
+                    org.devlive.pipeforge.api.capability.RollbackOptions.KEEP_STAGING.key(),
+                    "失败运行暂存的内容（表、文件）保留多久以便排查，之后由服务端清理");
+            for (Option<?> option : org.devlive.pipeforge.api.capability.RollbackOptions.ALL) {
+                Map<String, Object> property = option(option);
+                property.put("x-zh-CN", Map.of("description", chinese.get(option.key())));
+                properties.put(option.key(), property);
+            }
+        }
         Map<String, Object> node = new LinkedHashMap<>();
         node.put("type", "object");
         node.put("required", List.of("id", "type"));
