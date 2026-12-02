@@ -192,4 +192,23 @@ class RollbackRunTest {
                 .as("a second attempt from the start takes the first one's rows back first")
                 .containsExactly("rollback run-3", "prepare run-3", "finalize run-3");
     }
+
+    @Test
+    void aSwapLeavesTheTargetAsItIsUntilItSucceedsSoATruncateIsSkipped() throws Exception {
+        String swapped = job("swap", "rows: 5, splits: 1", ", prepare: true, data-save-mode: TRUNCATE", "");
+        dispatcher.submit(submission("run-1", "swap", 1, false));
+        assertThat(awaitEnd("run-1").state()).isEqualTo(State.SUCCESS);
+        assertThat(Probe.get(swapped).events).contains("save mode: create").doesNotContain("save mode: truncate");
+
+        String deleting = job(
+                "delete",
+                "rows: 5, splits: 1",
+                ", prepare: true, data-save-mode: TRUNCATE, rollback.strategy: delete-by-run",
+                "");
+        dispatcher.submit(submission("run-2", "delete", 1, false));
+        assertThat(awaitEnd("run-2").state()).isEqualTo(State.SUCCESS);
+        assertThat(Probe.get(deleting).events)
+                .as("other strategies keep the truncate")
+                .contains("save mode: truncate");
+    }
 }

@@ -1360,8 +1360,27 @@ public final class JobMaster {
                 continue;
             }
             var context = new MasterSinkContext(job, node.id(), node.component().classLoader());
+            List<org.devlive.pipeforge.api.capability.SupportsSaveMode.Plan> plans = node.saveModes();
+            if (node.rollback() != null
+                    && node.rollback().mode()
+                            == org.devlive.pipeforge.api.capability.SupportsRollback.Mode.STAGING_SWAP) {
+                // the swap replaces the rows of the target when the run succeeds; emptying it first could not be undone
+                plans = plans.stream()
+                        .map(p -> new org.devlive.pipeforge.api.capability.SupportsSaveMode.Plan(
+                                p.table(),
+                                p.exists(),
+                                p.statements().stream()
+                                        .filter(s -> s.action()
+                                                != org.devlive.pipeforge.api.capability.SupportsSaveMode.Action
+                                                        .TRUNCATE)
+                                        .toList(),
+                                p.warnings(),
+                                p.columns()))
+                        .toList();
+            }
+            var applied = plans;
             callSink(node, "prepare the target tables", () -> {
-                saving.applySaveMode(node.saveModes(), context);
+                saving.applySaveMode(applied, context);
                 return null;
             });
             LOG.info(
