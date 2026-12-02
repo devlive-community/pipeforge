@@ -48,6 +48,28 @@ public interface SupportsRollback {
     /** Takes back what run {@code runId} wrote, such as dropping its staging tables. */
     void rollback(Mode mode, String runId) throws Exception;
 
-    /** Removes leftovers of runs that ended without finalizing or rolling back. */
-    default void cleanupOrphans(Mode mode) throws Exception {}
+    /**
+     * What a run left on the sink's targets: the run prepared and was neither finalized nor rolled
+     * back yet, such as a run that still writes, or one whose master went away.
+     *
+     * @param runId the run, as {@link #prepare} was given it
+     * @param objects what the run left, for messages and counts, such as the names of its staging
+     *     tables
+     */
+    record Leftover(String runId, java.util.List<String> objects) {
+        public Leftover {
+            java.util.Objects.requireNonNull(runId, "runId");
+            objects = java.util.List.copyOf(objects);
+        }
+    }
+
+    /**
+     * The runs that left something on the sink's targets (failure handling design, section 4.5).
+     * The server cleans up those of a run that ended once {@code rollback.keep-staging} has passed:
+     * with {@link #rollback} for a run that did not succeed, with {@link #finalizeSuccess} for one
+     * that did; each must then forget the run. Sinks that keep no record list none.
+     */
+    default java.util.List<Leftover> leftovers(Mode mode) throws Exception {
+        return java.util.List.of();
+    }
 }
