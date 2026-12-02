@@ -19,4 +19,24 @@ public interface SinkContext {
     String nodeName();
 
     ClassLoader classLoader();
+
+    /**
+     * The run the save modes are applied for, when they are ({@code applySaveMode}); {@code null}
+     * while planning.
+     */
+    @org.devlive.pipeforge.api.annotation.Evolving
+    default @org.jspecify.annotations.Nullable String runId() {
+        return null;
+    }
+
+    /**
+     * How the sink takes back what the run writes ({@code rollback.strategy}), or {@code null} when
+     * it keeps it: a sink that rolls back records the tables the run creates, to drop them again, and
+     * may build a table it recreates as staging.
+     */
+    @org.devlive.pipeforge.api.annotation.Evolving
+    default org.devlive.pipeforge.api.capability.SupportsRollback.@org.jspecify.annotations.Nullable Mode
+            rollbackMode() {
+        return null;
+    }
 }

@@ -55,7 +55,7 @@ import org.opentest4j.AssertionFailedError;
  * connector API alone, the way the engine does around a checkpoint: states go through the plugin's
  * serializers, a "crash" drops every instance, and a restore creates new ones from the states.
  */
-final class ApiDriver {
+public final class ApiDriver {
 
     private ApiDriver() {}
 
@@ -68,7 +68,8 @@ final class ApiDriver {
             ExpressionCompiler expressions)
             implements FactoryContext {}
 
-    static FactoryContext context(JobPlan plan, String nodeId) {
+    /** The factory context of a node of {@code plan}, as the engine gives it. */
+    public static FactoryContext context(JobPlan plan, String nodeId) {
         PlannedNode node = plan.node(nodeId).orElseThrow();
         return new NodeContext(
                 node.id(),

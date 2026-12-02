@@ -1359,20 +1359,27 @@ public final class JobMaster {
             if (!(sink instanceof org.devlive.pipeforge.api.capability.SupportsSaveMode saving)) {
                 continue;
             }
-            var context = new MasterSinkContext(job, node.id(), node.component().classLoader());
+            var context = new MasterSinkContext(
+                    job,
+                    node.id(),
+                    node.component().classLoader(),
+                    id.value(),
+                    node.rollback() == null ? null : node.rollback().mode());
             List<org.devlive.pipeforge.api.capability.SupportsSaveMode.Plan> plans = node.saveModes();
             if (node.rollback() != null
                     && node.rollback().mode()
                             == org.devlive.pipeforge.api.capability.SupportsRollback.Mode.STAGING_SWAP) {
-                // the swap replaces the rows of the target when the run succeeds; emptying it first could not be undone
+                // the swap replaces the target when the run succeeds: emptying or dropping it first could
+                // not be undone, and the sink builds a table it recreates as the run's staging table
                 plans = plans.stream()
                         .map(p -> new org.devlive.pipeforge.api.capability.SupportsSaveMode.Plan(
                                 p.table(),
                                 p.exists(),
                                 p.statements().stream()
-                                        .filter(s -> s.action()
-                                                != org.devlive.pipeforge.api.capability.SupportsSaveMode.Action
-                                                        .TRUNCATE)
+                                        .filter(s -> switch (s.action()) {
+                                            case TRUNCATE, DROP -> false;
+                                            case CREATE -> !p.exists();
+                                        })
                                         .toList(),
                                 p.warnings(),
                                 p.columns()))
@@ -2274,8 +2281,18 @@ public final class JobMaster {
         }
     }
 
-    private record MasterSinkContext(JobContext job, String nodeName, ClassLoader classLoader)
-            implements org.devlive.pipeforge.api.sink.SinkContext {}
+    private record MasterSinkContext(
+            JobContext job,
+            String nodeName,
+            ClassLoader classLoader,
+            @Nullable String runId,
+            org.devlive.pipeforge.api.capability.SupportsRollback.@Nullable Mode rollbackMode)
+            implements org.devlive.pipeforge.api.sink.SinkContext {
+
+        MasterSinkContext(JobContext job, String nodeName, ClassLoader classLoader) {
+            this(job, nodeName, classLoader, null, null);
+        }
+    }
 
     private record MasterFactoryContext(
             String nodeName,
