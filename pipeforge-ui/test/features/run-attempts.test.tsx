@@ -8,7 +8,7 @@
 import type { RunAttempt } from "@pipeforge/client";
 import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { attemptDuration, timeUntil } from "@/features/run-detail/AttemptsTab";
+import { attemptDuration, rollbackDuration, timeUntil } from "@/features/run-detail/AttemptsTab";
 import { usePreferences } from "@/state/preferences";
 import { fakeServer, renderApp } from "../render";
 
@@ -105,6 +105,36 @@ describe("the attempts of a run", () => {
       await vi.advanceTimersByTimeAsync(25_000);
     });
     expect(screen.getByRole("timer")).toHaveTextContent("Attempt #2 starts now");
+  });
+
+  it("shows the rollbacks of an attempt, how each was started and how it ended", async () => {
+    server([
+      {
+        ...FIRST,
+        rollbackDurationMs: 95_000,
+        rollbacks: [
+          {
+            startedAt: "2026-11-26T08:04:01Z",
+            endedAt: "2026-11-26T08:05:31Z",
+            result: "FAILED",
+            byHand: false,
+            error: "PF-SINK-0004 orders-db is down",
+          },
+          { startedAt: "2026-11-26T09:00:00Z", endedAt: "2026-11-26T09:00:05Z", result: "SUCCEEDED", byHand: true },
+        ],
+      },
+    ]);
+    renderApp(`/runs/${ID}?tab=attempts`);
+    const list = await screen.findByRole("list", { name: "Rollbacks of attempt #1" });
+    const [automatic, byHand] = within(list).getAllByRole("listitem") as HTMLElement[];
+    expect(within(automatic as HTMLElement).getByText("Rollback failed")).toBeInTheDocument();
+    expect(within(automatic as HTMLElement).getByText("After the run failed")).toBeInTheDocument();
+    expect(within(automatic as HTMLElement).getByText("1 m 30 s")).toBeInTheDocument();
+    expect(within(automatic as HTMLElement).getByText("PF-SINK-0004 orders-db is down")).toBeInTheDocument();
+    expect(within(byHand as HTMLElement).getByText("Rolled back")).toBeInTheDocument();
+    expect(within(byHand as HTMLElement).getByText("Asked for by hand")).toBeInTheDocument();
+    expect(screen.getByText("2 rollbacks, 1 m 35 s in all")).toBeInTheDocument();
+    expect(rollbackDuration({ startedAt: "2026-11-26T09:00:00Z" }, Date.parse("2026-11-26T09:00:10Z"))).toBe(10_000);
   });
 
   it("says when there is none", async () => {

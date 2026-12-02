@@ -12,8 +12,8 @@
 import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
 import { EXAMPLE_JOB } from "../src/features/job-editor/example";
-import { MAPPED_SHOT, RULES_SHOT, RECOVERY_SHOT, SCHEMA_SHOT } from "./jobs";
-import { mockServer, RUN_ID } from "./mocks";
+import { MAPPED_SHOT, RULES_SHOT, RECOVERY_SHOT, ROLLBACK_SHOT, SCHEMA_SHOT } from "./jobs";
+import { FAILED_RUN_ID, mockServer, RUN_ID } from "./mocks";
 
 const OUT = fileURLToPath(new URL("../../docs/public/screenshots/ui/", import.meta.url));
 
@@ -113,6 +113,20 @@ const PAGES: Shot[] = [
     ready: { "en-US": `checkpoints/${RUN_ID}/chk-4/`, "zh-CN": `checkpoints/${RUN_ID}/chk-4/` },
   },
   {
+    name: "run-rollbacks",
+    path: `/runs/${FAILED_RUN_ID}?tab=attempts`,
+    ready: { "en-US": "Asked for by hand", "zh-CN": "手动发起" },
+  },
+  {
+    name: "run-rollback",
+    path: `/runs/${FAILED_RUN_ID}?tab=attempts`,
+    ready: { "en-US": "Asked for by hand", "zh-CN": "手动发起" },
+    click: {
+      button: { "en-US": "Roll back again", "zh-CN": "重新回滚" },
+      then: { "en-US": "Roll back users-sync again?", "zh-CN": "重新回滚 users-sync？" },
+    },
+  },
+  {
     name: "run-logs",
     path: `/runs/${RUN_ID}?tab=logs`,
     ready: {
@@ -177,6 +191,14 @@ const PAGES: Shot[] = [
     draft: RECOVERY_SHOT,
     pick: { "en-US": "Recovery", "zh-CN": "恢复" },
     scroll: { "en-US": "Restart strategy", "zh-CN": "重启策略" },
+  },
+  {
+    name: "job-editor-rollback",
+    path: "/editor",
+    ready: { "en-US": "Valid", "zh-CN": "合法" },
+    draft: ROLLBACK_SHOT,
+    pick: { "en-US": "Recovery", "zh-CN": "恢复" },
+    scroll: { "en-US": "Sinks", "zh-CN": "Sink" },
   },
   {
     name: "job-editor-schema",

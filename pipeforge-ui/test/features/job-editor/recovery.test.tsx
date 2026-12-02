@@ -9,7 +9,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { readEnvOptions, setEnvOption } from "@/features/field-mapping/yamlEdit";
 import { EXAMPLE_JOB } from "@/features/job-editor/example";
-import { applicableSettings, codesOf } from "@/features/job-editor/RecoveryPanel";
+import { applicableSettings, codesOf, readSinkFailure, writeSinkFailure } from "@/features/job-editor/RecoveryPanel";
 import { DRAFT_STORAGE_KEY } from "@/features/job-editor/useDraft";
 import { usePreferences } from "@/state/preferences";
 import { fakeServer, renderApp, SERVER } from "../../render";
@@ -35,6 +35,33 @@ source:
 sink:
   - { id: print, type: console }
 `;
+
+describe("the failure handling of sinks", () => {
+  const NESTED = `version: 1
+name: demo
+source:
+  - { id: orders, type: fake }
+sink:
+  - id: out
+    type: jdbc
+    on-failure: rollback
+    rollback: { strategy: delete-by-run }
+`;
+
+  it("reads flat and nested rollback options by their flat keys", () => {
+    expect(readSinkFailure(NESTED, "out")).toEqual({ "on-failure": "rollback", "rollback.strategy": "delete-by-run" });
+    expect(readSinkFailure(BARE, "print")).toEqual({});
+  });
+
+  it("writes into the rollback map when the sink has one, else flat", () => {
+    const nested = writeSinkFailure(NESTED, "out", "rollback.keep-staging", "2h");
+    expect(nested).toContain("rollback: { strategy: delete-by-run, keep-staging: 2h }");
+    expect(readSinkFailure(nested, "out")["rollback.keep-staging"]).toBe("2h");
+    expect(writeSinkFailure(NESTED, "out", "rollback.strategy", undefined)).not.toContain("rollback:");
+    const flat = writeSinkFailure(BARE, "print", "on-failure", "rollback");
+    expect(readSinkFailure(flat, "print")).toEqual({ "on-failure": "rollback" });
+  });
+});
 
 describe("writing env settings", () => {
   it("reads flat and nested keys by their full names", () => {
@@ -181,6 +208,23 @@ describe("the recovery settings of the job editor", () => {
     // the definition is there to read
     await userEvent.click(screen.getByRole("radio", { name: "YAML" }));
     expect(screen.getByTestId("code-editor")).toHaveTextContent("restart.strategy: exponential-backoff");
+  });
+
+  it("sets what each sink does when a run fails, showing the strategy once it rolls back", async () => {
+    localStorage.setItem(DRAFT_STORAGE_KEY, BARE);
+    server();
+    renderApp("/editor");
+    await screen.findByText("Valid", {}, { timeout: 3000 });
+    await userEvent.click(screen.getByRole("radio", { name: "Recovery" }));
+    const sinks = screen.getByRole("region", { name: "Sinks" });
+    expect(within(sinks).getByText("print")).toBeInTheDocument();
+    expect(within(sinks).queryByRole("button", { name: "Value of rollback.strategy" })).not.toBeInTheDocument();
+    await userEvent.click(within(sinks).getByRole("button", { name: "Value of on-failure" }));
+    await userEvent.click(screen.getByRole("menuitemradio", { name: "rollback" }));
+    await waitFor(() => expect(localStorage.getItem(DRAFT_STORAGE_KEY)).toContain("on-failure: rollback"));
+    await userEvent.click(await within(sinks).findByRole("button", { name: "Value of rollback.strategy" }));
+    await userEvent.click(screen.getByRole("menuitemradio", { name: "staging-swap" }));
+    await waitFor(() => expect(localStorage.getItem(DRAFT_STORAGE_KEY)).toContain("rollback.strategy: staging-swap"));
   });
 
   it("goes back to the node options when a node is chosen", async () => {

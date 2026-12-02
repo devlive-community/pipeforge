@@ -58,7 +58,7 @@ the server's error when it refuses:
 | Running | **Pause** stops the run with a savepoint, with an optional name: it is *Pausing*, then *Paused* once its sinks committed, holding no slots; when the savepoint fails it reads on. **Savepoint** takes one and the run goes on. **Cancel** stops it, with an optional reason kept with the run |
 | Paused | **Resume** starts it again from its savepoint, in the same attempt; an optional **Parallelism** makes it go on at another parallelism, which replaces `env.parallelism` of its definition from then on. **Cancel** |
 | Queued | **Cancel** |
-| Failed, timed out, cancelled | **Retry** starts the next attempt, whatever `env.retry` allows: from the last completed checkpoint or from the beginning; a run without a completed checkpoint starts from the beginning |
+| Failed, timed out, cancelled | **Retry** starts the next attempt, whatever `env.retry` allows: from the last completed checkpoint or from the beginning; a run without a completed checkpoint starts from the beginning. **Roll back again**, for a run whose sinks roll back (`on-failure: rollback`), has them take back what it wrote once more, for example after a rollback that failed: the run is *Rolling back*, then back in the state it ended in |
 
 <Screenshot name="run-pause" alt="Pausing a run" />
 
@@ -153,6 +153,17 @@ error that ended it. While the run waits to be retried (`env.retry`), the top co
 next attempt, second by second.
 
 <Screenshot name="run-attempts" alt="The attempts of a run" />
+
+An attempt whose sinks rolled back lists its rollbacks under **Rollbacks**, oldest first: whether
+each was started after the run failed or by hand, *Rolling back*, *Rolled back* or *Rollback failed*
+with the error, when it started and ended and how long it took, with their number and the time
+they took together (see [rolling back](../concepts/failure-handling#rolling-back)).
+
+<Screenshot name="run-rollbacks" alt="The rollbacks of a failed run: one that failed and one asked for by hand" />
+
+**Roll back again** asks first; the dialog stays open with the error when the server refuses.
+
+<Screenshot name="run-rollback" alt="Rolling back a run again" />
 
 The **Logs** tab (`/runs/<id>?tab=logs`) reads a task's log from the worker it ran on, through the
 master:

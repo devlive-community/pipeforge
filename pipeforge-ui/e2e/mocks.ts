@@ -402,6 +402,59 @@ function runPlan() {
   };
 }
 
+/** The failed run of {@link runs}: its sink rolls back, and its rollback failed. */
+export const FAILED_RUN_ID = "a71c2e44-8d1f-4b6a-b2c9-0e5f3a9d8c12";
+
+function failedRunDetail() {
+  return {
+    run: runs().runs[1],
+    definition: [
+      "version: 1",
+      "name: users-sync",
+      "source:",
+      "  - id: users",
+      "    type: mysql",
+      "sink:",
+      "  - id: out",
+      "    type: jdbc-postgres",
+      "    table: crm.users",
+      "    on-failure: rollback",
+      "    rollback.strategy: staging-swap",
+      "",
+    ].join("\n"),
+    transitions: [],
+  };
+}
+
+/** The one attempt of the failed run: rolled back after it failed, which failed, then by hand. */
+function failedRunAttempts() {
+  const ago = (seconds: number) => new Date(Date.now() - seconds * 1000).toISOString();
+  return [
+    {
+      attempt: 1,
+      status: "FAILED",
+      startedAt: ago(3_718),
+      endedAt: ago(3_655),
+      elapsedMs: 61_000,
+      rowsRead: 120_000,
+      rowsWritten: 118_200,
+      rowsDirty: 0,
+      error: { code: "PF-DATA-0009", message: "'out' refused a row: Data too long for column 'name'" },
+      rollbackDurationMs: 47_000,
+      rollbacks: [
+        {
+          startedAt: ago(3_700),
+          endedAt: ago(3_658),
+          result: "FAILED",
+          byHand: false,
+          error: "PF-SINK-0004 The rollback of out failed: connection to crm-db.internal:5432 refused",
+        },
+        { startedAt: ago(3_660), endedAt: ago(3_655), result: "SUCCEEDED", byHand: true },
+      ],
+    },
+  ];
+}
+
 /** The running run of {@link runs}, with its metrics, analysis and two minutes of samples. */
 export const RUN_ID = "3d0f9c1a-5b7e-4c2a-9f10-6a8e2b4c7d01";
 
@@ -934,6 +987,11 @@ export const SERVER: Record<string, unknown> = {
   // a submitted run (a body) is the running run of the mocks; a listing has none
   "/api/v1/runs": (body: string) => (body ? { id: RUN_ID, job: "orders-daily", status: "QUEUE" } : runs()),
   [`/api/v1/runs/${RUN_ID}`]: () => runDetail(),
+  [`/api/v1/runs/${FAILED_RUN_ID}`]: () => failedRunDetail(),
+  [`/api/v1/runs/${FAILED_RUN_ID}/attempts`]: () => failedRunAttempts(),
+  [`/api/v1/runs/${FAILED_RUN_ID}/checkpoints`]: [],
+  [`/api/v1/runs/${FAILED_RUN_ID}/metrics`]: { elapsedMs: 61_000, rowsRead: 120_000, rowsWritten: 118_200, nodes: [] },
+  [`/api/v1/runs/${FAILED_RUN_ID}/rollback`]: () => ({ ...runs().runs[1], status: "ROLLING_BACK" }),
   [`/api/v1/runs/${RUN_ID}/metrics`]: () => runMetrics(),
   [`/api/v1/runs/${RUN_ID}/analysis`]: () => runAnalysis(),
   [`/api/v1/runs/${RUN_ID}/metrics/history`]: () => runHistory(),

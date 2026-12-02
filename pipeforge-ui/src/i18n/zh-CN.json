@@ -207,13 +207,15 @@
         "checkpoint": "Checkpoint",
         "restart": "重启策略",
         "retry": "运行级重试",
-        "timeout": "超时"
+        "timeout": "超时",
+        "sinks": "Sink"
       },
       "about": {
         "checkpoint": "每个任务状态的快照；重启或重试从最近一次完成的 checkpoint 继续。",
         "restart": "遇到重试可能成功的失败后，在原地重启运行中失败的任务。",
         "retry": "重启策略放弃后，为失败的运行开始新的尝试。",
-        "timeout": "运行可以执行、可以等待 slot 多久，以及超时后怎么做。"
+        "timeout": "运行可以执行、可以等待 slot 多久，以及超时后怎么做。",
+        "sinks": "运行最终失败、超时或带回滚取消时，每个 Sink 如何处理该运行写入的数据。Sink 不支持所选方式时，计划检查会报告。"
       },
       "help": {
         "checkpointEnabled": "是否做 checkpoint。",
@@ -243,8 +245,12 @@
         "retryWithin": "提交后多长时间内仍可重试；未设置时不限。",
         "timeoutRun": "运行跨所有尝试最多可以执行多久，不含等待 slot 和暂停的时间；未设置时不限。",
         "timeoutQueue": "运行最多可以等待 slot 多久；未设置时取集群的 scheduler.slot-request-timeout。",
-        "timeoutAction": "运行时间用完后怎么做：取消，或做 savepoint 后停止。"
-      }
+        "timeoutAction": "运行时间用完后怎么做：取消，或做 savepoint 后停止。",
+        "onFailure": "keep 保留运行写入的数据；rollback 撤回，目标端恢复到运行之前。只适用于有界作业。",
+        "rollbackStrategy": "Sink 撤回数据的方式；默认取 staging-swap、staging-append、delete-by-run、partition-overwrite、commit-on-finish 中 Sink 支持的第一个。",
+        "rollbackKeepStaging": "失败运行暂存的内容保留多久以便排查，之后由服务端清理。"
+      },
+      "noSinks": "作业还没有 Sink。"
     },
     "run": {
       "button": "运行",
@@ -625,6 +631,13 @@
         "checkpoint": "最近的 checkpoint",
         "scratch": "从头开始",
         "noCheckpoint": "运行没有完成的 checkpoint：下一次尝试从头开始。"
+      },
+      "rollback": {
+        "button": "重新回滚",
+        "title": "重新回滚 {job}？",
+        "description": "配置了 on-failure: rollback 的 Sink 再次撤回该运行写入的数据，例如在回滚失败之后。运行进入“回滚中”，然后回到原来结束时的状态。",
+        "confirm": "回滚",
+        "busy": "正在回滚"
       }
     },
     "attempts": {
@@ -639,7 +652,17 @@
       "failed": "无法加载尝试：{message}",
       "nextIn": "第 {attempt} 次尝试将在 {left}后开始（{at}）",
       "startingNow": "第 {attempt} 次尝试即将开始",
-      "title": "第 {attempt} 次尝试"
+      "title": "第 {attempt} 次尝试",
+      "rollbacks": "回滚",
+      "rollbackCaption": "第 {attempt} 次尝试的回滚",
+      "rollbackResult": {
+        "IN_PROGRESS": "回滚中",
+        "SUCCEEDED": "已回滚",
+        "FAILED": "回滚失败"
+      },
+      "automatic": "运行失败后自动执行",
+      "byHand": "手动发起",
+      "rollbackTotal": "共 {count} 次回滚，耗时 {duration}"
     },
     "rowsOf": "已读取 {read} / {total} 行",
     "rowsEstimated": "已读取 {read} / 约 {total} 行（估算）",

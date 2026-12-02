@@ -9,7 +9,7 @@ import type { Run, RunState } from "@pipeforge/client";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "@/api/client";
-import { useRunCheckpoints } from "@/api/queries";
+import { useRunAttempts, useRunCheckpoints } from "@/api/queries";
 import { useT } from "@/i18n";
 import { Button, ConfirmDialog, Input, SegmentedControl } from "@/ui";
 
@@ -25,12 +25,15 @@ export function validParallelism(text: string): boolean {
 }
 
 /** What can be done to a run. */
-export type RunAction = "pause" | "resume" | "savepoint" | "cancel" | "retry";
+export type RunAction = "pause" | "resume" | "savepoint" | "cancel" | "retry" | "rollback";
 
 const ENDED_WITHOUT_SUCCESS: RunState[] = ["FAILED", "CANCELLED", "TIMEOUT"];
 
-/** The actions a run in `state` offers, in the order they are shown. */
-export function actionsOf(state: RunState): RunAction[] {
+/**
+ * The actions a run in `state` offers, in the order they are shown; `rollsBack` when its sinks roll
+ * back (`on-failure: rollback`), as its attempts show.
+ */
+export function actionsOf(state: RunState, rollsBack = false): RunAction[] {
   switch (state) {
     case "RUNNING":
       return ["pause", "savepoint", "cancel"];
@@ -39,19 +42,25 @@ export function actionsOf(state: RunState): RunAction[] {
     case "QUEUE":
       return ["cancel"];
     default:
-      return ENDED_WITHOUT_SUCCESS.includes(state) ? ["retry"] : [];
+      if (!ENDED_WITHOUT_SUCCESS.includes(state)) return [];
+      return rollsBack ? ["retry", "rollback"] : ["retry"];
   }
 }
 
 /**
- * The buttons that pause, resume, cancel, retry or take a savepoint of a run, as its state allows;
+ * The buttons that pause, resume, cancel, retry, roll back or take a savepoint of a run, as its
+ * state allows;
  * each asks first in a dialog, which stays open with the error when the server refuses.
  */
 export function RunControls({ run }: { run: Run }) {
   const t = useT();
   const id = run.id ?? "";
   const state = run.status as RunState;
-  const actions = actionsOf(state);
+  const ended = ENDED_WITHOUT_SUCCESS.includes(state);
+  // a run that ended: whether its sinks roll back, which its attempts show
+  const attempts = useRunAttempts(id, false, ended);
+  const rollsBack = (attempts.data ?? []).some((attempt) => (attempt.rollbacks ?? []).length > 0);
+  const actions = actionsOf(state, rollsBack);
   const [open, setOpen] = useState<RunAction | null>(null);
   const [name, setName] = useState("");
   const [reason, setReason] = useState("");
@@ -77,12 +86,15 @@ export function RunControls({ run }: { run: Run }) {
           return api.cancelRun(id, reason.trim() || undefined);
         case "retry":
           return api.retryRun(id, resumable ? from : "SCRATCH");
+        case "rollback":
+          return api.rollbackRun(id);
       }
     },
     onSuccess: () => {
       setOpen(null);
       void queries.invalidateQueries({ queryKey: ["run", id] });
       void queries.invalidateQueries({ queryKey: ["run-checkpoints", id] });
+      void queries.invalidateQueries({ queryKey: ["run-attempts", id] });
       void queries.invalidateQueries({ queryKey: ["runs"] });
     },
   });
@@ -105,6 +117,7 @@ export function RunControls({ run }: { run: Run }) {
     savepoint: { icon: "bookmark", tone: "primary" },
     cancel: { icon: "stop", tone: "danger" },
     retry: { icon: "refresh", tone: "primary" },
+    rollback: { icon: "undo", tone: "danger" },
   } as const;
 
   return (
@@ -114,7 +127,7 @@ export function RunControls({ run }: { run: Run }) {
           key={each}
           size="sm"
           icon={texts[each].icon}
-          variant={each === "cancel" ? "secondary" : "primary"}
+          variant={each === "cancel" || each === "rollback" ? "secondary" : "primary"}
           disabled={each === "retry" && checkpoints.isPending}
           onClick={() => show(each)}
         >

@@ -46,6 +46,8 @@ describe("the controls of a run", () => {
     expect(actionsOf("FAILED")).toEqual(["retry"]);
     expect(actionsOf("TIMEOUT")).toEqual(["retry"]);
     expect(actionsOf("CANCELLED")).toEqual(["retry"]);
+    expect(actionsOf("FAILED", true)).toEqual(["retry", "rollback"]);
+    expect(actionsOf("SUCCESS", true)).toEqual([]);
     expect(actionsOf("SUCCESS")).toEqual([]);
     expect(actionsOf("PAUSING")).toEqual([]);
     expect(actionsOf("CANCELLING")).toEqual([]);
@@ -160,6 +162,35 @@ describe("the controls of a run", () => {
     renderApp(`/runs/${ID}`);
     expect(await screen.findByText("Succeeded")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
+  });
+
+  it("rolls back again a run whose sinks roll back, after asking", async () => {
+    const requests = server("FAILED", {
+      [`/api/v1/runs/${ID}/attempts`]: [
+        {
+          attempt: 1,
+          status: "FAILED",
+          startedAt: "2026-11-26T08:00:01Z",
+          rollbacks: [
+            { startedAt: "2026-11-26T08:59:00Z", endedAt: "2026-11-26T09:00:00Z", result: "FAILED", byHand: false },
+          ],
+        },
+      ],
+      [`/api/v1/runs/${ID}/rollback`]: run("ROLLING_BACK"),
+    });
+    renderApp(`/runs/${ID}`);
+    await userEvent.click(await screen.findByRole("button", { name: "Roll back again" }));
+    const dialog = screen.getByRole("dialog", { name: "Roll back orders-daily again?" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Roll back" }));
+    await vi.waitFor(() => expect(requests.some((r) => r.path.endsWith("/rollback"))).toBe(true));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("does not offer a rollback when no sink of the run rolls back", async () => {
+    server("FAILED", { [`/api/v1/runs/${ID}/attempts`]: [{ attempt: 1, status: "FAILED", rollbacks: [] }] });
+    renderApp(`/runs/${ID}`);
+    expect(await screen.findByRole("button", { name: "Retry" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Roll back again" })).not.toBeInTheDocument();
   });
 
   it("speaks Chinese", async () => {

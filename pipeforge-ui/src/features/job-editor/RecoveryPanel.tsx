@@ -6,10 +6,11 @@
  */
 
 import { useMemo } from "react";
-import { readEnvOptions, setEnvOption } from "@/features/field-mapping/yamlEdit";
+import { readEnvOptions, readNodeOptions, setEnvOption, setNodeOption } from "@/features/field-mapping/yamlEdit";
 import { useT, type MessageKey } from "@/i18n";
 import { OptionForm, type OptionField } from "@/ui";
 import type { SchemaInfo } from "./schema";
+import { readStructure } from "./structure";
 
 /** The groups of recovery settings, in the order they are shown. */
 export const RECOVERY_GROUPS = ["checkpoint", "restart", "retry", "timeout"] as const;
@@ -191,6 +192,60 @@ export const RECOVERY_SETTINGS: Setting[] = [
   },
 ];
 
+/** The rollback strategies of sinks, in the order the planner tries them. */
+export const ROLLBACK_STRATEGIES = [
+  "staging-swap",
+  "staging-append",
+  "delete-by-run",
+  "partition-overwrite",
+  "commit-on-finish",
+];
+
+/** The failure handling options of a sink the form edits, by key, with the id of their help text. */
+const SINK_SETTINGS: { key: string; type: string; values?: string[]; help: string }[] = [
+  { key: "on-failure", type: "enum", values: ["keep", "rollback"], help: "onFailure" },
+  { key: "rollback.strategy", type: "enum", values: ROLLBACK_STRATEGIES, help: "rollbackStrategy" },
+  { key: "rollback.keep-staging", type: "duration", help: "rollbackKeepStaging" },
+];
+
+/**
+ * The failure handling a sink writes: `on-failure` and the `rollback.*` options, flat or nested
+ * under `rollback:`, by their flat keys.
+ */
+export function readSinkFailure(definition: string, nodeId: string): Record<string, unknown> {
+  const written = readNodeOptions(definition, nodeId, [
+    "on-failure",
+    "rollback.strategy",
+    "rollback.keep-staging",
+    "rollback",
+  ]);
+  const values: Record<string, unknown> = {};
+  const nested = written.rollback;
+  if (nested && typeof nested === "object" && !Array.isArray(nested)) {
+    for (const [key, value] of Object.entries(nested as Record<string, unknown>)) values[`rollback.${key}`] = value;
+  }
+  for (const key of ["on-failure", "rollback.strategy", "rollback.keep-staging"]) {
+    if (written[key] !== undefined) values[key] = written[key];
+  }
+  return values;
+}
+
+/**
+ * Writes a failure handling option of a sink: into its `rollback:` map when it has one, else as a
+ * flat key; `undefined` removes it.
+ */
+export function writeSinkFailure(definition: string, nodeId: string, key: string, value: unknown): string {
+  const nested = readNodeOptions(definition, nodeId, ["rollback"]).rollback;
+  if (key.startsWith("rollback.") && nested && typeof nested === "object" && !Array.isArray(nested)) {
+    const map: Record<string, unknown> = { ...(nested as Record<string, unknown>) };
+    const inner = key.slice("rollback.".length);
+    if (value === undefined) delete map[inner];
+    else map[inner] = value;
+    return setNodeOption(definition, nodeId, "rollback", Object.keys(map).length === 0 ? undefined : map);
+  }
+  return setNodeOption(definition, nodeId, key, value);
+}
+
 /** The settings of `group` that apply to what the job sets, e.g. only the waits of its restart strategy. */
 export function applicableSettings(group: RecoveryGroup, env: Record<string, unknown>): Setting[] {
   return RECOVERY_SETTINGS.filter((s) => s.group === group && (s.when?.(env) ?? true));
@@ -253,6 +308,9 @@ export function RecoveryPanel({
     onChange(setEnvOption(definition, setting.key, typeof value === "string" ? value.trim() : value));
   };
 
+  const sinks = readStructure(definition).filter((node) => node.kind === "sink");
+  const sinkDefaults = Object.fromEntries((info?.node.sink ?? []).map((field) => [field.key, field.defaultValue]));
+
   return (
     <div className="space-y-4 pt-3">
       <p className="text-xs text-fg-muted">{t("editor.recovery.hint")}</p>
@@ -295,6 +353,51 @@ export function RecoveryPanel({
           </section>
         );
       })}
+      <section aria-labelledby="recovery-sinks">
+        <div className="editor-options-heading">
+          <h3 id="recovery-sinks">{t("editor.recovery.groups.sinks")}</h3>
+        </div>
+        <p className="mb-2 text-xs text-fg-muted">{t("editor.recovery.about.sinks")}</p>
+        {sinks.length === 0 ? <p className="text-xs text-fg-muted">{t("editor.recovery.noSinks")}</p> : null}
+        {sinks.map((sink) => {
+          const values = readSinkFailure(definition, sink.id);
+          const rollsBack = values["on-failure"] === "rollback";
+          const settings = SINK_SETTINGS.filter((s) => s.key === "on-failure" || rollsBack);
+          const options: OptionField[] = settings.map((setting) => ({
+            key: setting.key,
+            type: setting.type,
+            requirement: "optional",
+            description: t(`editor.recovery.help.${setting.help}` as MessageKey),
+            defaultValue: sinkDefaults[setting.key],
+            values: setting.values,
+          }));
+          return (
+            <div key={sink.id} className="mb-3">
+              <h4 className="mb-1 font-mono text-xs text-fg">
+                {sink.id} <span className="text-fg-muted">({sink.type})</span>
+              </h4>
+              <OptionForm
+                className="editor-option-fields"
+                hideOptional
+                options={options}
+                values={values}
+                labels={labels}
+                empty={t("plugins.noOptions")}
+                onChange={(key, value) =>
+                  onChange(
+                    writeSinkFailure(
+                      definition,
+                      sink.id,
+                      key,
+                      typeof value === "string" ? value.trim() || undefined : value,
+                    ),
+                  )
+                }
+              />
+            </div>
+          );
+        })}
+      </section>
     </div>
   );
 }

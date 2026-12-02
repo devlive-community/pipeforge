@@ -114,7 +114,7 @@ time one of its options changes.
 
 **Recovery** at the top of **Node configuration** switches the panel from the node to the settings
 that decide how the whole job keeps its progress and gets over failures. They are `env` settings,
-edited the same way as node options, in four groups:
+edited the same way as node options, in four groups, followed by the failure handling of each sink:
 
 | Group | Settings | See |
 |---|---|---|
@@ -139,6 +139,14 @@ field is its default.
 - choosing a node in the topology or the outline goes back to its options
 
 <Screenshot name="job-editor-recovery" alt="The recovery settings of a job: exponential-backoff restarts with their waits" />
+
+**Sinks** lists every sink of the job with `on-failure`: `keep` (the default) leaves what a failed
+run wrote, `rollback` takes it back. Once a sink rolls back, `rollback.strategy` and
+`rollback.keep-staging` appear (see [rolling back](../concepts/failure-handling#rolling-back)). They
+are written into the sink, flat, or into its `rollback:` map when it has one. Every strategy is
+offered; the check under **Problems** reports one the sink does not support.
+
+<Screenshot name="job-editor-rollback" alt="The failure handling of a sink: rollback through a staging table" />
 
 ## Running a job
 

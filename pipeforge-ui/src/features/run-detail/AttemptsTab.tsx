@@ -5,14 +5,14 @@
  * project root for full license text.
  */
 
-import type { RunAttempt, RunState } from "@pipeforge/client";
+import type { AttemptRollback, RunAttempt, RunState } from "@pipeforge/client";
 import { useEffect, useState } from "react";
 import { useRunAttempts } from "@/api/queries";
 import { formatCount, formatDuration, formatTime } from "@/features/runs/format";
 import { RunStateBadge } from "@/features/runs/RunsPage";
 import { useT } from "@/i18n";
 import { usePreferences } from "@/state/preferences";
-import { Card, Empty, Icon } from "@/ui";
+import { Badge, Card, Empty, Icon, type BadgeTone } from "@/ui";
 import { LoadingPanel } from "@/ui/LoadingPanel";
 
 /** How long until `at`, never below zero; null without a time. */
@@ -25,6 +25,61 @@ export function attemptDuration(attempt: RunAttempt): number | null {
   if (attempt.elapsedMs !== undefined && attempt.elapsedMs !== null) return attempt.elapsedMs;
   if (!attempt.startedAt || !attempt.endedAt) return null;
   return Date.parse(attempt.endedAt) - Date.parse(attempt.startedAt);
+}
+
+const ROLLBACK_TONES: Record<string, BadgeTone> = { IN_PROGRESS: "warning", SUCCEEDED: "success", FAILED: "danger" };
+
+/** How long a rollback took, or has been taking until `now`. */
+export function rollbackDuration(rollback: AttemptRollback, now: number): number | null {
+  if (!rollback.startedAt) return null;
+  return (rollback.endedAt ? Date.parse(rollback.endedAt) : now) - Date.parse(rollback.startedAt);
+}
+
+/** The rollbacks of an attempt, oldest first: how each was started, how it ended and how long it took. */
+function Rollbacks({ attempt, now }: { attempt: RunAttempt; now: number }) {
+  const t = useT();
+  const language = usePreferences((s) => s.language);
+  const rollbacks = attempt.rollbacks ?? [];
+  if (rollbacks.length === 0) return null;
+  return (
+    <div className="mt-3 border-t border-border pt-3">
+      <div className="flex flex-wrap items-baseline gap-x-3">
+        <h4 className="text-xs font-semibold text-fg">{t("runDetail.attempts.rollbacks")}</h4>
+        <span className="text-xs text-fg-muted">
+          {t("runDetail.attempts.rollbackTotal", {
+            count: rollbacks.length,
+            duration: formatDuration(attempt.rollbackDurationMs ?? null),
+          })}
+        </span>
+      </div>
+      <ol
+        aria-label={t("runDetail.attempts.rollbackCaption", { attempt: attempt.attempt ?? 0 })}
+        className="mt-2 space-y-2"
+      >
+        {rollbacks.map((rollback, index) => {
+          const result = rollback.result ?? "IN_PROGRESS";
+          return (
+            <li key={`${rollback.startedAt ?? ""}-${index}`} className="text-sm">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <Badge tone={ROLLBACK_TONES[result] ?? "neutral"}>
+                  {t(`runDetail.attempts.rollbackResult.${result as "SUCCEEDED"}`)}
+                </Badge>
+                <span className="text-fg-muted">
+                  {rollback.byHand ? t("runDetail.attempts.byHand") : t("runDetail.attempts.automatic")}
+                </span>
+                <span className="text-fg-muted">
+                  {formatTime(rollback.startedAt, language)}
+                  {rollback.endedAt ? ` → ${formatTime(rollback.endedAt, language)}` : ""}
+                </span>
+                <span className="tabular-nums text-fg">{formatDuration(rollbackDuration(rollback, now))}</span>
+              </div>
+              {rollback.error ? <p className="mt-1 text-sm text-danger">{rollback.error}</p> : null}
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
 }
 
 /** The clock, once a second while `ticking`. */
@@ -45,7 +100,8 @@ export function AttemptsTab({ id, live }: { id: string; live: boolean }) {
   const attempts = useRunAttempts(id, live);
   const list = attempts.data ?? [];
   const waiting = list.find((attempt) => attempt.retryAt);
-  const now = useNow(Boolean(waiting));
+  const rolling = list.some((attempt) => (attempt.rollbacks ?? []).some((r) => r.result === "IN_PROGRESS"));
+  const now = useNow(Boolean(waiting) || rolling);
   if (attempts.isPending) return <LoadingPanel className="min-h-32" />;
   if (attempts.isError) {
     return (
@@ -120,6 +176,7 @@ export function AttemptsTab({ id, live }: { id: string; live: boolean }) {
                   <span className="font-mono text-xs">{attempt.error.code}</span> {attempt.error.message}
                 </p>
               ) : null}
+              <Rollbacks attempt={attempt} now={now} />
             </Card>
           </li>
         ))}

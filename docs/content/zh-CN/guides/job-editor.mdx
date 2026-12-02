@@ -86,7 +86,7 @@ Sink 的[类型提示](../concepts/type-mapping)也在这里编辑。目标类�
 ## 恢复设置
 
 **节点配置**顶部的**恢复**把面板从节点切换到整个作业的恢复设置：作业如何保存进度、如何从失败中恢复。
-它们是 `env` 设置，编辑方式和节点选项相同，分为四组：
+它们是 `env` 设置，编辑方式和节点选项相同，分为四组，后面是每个 Sink 的失败处理：
 
 | 分组 | 设置 | 参见 |
 |---|---|---|
@@ -106,6 +106,12 @@ Sink 的[类型提示](../concepts/type-mapping)也在这里编辑。目标类�
 - 在拓扑或节点列表中选择节点会回到该节点的选项
 
 <Screenshot name="job-editor-recovery" alt="作业的恢复设置：exponential-backoff 重启及其等待设置" />
+
+**Sink** 一组列出作业的每个 Sink 及其 `on-failure`：`keep`（默认）保留失败运行写入的数据，`rollback` 撤回。
+Sink 设为回滚后会显示 `rollback.strategy` 和 `rollback.keep-staging`（见[回滚](../concepts/failure-handling#回滚)）。
+它们以平铺写法写入 Sink，Sink 已有 `rollback:` 映射时写入该映射。面板列出所有回滚方式；Sink 不支持所选方式时，**问题**中的检查会报告。
+
+<Screenshot name="job-editor-rollback" alt="Sink 的失败处理：通过暂存表回滚" />
 
 ## 运行作业
 

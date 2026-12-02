@@ -207,13 +207,15 @@
         "checkpoint": "Checkpoints",
         "restart": "Restart strategy",
         "retry": "Run retry",
-        "timeout": "Timeouts"
+        "timeout": "Timeouts",
+        "sinks": "Sinks"
       },
       "about": {
         "checkpoint": "Snapshots of the state of every task; a restart or retry goes on from the last completed one.",
         "restart": "Restarts the failed tasks of the run in place after a failure that may succeed when retried.",
         "retry": "Starts a new attempt of a run that failed after its restart strategy gave up.",
-        "timeout": "How long a run may run or wait for slots, and what happens when the time is up."
+        "timeout": "How long a run may run or wait for slots, and what happens when the time is up.",
+        "sinks": "What each sink does with what a run wrote when the run fails for good, times out or is cancelled with rollback. The plan check reports a strategy the sink does not support."
       },
       "help": {
         "checkpointEnabled": "Take checkpoints at all.",
@@ -243,8 +245,12 @@
         "retryWithin": "How long after its submission a run may still be retried; no limit when not set.",
         "timeoutRun": "How long a run may be running, across its attempts, without waiting for slots or being paused; no limit when not set.",
         "timeoutQueue": "How long a run may wait for slots; the cluster's scheduler.slot-request-timeout when not set.",
-        "timeoutAction": "What happens when the run time is up: cancel, or stop with a savepoint."
-      }
+        "timeoutAction": "What happens when the run time is up: cancel, or stop with a savepoint.",
+        "onFailure": "keep leaves what the run wrote; rollback takes it back, so that the target is as it was before the run. Bounded jobs only.",
+        "rollbackStrategy": "How the sink takes the rows back; by default the first it supports of staging-swap, staging-append, delete-by-run, partition-overwrite, commit-on-finish.",
+        "rollbackKeepStaging": "How long what a failed run staged is kept for a look before the server cleans it up."
+      },
+      "noSinks": "The job has no sink yet."
     },
     "run": {
       "button": "Run",
@@ -625,6 +631,13 @@
         "checkpoint": "Last checkpoint",
         "scratch": "The beginning",
         "noCheckpoint": "The run has no completed checkpoint: the next attempt starts from the beginning."
+      },
+      "rollback": {
+        "button": "Roll back again",
+        "title": "Roll back {job} again?",
+        "description": "The sinks with on-failure: rollback take back what the run wrote once more, for example after a rollback that failed. The run moves to Rolling back, then back to the state it ended in.",
+        "confirm": "Roll back",
+        "busy": "Rolling back"
       }
     },
     "attempts": {
@@ -639,7 +652,17 @@
       "failed": "The attempts cannot be loaded: {message}",
       "nextIn": "Attempt #{attempt} starts in {left}, at {at}",
       "startingNow": "Attempt #{attempt} starts now",
-      "title": "Attempt #{attempt}"
+      "title": "Attempt #{attempt}",
+      "rollbacks": "Rollbacks",
+      "rollbackCaption": "Rollbacks of attempt #{attempt}",
+      "rollbackResult": {
+        "IN_PROGRESS": "Rolling back",
+        "SUCCEEDED": "Rolled back",
+        "FAILED": "Rollback failed"
+      },
+      "automatic": "After the run failed",
+      "byHand": "Asked for by hand",
+      "rollbackTotal": "{count} rollbacks, {duration} in all"
     },
     "rowsOf": "{read} of {total} rows read",
     "rowsEstimated": "{read} of about {total} rows read (estimated)",

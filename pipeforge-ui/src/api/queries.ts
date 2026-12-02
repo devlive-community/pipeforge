@@ -142,9 +142,10 @@ export function useRunCheckpoints(id: string, live: boolean) {
 }
 
 /** The attempts of a run, oldest first; asked again while it has not ended. */
-export function useRunAttempts(id: string, live: boolean) {
+export function useRunAttempts(id: string, live: boolean, enabled = true) {
   return useQuery({
     queryKey: ["run-attempts", id],
+    enabled,
     queryFn: () => api.listRunAttempts(id),
     refetchInterval: live ? RUN_POLL_MS : false,
   });

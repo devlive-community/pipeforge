@@ -175,6 +175,19 @@ test("lists the attempts of a run", async ({ page }) => {
   await expect(attempts.getByText(/chk-4/)).toBeVisible();
 });
 
+test("shows the rollbacks of a failed run and rolls it back again after asking", async ({ page }) => {
+  await page.goto("/runs/a71c2e44-8d1f-4b6a-b2c9-0e5f3a9d8c12?tab=attempts");
+  const rollbacks = page.getByRole("list", { name: "Rollbacks of attempt #1" });
+  await expect(rollbacks.getByText("Rollback failed")).toBeVisible();
+  await expect(rollbacks.getByText(/PF-SINK-0004/)).toBeVisible();
+  await page.getByRole("button", { name: "Roll back again" }).click();
+  const dialog = page.getByRole("dialog", { name: "Roll back users-sync again?" });
+  const sent = page.waitForRequest((request) => request.url().endsWith("/rollback") && request.method() === "POST");
+  await dialog.getByRole("button", { name: "Roll back", exact: true }).click();
+  await sent;
+  await expect(dialog).toBeHidden();
+});
+
 test("pauses a running run after asking", async ({ page }) => {
   await page.goto("/runs/3d0f9c1a-5b7e-4c2a-9f10-6a8e2b4c7d01");
   await page.getByRole("button", { name: "Pause", exact: true }).click();
