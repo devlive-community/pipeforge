@@ -176,6 +176,29 @@ public class RunController {
         return service.retry(id, request == null ? null : request.from());
     }
 
+    @PostMapping("/{id}/rollback")
+    @Operation(
+            operationId = "rollbackRun",
+            summary = "Roll back a run",
+            description = "Rolls back a run that failed, timed out or was cancelled once more, such as one whose"
+                    + " rollback failed (PF-SINK-0004): the sinks with on-failure: rollback take back what the run"
+                    + " wrote. The run moves to ROLLING_BACK, then back to the state it ended in; a run that rolls"
+                    + " back already is returned as it is.",
+            extensions =
+                    @Extension(
+                            name = Docs.ZH,
+                            properties = {
+                                @ExtensionProperty(name = "summary", value = "回滚运行"),
+                                @ExtensionProperty(
+                                        name = "description",
+                                        value = "对失败、超时或被取消的运行再执行一次回滚，例如回滚失败（PF-SINK-0004）的运行：配置了"
+                                                + " on-failure: rollback 的 Sink 撤回该运行写入的数据。运行进入 ROLLING_BACK，"
+                                                + "然后回到原来结束时的状态；正在回滚的运行原样返回。")
+                            }))
+    public Runs.Run rollback(@PathVariable String id) {
+        return service.rollback(id);
+    }
+
     @GetMapping("/{id}/metrics")
     @Operation(
             operationId = "getRunMetrics",

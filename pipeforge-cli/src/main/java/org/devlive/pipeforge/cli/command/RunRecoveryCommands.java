@@ -246,6 +246,21 @@ public final class RunRecoveryCommands {
         }
     }
 
+    /** Rolls back a run that ended without success once more. */
+    @Command(name = "rollback", mixinStandardHelpOptions = true, sortOptions = false)
+    public static final class Rollback extends BaseCommand {
+
+        @Parameters(paramLabel = "<run>", descriptionKey = "run.id")
+        String id;
+
+        @Override
+        protected ExitCode execute(Session session) {
+            Run run = session.client().rollbackRun(id);
+            session.print(run, session.messages().get("run.rollback.done", run.id(), run.status()) + "\n");
+            return ExitCode.SUCCESS;
+        }
+    }
+
     /** The checkpoints and savepoints of a run. */
     @Command(name = "checkpoints", mixinStandardHelpOptions = true, sortOptions = false)
     public static final class Checkpoints extends BaseCommand {

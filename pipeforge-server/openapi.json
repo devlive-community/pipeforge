@@ -788,6 +788,114 @@
         }
       }
     },
+    "/api/v1/leftovers" : {
+      "get" : {
+        "description" : "The last sweep of the targets of sinks with on-failure: rollback: the staging tables and rows that runs left, and orphanStagingObjects, how many wait to be cleaned up. Sweeps once when none ran yet.",
+        "operationId" : "getLeftovers",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Sweep"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorInfo"
+                }
+              }
+            },
+            "description" : "The request is invalid (PF-CONF-0007)"
+          },
+          "422" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorInfo"
+                }
+              }
+            },
+            "description" : "The job, expression or plugin options are invalid"
+          },
+          "500" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorInfo"
+                }
+              }
+            },
+            "description" : "Internal error (PF-SYS-0001)"
+          }
+        },
+        "summary" : "Get what runs left",
+        "tags" : [ "runs" ],
+        "x-zh-CN" : {
+          "description" : "最近一次对配置了 on-failure: rollback 的 Sink 目标端的扫描：运行留下的暂存表和数据，以及 orphanStagingObjects（等待清理的数量）。尚未扫描过时先扫描一次。",
+          "summary" : "查看运行的残留"
+        }
+      }
+    },
+    "/api/v1/leftovers/sweep" : {
+      "post" : {
+        "description" : "Sweeps now, as the server does every pipeforge.rollback.sweep-interval: cleans up what runs that ended longer than rollback.keep-staging ago left, and returns the sweep.",
+        "operationId" : "sweepLeftovers",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Sweep"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorInfo"
+                }
+              }
+            },
+            "description" : "The request is invalid (PF-CONF-0007)"
+          },
+          "422" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorInfo"
+                }
+              }
+            },
+            "description" : "The job, expression or plugin options are invalid"
+          },
+          "500" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorInfo"
+                }
+              }
+            },
+            "description" : "Internal error (PF-SYS-0001)"
+          }
+        },
+        "summary" : "Sweep what runs left",
+        "tags" : [ "runs" ],
+        "x-zh-CN" : {
+          "description" : "立即扫描一次（服务端每隔 pipeforge.rollback.sweep-interval 扫描一次）：清理结束时间超过 rollback.keep-staging 的运行留下的内容，并返回本次扫描的结果。",
+          "summary" : "扫描运行的残留"
+        }
+      }
+    },
     "/api/v1/plugins" : {
       "get" : {
         "description" : "Every usable plugin with its components, and the packages that were rejected.",
@@ -1804,6 +1912,68 @@
         "x-zh-CN" : {
           "description" : "为失败、超时或被取消的运行开始下一次尝试，不受 env.retry 限制：从最近完成的 checkpoint 或从头开始，变量和插件版本不变。运行回到 QUEUE；GET /api/v1/runs/{id} 列出它的各次尝试。",
           "summary" : "重试运行"
+        }
+      }
+    },
+    "/api/v1/runs/{id}/rollback" : {
+      "post" : {
+        "description" : "Rolls back a run that failed, timed out or was cancelled once more, such as one whose rollback failed (PF-SINK-0004): the sinks with on-failure: rollback take back what the run wrote. The run moves to ROLLING_BACK, then back to the state it ended in; a run that rolls back already is returned as it is.",
+        "operationId" : "rollbackRun",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Run"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorInfo"
+                }
+              }
+            },
+            "description" : "The request is invalid (PF-CONF-0007)"
+          },
+          "422" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorInfo"
+                }
+              }
+            },
+            "description" : "The job, expression or plugin options are invalid"
+          },
+          "500" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorInfo"
+                }
+              }
+            },
+            "description" : "Internal error (PF-SYS-0001)"
+          }
+        },
+        "summary" : "Roll back a run",
+        "tags" : [ "runs" ],
+        "x-zh-CN" : {
+          "description" : "对失败、超时或被取消的运行再执行一次回滚，例如回滚失败（PF-SINK-0004）的运行：配置了 on-failure: rollback 的 Sink 撤回该运行写入的数据。运行进入 ROLLING_BACK，然后回到原来结束时的状态；正在回滚的运行原样返回。",
+          "summary" : "回滚运行"
         }
       }
     },
@@ -2972,6 +3142,40 @@
           }
         }
       },
+      "Leftover" : {
+        "type" : "object",
+        "properties" : {
+          "cleanAfter" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "error" : {
+            "type" : "string"
+          },
+          "job" : {
+            "type" : "string"
+          },
+          "mode" : {
+            "type" : "string"
+          },
+          "node" : {
+            "type" : "string"
+          },
+          "objects" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "runId" : {
+            "type" : "string"
+          },
+          "state" : {
+            "type" : "string",
+            "enum" : [ "KEPT", "CLEANED", "FAILED", "UNKNOWN_RUN" ]
+          }
+        }
+      },
       "LogChunk" : {
         "type" : "object",
         "properties" : {
@@ -3929,6 +4133,25 @@
           },
           "worker" : {
             "type" : "string"
+          }
+        }
+      },
+      "Sweep" : {
+        "type" : "object",
+        "properties" : {
+          "at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "leftovers" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Leftover"
+            }
+          },
+          "orphanStagingObjects" : {
+            "type" : "integer",
+            "format" : "int32"
           }
         }
       },

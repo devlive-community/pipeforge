@@ -461,6 +461,28 @@ public class RunRepository {
                 .list();
     }
 
+    /** The runs that ended at or after {@code since}, oldest first. */
+    public List<Runs.Run> endedSince(Instant since) {
+        List<String> states = java.util.Arrays.stream(RunState.values())
+                .filter(RunState::isTerminal)
+                .map(RunState::name)
+                .toList();
+        List<Object> params = new java.util.ArrayList<>(states);
+        params.add(utc(since));
+        return jdbc.sql("SELECT " + COLUMNS + " FROM job_run WHERE status IN ("
+                        + String.join(", ", states.stream().map(s -> "?").toList())
+                        + ") AND ended_at >= ? ORDER BY ended_at")
+                .params(params)
+                .query(RUN)
+                .list();
+    }
+
+    /** Records {@code reason} in the history of a run, which stays in the state it is in. */
+    public void note(String id, Instant at, String reason) {
+        transactions.executeWithoutResult(tx ->
+                find(id).ifPresent(run -> insertTransition(id, attempt(id), run.status(), run.status(), at, reason)));
+    }
+
     /**
      * Moves a run from {@code from} to {@code to}, unless it is no longer in {@code from}.
      *

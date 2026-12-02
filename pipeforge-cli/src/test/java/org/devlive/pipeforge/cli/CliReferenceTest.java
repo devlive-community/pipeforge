@@ -60,6 +60,7 @@ class CliReferenceTest {
                         "run resume",
                         "run savepoint",
                         "run retry",
+                        "run rollback",
                         "run checkpoints",
                         "run attempts",
                         "job",

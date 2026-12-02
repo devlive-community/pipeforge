@@ -453,6 +453,47 @@ public class RunService {
         return run(id);
     }
 
+    /**
+     * Rolls back a run that failed, timed out or was cancelled once more, such as one whose
+     * rollback failed: the run moves to {@code ROLLING_BACK} and ends as it ended before once its
+     * sinks took back what it wrote (design 34 section 4.5).
+     *
+     * @throws PipeForgeException {@code PF-CONF-0010} for an unknown run, {@code PF-CONF-0007} for a
+     *     run that cannot be rolled back, or why the master did not take the rollback
+     */
+    public Runs.Run rollback(String id) {
+        Runs.Run run = run(id);
+        if (run.status() == RunState.ROLLING_BACK) {
+            return run;
+        }
+        if (!run.status().isTerminal() || run.status() == RunState.SUCCESS) {
+            throw invalid("run " + id + " is " + run.status() + "; only a run that failed, timed out or was cancelled"
+                    + " can be rolled back");
+        }
+        RunRetries.Resubmission submission = runs.submission(id)
+                .map(text -> json.readValue(text, RunRetries.Resubmission.class))
+                .filter(RunRetries.Resubmission::rollsBack)
+                .orElseThrow(() -> invalid(
+                        "no sink of run " + id + " rolls back; set on-failure: rollback on a sink" + " of its job"));
+        master.rollback(
+                new MasterClient.Submission(
+                        run.job(),
+                        id,
+                        runs.detail(id).definition(),
+                        submission.variables(),
+                        Instant.ofEpochMilli(submission.scheduledMs()),
+                        submission.plugins(),
+                        run.attempt(),
+                        null,
+                        null),
+                run.status(),
+                run.error());
+        runs.transition(
+                id, run.status(), RunState.ROLLING_BACK, clock.instant(), null, run.error(), "rolled back by hand");
+        LOG.info("Run {} of job {} rolls back by hand", id, run.job());
+        return run(id);
+    }
+
     private static PipeForgeException invalid(String reason) {
         return PipeForgeException.of(org.devlive.pipeforge.common.error.ErrorCode.REQUEST_INVALID)
                 .param("reason", reason)

@@ -147,7 +147,8 @@ class RunServiceTest {
                         "",
                         new ServerProperties.Tls(false, null, "", null, ""),
                         java.time.Duration.ofMillis(50),
-                        java.time.Duration.ofMillis(50)));
+                        java.time.Duration.ofMillis(50)),
+                new ServerProperties.Rollback(java.time.Duration.ZERO, java.time.Duration.ofDays(7)));
     }
 
     @Test

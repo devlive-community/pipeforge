@@ -35,7 +35,8 @@ if (!ended.run().status().equals("SUCCESS")) {
 when it did not end in time; the run goes on. Another condition can be passed, for example to wait
 until the run runs. A run in `RETRY_WAIT` has not ended: `awaitRun` waits through its retries.
 `retryRun(id, "CHECKPOINT")` or `retryRun(id, "SCRATCH")` retries a run that failed, timed out or
-was cancelled by hand; `null` goes on from its last checkpoint when it has one.
+was cancelled by hand; `null` goes on from its last checkpoint when it has one. `rollbackRun(id)`
+rolls such a run back once more, for example one whose rollback failed.
 
 ## Calls
 
@@ -46,6 +47,7 @@ was cancelled by hand; `null` goes on from its last checkpoint when it has one.
 | `listRuns(RunQuery)` | `GET /api/v1/runs` | `RunPage`; `next()` is the token of the next page |
 | `run(id)` | `GET /api/v1/runs/{id}` | `RunDetail`: the run, its definition and its changes of state |
 | `cancelRun(id, reason)` | `POST /api/v1/runs/{id}/cancel` | `Run` |
+| `rollbackRun(id)` | `POST /api/v1/runs/{id}/rollback` | `Run`, rolling back |
 | `metrics(id)` | `GET /api/v1/runs/{id}/metrics` | `RunMetrics`, with the counters of each node (`NodeMetrics.counters` holds those its plugin counts itself) and the [checkpoint metrics](../concepts/checkpoint#observability) |
 | `metricsHistory(id, since)` | `GET /api/v1/runs/{id}/metrics/history` | `MetricSample`s, oldest first |
 | `analysis(id)` | `GET /api/v1/runs/{id}/analysis` | the [run analysis](../concepts/plan-and-explain#run-analysis) as JSON |

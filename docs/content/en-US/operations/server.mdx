@@ -94,6 +94,8 @@ as `--name=value`, or set them as environment variables (`PIPEFORGE_JOB_TIMEZONE
 | `pipeforge.master.tls.*` | off | `enabled`, `key-store`, `key-store-password`, `trust-store`, `trust-store-password`, as `security.tls.*` of the cluster |
 | `pipeforge.master.poll-interval` | `1s` | How often the server asks the master about the runs that have not ended |
 | `pipeforge.master.metrics-interval` | `10s` | How often the server keeps a sample of a running run's metrics |
+| `pipeforge.rollback.sweep-interval` | `1h` | How often the server cleans up what runs left on the targets of sinks with `on-failure: rollback` ([leftovers](#leftovers-of-runs)); `0s` turns it off |
+| `pipeforge.rollback.lookback` | `7d` | How far back the server looks for runs whose targets it sweeps |
 
 ```yaml
 pipeforge:
@@ -135,6 +137,12 @@ A run whose job sets `env.retry` waits in `RETRY_WAIT` after a failure that may 
 submitted again as its next attempt (see [retrying runs](../concepts/failure-handling#retrying-runs));
 `GET /api/v1/runs/{id}` lists its attempts. `POST /api/v1/runs/{id}/retry` retries a run that
 failed, timed out or was cancelled by hand, as its next attempt.
+
+A run whose job has a sink with `on-failure: rollback` goes through `ROLLING_BACK` before it ends
+without success (see [rolling back](../concepts/failure-handling#rolling-back)).
+`POST /api/v1/runs/{id}/rollback` (`pipeforge run rollback <run>`) rolls back a run that failed,
+timed out or was cancelled once more, such as one whose rollback failed with `PF-SINK-0004`: it moves
+to `ROLLING_BACK` and then back to the state it ended in, with the error it had.
 
 `GET /api/v1/runs` lists runs newest first, filtered by state and job and paged with the `next`
 token, each with the rows read and written as of its last metrics sample; `GET /api/v1/runs/{id}` shows a run with its definition and its changes of state;
@@ -178,6 +186,26 @@ A run that is not running answers a savepoint or a pause with HTTP 400, and only
 resumed. The time a run spends paused does not count against `env.timeout.run`. A paused run stays
 paused when the master changes over; resume it on the new leader. Pausing waits for the savepoint
 up to 15 minutes.
+
+### Leftovers of runs
+
+A run that prepared its sinks and was neither finalized nor rolled back leaves something on their
+targets: staging tables, rows marked with its run ID, a table it created. That happens when the
+master that ran it went away at the wrong moment or its rollback failed. Every `sweep-interval` the
+server plans the runs that ended within `lookback` and have a sink with `on-failure: rollback`, asks
+each of those sinks which runs it holds, and:
+
+| The run that left it | What the server does |
+|---|---|
+| ended longer ago than the sink's `rollback.keep-staging` (`24h` by default) | Cleans it up: rolls back a run that did not succeed, finalizes one that did, and notes it in the run's history |
+| ended more recently | Keeps it, so that it can be looked at (`KEPT`) |
+| still runs or rolls back | Leaves it to the run |
+| is not a run of this server, such as one started by `pipeforge run` | Leaves it alone (`UNKNOWN_RUN`) |
+
+`GET /api/v1/leftovers` shows the last sweep: every leftover with its run, job, sink, objects and
+state, and `orphanStagingObjects`, the objects that wait to be cleaned up (kept, failed to clean up,
+or of unknown runs). `POST /api/v1/leftovers/sweep` sweeps at once. Every cleanup is logged at
+`INFO`, and one that fails at `WARN` and is tried again by the next sweep.
 
 ## Previews and dry runs
 

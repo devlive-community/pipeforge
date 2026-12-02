@@ -138,12 +138,15 @@ public class RunTracker implements SmartLifecycle {
                 // the master has not taken the run's new attempt yet
                 continue;
             }
-            if (now.state() == RunState.FAILED && now.error() != null && retry(run, now.error())) {
+            if (now.state() == RunState.FAILED
+                    && now.error() != null
+                    && run.status() != RunState.ROLLING_BACK
+                    && retry(run, now.error())) {
                 continue;
             }
             if (now.state() == RunState.FAILED && now.rollback() == null && rollsBack(run)) {
                 // not retried: what the run wrote is taken back before it ends failed
-                if (requestRollback(run, now.error())) {
+                if (requestRollback(run, RunState.FAILED, now.error())) {
                     continue;
                 }
             }
@@ -206,8 +209,17 @@ public class RunTracker implements SmartLifecycle {
             return false;
         }
         if (run.status() == RunState.ROLLING_BACK) {
-            // the master that rolled it back is gone: the rollback runs again, it is idempotent
-            return requestRollback(run, runs.detail(run.id()).run().error());
+            // the master that rolled it back is gone: the rollback runs again, it is idempotent; a
+            // run rolled back by hand after it ended ends as it ended before
+            Runs.RunDetail detail = runs.detail(run.id());
+            RunState end = detail.transitions().stream()
+                    .filter(t -> t.to() == RunState.ROLLING_BACK
+                            && t.from() != null
+                            && t.from().isTerminal())
+                    .reduce((first, second) -> second)
+                    .map(Runs.Transition::from)
+                    .orElse(RunState.FAILED);
+            return requestRollback(run, end, detail.run().error());
         }
         RunRetries.Resubmission submission = kept.get();
         String restore = runs.lastCheckpoint(run.id()).orElse(null);
@@ -259,7 +271,8 @@ public class RunTracker implements SmartLifecycle {
      *
      * @return whether the master took the rollback
      */
-    private boolean requestRollback(Runs.Run run, Runs.@org.jspecify.annotations.Nullable RunError error) {
+    private boolean requestRollback(
+            Runs.Run run, RunState end, Runs.@org.jspecify.annotations.Nullable RunError error) {
         Optional<RunRetries.Resubmission> kept = resubmission(run.id());
         if (kept.isEmpty()) {
             return false;
@@ -277,7 +290,7 @@ public class RunTracker implements SmartLifecycle {
                             run.attempt(),
                             null,
                             null),
-                    RunState.FAILED,
+                    end,
                     error);
         } catch (PipeForgeException e) {
             LOG.warn("The master did not take the rollback of run {}: {}", run.id(), e.getMessage());

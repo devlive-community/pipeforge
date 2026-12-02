@@ -21,6 +21,7 @@ enum Endpoint {
     GET_RUN("GET", "/api/v1/runs/{id}", List.of(), RunDetail.class, false),
     CANCEL_RUN("POST", "/api/v1/runs/{id}/cancel", List.of(), Run.class, false),
     RETRY_RUN("POST", "/api/v1/runs/{id}/retry", List.of(), Run.class, false),
+    ROLLBACK_RUN("POST", "/api/v1/runs/{id}/rollback", List.of(), Run.class, false),
     GET_RUN_METRICS("GET", "/api/v1/runs/{id}/metrics", List.of(), RunMetrics.class, false),
     GET_RUN_METRICS_HISTORY(
             "GET", "/api/v1/runs/{id}/metrics/history", List.of("since", "limit"), MetricSample.class, true),

@@ -169,6 +169,14 @@ public final class PipeForgeClient {
         return call(Endpoint.RETRY_RUN, Map.of("id", id), Map.of(), body);
     }
 
+    /**
+     * Rolls back a run that failed, timed out or was cancelled once more, such as one whose
+     * rollback failed: it moves to ROLLING_BACK, then back to the state it ended in.
+     */
+    public Run rollbackRun(String id) {
+        return call(Endpoint.ROLLBACK_RUN, Map.of("id", id), Map.of(), null);
+    }
+
     /** The checkpoints and savepoints of a run, newest first. */
     public List<RunCheckpoint> checkpoints(String id) {
         return call(Endpoint.LIST_RUN_CHECKPOINTS, Map.of("id", id), Map.of(), null);

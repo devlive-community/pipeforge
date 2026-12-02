@@ -56,6 +56,7 @@ import picocli.CommandLine.Parameters;
             RunRecoveryCommands.Resume.class,
             RunRecoveryCommands.Savepoint.class,
             RunRecoveryCommands.Retry.class,
+            RunRecoveryCommands.Rollback.class,
             RunRecoveryCommands.Checkpoints.class,
             RunRecoveryCommands.Attempts.class
         })

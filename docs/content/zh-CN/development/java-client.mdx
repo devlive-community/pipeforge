@@ -31,7 +31,7 @@ if (!ended.run().status().equals("SUCCESS")) {
 ```
 
 `awaitRun` 不断查询运行，直到它结束（`PipeForgeClient.ENDED`）；超时没有结束时抛出 `TimeoutException`，运行本身继续进行。`RETRY_WAIT` 中的运行尚未结束：`awaitRun` 会一直等到重试结束。
-`retryRun(id, "CHECKPOINT")` 或 `retryRun(id, "SCRATCH")` 手动重试失败、超时或被取消的运行；传 `null` 时有 checkpoint 就从 checkpoint 继续。
+`retryRun(id, "CHECKPOINT")` 或 `retryRun(id, "SCRATCH")` 手动重试失败、超时或被取消的运行；传 `null` 时有 checkpoint 就从 checkpoint 继续。`rollbackRun(id)` 对这样的运行再执行一次回滚，例如回滚失败的运行。
 也可以传入其他条件，例如等到运行开始。
 
 ## 调用
@@ -43,6 +43,7 @@ if (!ended.run().status().equals("SUCCESS")) {
 | `listRuns(RunQuery)` | `GET /api/v1/runs` | `RunPage`；`next()` 是下一页的令牌 |
 | `run(id)` | `GET /api/v1/runs/{id}` | `RunDetail`：运行、它的定义和状态变化 |
 | `cancelRun(id, reason)` | `POST /api/v1/runs/{id}/cancel` | `Run` |
+| `rollbackRun(id)` | `POST /api/v1/runs/{id}/rollback` | `Run`，正在回滚 |
 | `metrics(id)` | `GET /api/v1/runs/{id}/metrics` | `RunMetrics`，包括每个节点的计数（`NodeMetrics.counters` 是其插件自己计数的指标）和 [checkpoint 指标](../concepts/checkpoint#可观测性) |
 | `metricsHistory(id, since)` | `GET /api/v1/runs/{id}/metrics/history` | `MetricSample` 列表，从旧到新 |
 | `analysis(id)` | `GET /api/v1/runs/{id}/analysis` | JSON 形式的[运行分析](../concepts/plan-and-explain#运行分析) |

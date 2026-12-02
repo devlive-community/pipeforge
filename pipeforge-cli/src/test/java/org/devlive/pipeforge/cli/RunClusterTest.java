@@ -513,6 +513,8 @@ class RunClusterTest {
         assertThat(savepoint.exit()).as(savepoint.err()).isZero();
         assertThat(savepoint.out()).isEqualTo("Savepoint 7 of run " + ID + " at run/sp-7/ (1.5 KiB).\n");
 
+        routes.put("POST /api/v1/runs/" + ID + "/rollback", () -> run("ROLLING_BACK", ""));
+        assertThat(shell.run("run", "rollback", ID).out()).contains("ROLLING_BACK");
         routes.put("POST /api/v1/runs/" + ID + "/retry", () -> run("QUEUE", ""));
         assertThat(shell.run("run", "retry", ID, "--from-scratch").out())
                 .isEqualTo("Run " + ID + " is QUEUE: its next attempt starts.\n");

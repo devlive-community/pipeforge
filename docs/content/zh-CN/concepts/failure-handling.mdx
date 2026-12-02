@@ -86,10 +86,13 @@ Sink 已提交的内容保持提交：checkpoint 完成时提交它的待提交�
 1. Task 启动之前，JobMaster 为本次运行**准备**每个这样的 Sink（例如为 `staging-swap` 创建暂存表）；Writer 得知回滚方式，写入暂存或为自己的行做标记。
 2. 运行成功时，在最后一个 checkpoint 之后**确认**它们（例如把暂存表交换进来）。
 3. 运行最终失败、超时或带回滚取消时，运行进入 `ROLLING_BACK`，JobMaster 对每个 Sink 执行**回滚**，然后以 `FAILED`、`TIMEOUT` 或 `CANCELLED` 结束运行。
-   回滚失败时运行以 `FAILED` 结束（[`PF-SINK-0004`](../reference/errors#pf-sink-0004)），可以重新执行。
+   回滚失败时运行以 `FAILED` 结束（[`PF-SINK-0004`](../reference/errors#pf-sink-0004)），可以用 `pipeforge run rollback <运行>` 或 `POST /api/v1/runs/{id}/rollback` 重新执行。
 
 由服务端重试的运行，只有在服务端决定不再重试时才回滚：Master 不处理失败的尝试，由服务端随后请求它回滚。从头开始的尝试（`env.retry.resume: restart`）会先撤回上一次尝试写入的数据。
 三个步骤都是幂等的：接管的 Master 会再次执行它们。回滚只适用于有界作业；流式作业由两阶段提交或幂等写入保证 Sink 的一致性。
+
+运行既没有确认也没有回滚（例如执行它的 Master 退出了）时留在目标端的内容，在运行结束超过 `rollback.keep-staging`
+之后由服务端清理（见[运行的残留](../operations/server#运行的残留)）。
 
 ## 快速上手
 
@@ -166,7 +169,7 @@ JobMaster 在日志中记录每一次决定：错误、它的类型，以及策�
 
 - 重启后的 Task 计数从零开始，因此运行的行数不包含它之前的尝试读写的行。
 - 超过两倍取消超时仍不响应取消的 Task 会被放弃，但它的线程可能仍在运行，与 Region 的新尝试同时写入。
-- 只有实现 `SupportsRollback` 的 Sink 才能回滚；JDBC Sink 的暂存方式随后提供。回滚的状态体现在运行的状态变化中；专门的指标和手动发起的回滚随后提供。
+- 只有实现 `SupportsRollback` 的 Sink 才能回滚：JDBC Sink 与 testkit 的 Sink。回滚的状态体现在运行的状态变化中；专门的指标随后提供。
 - `TRANSIENT` 是否匹配按错误码登记的类型判断，不考虑插件为某个错误指定的类型。
 
 ## 版本

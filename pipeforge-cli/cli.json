@@ -609,6 +609,24 @@
       }
     } ]
   }, {
+    "name" : "run rollback",
+    "anchor" : "cmd-run-rollback",
+    "synopsis" : "pipeforge run rollback [options] <run>",
+    "description" : {
+      "en-US" : "Roll back a run that failed, timed out or was cancelled once more, such as one whose rollback failed (PF-SINK-0004): its sinks with on-failure: rollback take back what it wrote, and it ends as it ended before.",
+      "zh-CN" : "对失败、超时或被取消的运行再执行一次回滚，例如回滚失败（PF-SINK-0004）的运行：配置了 on-failure: rollback 的 Sink 撤回它写入的数据，之后运行回到原来结束时的状态。"
+    },
+    "arguments" : [ {
+      "label" : "<run>",
+      "repeatable" : false,
+      "required" : true,
+      "description" : {
+        "en-US" : "The ID of the run.",
+        "zh-CN" : "运行 ID。"
+      }
+    } ],
+    "options" : [ ]
+  }, {
     "name" : "run checkpoints",
     "anchor" : "cmd-run-checkpoints",
     "synopsis" : "pipeforge run checkpoints [options] <run>",

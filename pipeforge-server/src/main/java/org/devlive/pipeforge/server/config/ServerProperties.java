@@ -20,13 +20,24 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param job defaults for the jobs the server plans
  * @param metastore the database the server keeps its records in
  * @param master the master the server submits runs to
+ * @param rollback how the server cleans up what runs left on the targets of their sinks
  */
 @ConfigurationProperties("pipeforge")
 public record ServerProperties(
         @DefaultValue Plugin plugin,
         @DefaultValue Job job,
         @DefaultValue Metastore metastore,
-        @DefaultValue Master master) {
+        @DefaultValue Master master,
+        @DefaultValue Rollback rollback) {
+
+    /**
+     * @param sweepInterval how often the server looks for what runs left on the targets of sinks
+     *     with {@code on-failure: rollback}, and cleans up what is older than {@code
+     *     rollback.keep-staging}; {@code 0s} turns it off
+     * @param lookback how far back the server looks for runs whose targets it sweeps
+     */
+    public record Rollback(
+            @DefaultValue("1h") java.time.Duration sweepInterval, @DefaultValue("7d") java.time.Duration lookback) {}
 
     /**
      * @param address {@code host:port} of the master's RPC port, or a comma-separated list of the masters of a

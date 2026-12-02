@@ -40,6 +40,9 @@ public final class DownSinkFactory implements SinkFactory {
     /** The calls of SupportsRollback, e.g. {@code rollback <run>}. */
     static final java.util.List<String> CALLS = new java.util.concurrent.CopyOnWriteArrayList<>();
 
+    /** The runs that prepared and were neither finalized nor rolled back, as a target would hold them. */
+    static final java.util.Set<String> LEFT = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
     static final class Down implements Sink<String, Void>, org.devlive.pipeforge.api.capability.SupportsRollback {
         private static final long serialVersionUID = 1L;
 
@@ -51,16 +54,27 @@ public final class DownSinkFactory implements SinkFactory {
         @Override
         public void prepare(Mode mode, String runId) {
             CALLS.add("prepare " + runId);
+            LEFT.add(runId);
         }
 
         @Override
         public void finalizeSuccess(Mode mode, String runId) {
             CALLS.add("finalize " + runId);
+            LEFT.remove(runId);
         }
 
         @Override
         public void rollback(Mode mode, String runId) {
             CALLS.add("rollback " + runId);
+            LEFT.remove(runId);
+        }
+
+        @Override
+        public java.util.List<Leftover> leftovers(Mode mode) {
+            return LEFT.stream()
+                    .sorted()
+                    .map(run -> new Leftover(run, java.util.List.of("staging of " + run)))
+                    .toList();
         }
 
         @Override

@@ -368,6 +368,73 @@ class RunApiTest {
     }
 
     @Test
+    void aRunIsRolledBackByHandAndEndsAsItEndedBefore() throws Exception {
+        String id = submit(job("again", "rows: 50", "down, on-failure: rollback"));
+        await(id, "FAILED");
+        mvc.perform(post("/api/v1/runs/" + id + "/rollback"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ROLLING_BACK"));
+        long deadline = System.nanoTime() + 30_000_000_000L;
+        String detail;
+        do {
+            Thread.sleep(20);
+            detail = detail(id);
+            assertThat(System.nanoTime()).as("rolled back again: %s", detail).isLessThan(deadline);
+        } while (!"FAILED".equals(JsonPath.read(detail, "$.run.status")));
+        List<String> reasons = JsonPath.read(detail, "$.transitions[*].reason");
+        assertThat(reasons).contains("rolled back by hand").last().isEqualTo("rolled back");
+        assertThat(DownSinkFactory.CALLS)
+                .filteredOn(c -> c.equals("rollback " + id))
+                .hasSize(2);
+        assertThat((String) JsonPath.read(detail, "$.run.error.message")).contains("the target is down");
+        List<Integer> attempts = JsonPath.read(detail, "$.attempts[*].attempt");
+        assertThat(attempts).as("not retried").hasSize(1);
+
+        String kept = submit(job("kept", "rows: 50", "down"));
+        await(kept, "FAILED");
+        mvc.perform(post("/api/v1/runs/" + kept + "/rollback"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("on-failure: rollback")));
+        String done = submit(job("done", "rows: 10"));
+        await(done, "SUCCESS");
+        mvc.perform(post("/api/v1/runs/" + done + "/rollback"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("PF-CONF-0007"));
+        mvc.perform(post("/api/v1/runs/nobody/rollback")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void aSweepCleansUpWhatEndedRunsLeftOnceKeepStagingPassed() throws Exception {
+        String due = submit(job("swept", "rows: 50", "down, on-failure: rollback, rollback.keep-staging: 0s"));
+        await(due, "FAILED");
+        String kept = submit(job("swept-later", "rows: 50", "down, on-failure: rollback"));
+        await(kept, "FAILED");
+        // as if the masters that rolled them back went away before the sinks forgot the runs
+        DownSinkFactory.LEFT.addAll(List.of(due, kept, "not-a-run-of-this-server"));
+
+        String sweep = mvc.perform(post("/api/v1/leftovers/sweep"))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        assertThat(DownSinkFactory.LEFT).doesNotContain(due).contains(kept, "not-a-run-of-this-server");
+        assertThat((List<String>) JsonPath.read(sweep, "$.leftovers[?(@.runId == '" + due + "')].state"))
+                .containsExactly("CLEANED");
+        assertThat((List<String>) JsonPath.read(sweep, "$.leftovers[?(@.runId == '" + kept + "')].state"))
+                .as("within keep-staging")
+                .contains("KEPT");
+        assertThat((List<String>) JsonPath.read(sweep, "$.leftovers[?(@.runId == 'not-a-run-of-this-server')].state"))
+                .contains("UNKNOWN_RUN");
+        assertThat((Integer) JsonPath.read(sweep, "$.orphanStagingObjects")).isPositive();
+        List<String> reasons = JsonPath.read(detail(due), "$.transitions[*].reason");
+        assertThat(reasons).last().asString().startsWith("rolled back what the run left on sink out");
+        mvc.perform(get("/api/v1/leftovers"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.at").exists());
+        DownSinkFactory.LEFT.clear();
+    }
+
+    @Test
     void listsRunsNewestFirstByPageStateAndJob() throws Exception {
         String first = submit(job("listed", "rows: 10"));
         await(first, "SUCCESS");

@@ -77,6 +77,8 @@ Found 1 plugin(s) in /work/pipeforge
 | `pipeforge.master.tls.*` | 关闭 | `enabled`、`key-store`、`key-store-password`、`trust-store`、`trust-store-password`，与集群的 `security.tls.*` 相同 |
 | `pipeforge.master.poll-interval` | `1s` | 服务端向 Master 查询尚未结束的运行的间隔 |
 | `pipeforge.master.metrics-interval` | `10s` | 服务端保留运行中运行的指标采样的间隔 |
+| `pipeforge.rollback.sweep-interval` | `1h` | 服务端清理运行在 `on-failure: rollback` 的 Sink 目标端留下的内容（[运行的残留](#运行的残留)）的间隔；`0s` 表示关闭 |
+| `pipeforge.rollback.lookback` | `7d` | 服务端往前查找多久内结束的运行，扫描它们的目标端 |
 
 ```yaml
 pipeforge:
@@ -113,6 +115,10 @@ QUEUE → RUNNING → SUCCESS | FAILED | TIMEOUT
 作业设置了 `env.retry` 时，运行在可以重试的失败之后于 `RETRY_WAIT` 中等待，随后作为下一次尝试重新提交（见[运行重试](../concepts/failure-handling#运行重试)）；
 `GET /api/v1/runs/{id}` 列出它的各次尝试。`POST /api/v1/runs/{id}/retry` 把失败、超时或被取消的运行作为下一次尝试手动重试。
 
+作业中有 `on-failure: rollback` 的 Sink 时，运行在以非成功状态结束之前会经过 `ROLLING_BACK`（见[回滚](../concepts/failure-handling#回滚)）。
+`POST /api/v1/runs/{id}/rollback`（`pipeforge run rollback <运行>`）对失败、超时或被取消的运行再执行一次回滚，例如回滚失败（`PF-SINK-0004`）的运行：
+运行进入 `ROLLING_BACK`，然后回到原来结束时的状态，错误保持不变。
+
 `GET /api/v1/runs` 按提交时间从新到旧列出运行，可以按状态和作业筛选，用 `next` 令牌翻页，每个运行带有截至最近一次指标采样的读取和写入行数；`GET /api/v1/runs/{id}` 显示运行及其定义和状态变化；
 `POST /api/v1/runs/{id}/cancel` 请 Master 取消运行。无法连接 Master 时，运行保持原来的状态。Master 已经不知道的运行（因为另一个 Master
 接管了集群，或者 Master 重启）在那里以同一次尝试继续：从最近完成的 checkpoint 继续；还没有 checkpoint 且作业为精确一次交付时从头开始；
@@ -142,6 +148,23 @@ QUEUE → RUNNING → SUCCESS | FAILED | TIMEOUT
 
 运行不在运行中时，savepoint 和暂停请求返回 HTTP 400；只有已暂停的运行才能继续。暂停的时间不计入 `env.timeout.run`。主 Master 切换时，
 已暂停的运行保持暂停；请在新的主 Master 上继续它。暂停最多等待 savepoint 15 分钟。
+
+### 运行的残留
+
+运行准备了 Sink 但既没有确认也没有回滚时，会在目标端留下内容：暂存表、带有它的运行 ID 的行、它创建的表。
+执行它的 Master 在不恰当的时刻退出，或者回滚失败时就会这样。服务端每隔 `sweep-interval` 对在 `lookback`
+内结束、且有 `on-failure: rollback` 的 Sink 的运行做计划，询问这些 Sink 记录着哪些运行，然后：
+
+| 留下内容的运行 | 服务端的处理 |
+|---|---|
+| 结束时间早于 Sink 的 `rollback.keep-staging`（默认 `24h`） | 清理：未成功的运行执行回滚，成功的运行执行确认，并记入运行的状态变化 |
+| 结束得更晚 | 保留，便于排查（`KEPT`） |
+| 仍在运行或正在回滚 | 交给运行自己处理 |
+| 不是本服务端的运行，例如 `pipeforge run` 启动的运行 | 不处理（`UNKNOWN_RUN`） |
+
+`GET /api/v1/leftovers` 显示最近一次扫描：每一项残留的运行、作业、Sink、对象和状态，以及
+`orphanStagingObjects`（等待清理的对象数：保留中的、清理失败的、未知运行的）。`POST /api/v1/leftovers/sweep`
+立即扫描一次。每次清理都以 `INFO` 级别记入日志，失败的清理以 `WARN` 记录，并在下一次扫描时重试。
 
 ## 预览与试运行
 
