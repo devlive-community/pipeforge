@@ -83,6 +83,9 @@ public final class JdbcBatchWriter
     /** The bytes of the values in {@link #batch}, about. */
     private long batchBytes;
 
+    /** The ID of the run its rows carry with {@code delete-by-run}, or {@code null}. */
+    private @Nullable String runId;
+
     private final JdbcCharsets charsets;
     /**
      * The encoder of each input column whose target column cannot hold every character; {@code null}
@@ -340,7 +343,8 @@ public final class JdbcBatchWriter
             PreparedStatement statement = insert;
             if (statement == null || insertGeneration != session.generation()) {
                 closeStatement();
-                JdbcSink.Target target = sink.target(open, input);
+                JdbcSink.Target target = sink.target(open, input, context.rollbackMode(), context.runId());
+                runId = target.runId();
                 JdbcTypeConverter types = dialect.types(config.types());
                 List<JdbcValueWriter> made = new ArrayList<>();
                 for (int i = 0; i < input.columns().size(); i++) {
@@ -356,6 +360,10 @@ public final class JdbcBatchWriter
                 for (Row row : rows) {
                     for (int i = 0; i < writers.size(); i++) {
                         writers.get(i).write(statement, i + 1, row.get(i));
+                    }
+                    if (runId != null) {
+                        // delete-by-run: the rows of the run carry its ID
+                        statement.setString(writers.size() + 1, runId);
                     }
                     statement.addBatch();
                 }

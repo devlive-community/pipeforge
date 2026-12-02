@@ -311,6 +311,57 @@ public interface JdbcDialect extends java.io.Serializable {
         return predicate == null ? select : select + " WHERE " + predicate;
     }
 
+    /** The column {@code delete-by-run} marks the rows of a run with. */
+    String RUN_COLUMN = "_pf_run_id";
+
+    /**
+     * How the sink takes back what a failed run wrote ({@code rollback.strategy}): ANSI copies a
+     * staging table into the target in one transaction or deletes the rows of the run; dialects that
+     * rename tables atomically add {@code staging-swap}.
+     */
+    default java.util.Set<org.devlive.pipeforge.api.capability.SupportsRollback.Mode> rollbackModes() {
+        return java.util.EnumSet.of(
+                org.devlive.pipeforge.api.capability.SupportsRollback.Mode.STAGING_APPEND,
+                org.devlive.pipeforge.api.capability.SupportsRollback.Mode.DELETE_BY_RUN);
+    }
+
+    /** Creates {@code staging}, empty, with the columns of {@code target}. ANSI: {@code CREATE TABLE AS} no rows. */
+    default String createStaging(TableId staging, TableId target) {
+        return "CREATE TABLE " + quote(staging) + " AS SELECT * FROM " + quote(target) + " WHERE 1 = 0";
+    }
+
+    /**
+     * Puts {@code staging} in the place of {@code target}, which becomes {@code old}, in statements run
+     * in one transaction; then {@code old} is dropped. ANSI cannot.
+     */
+    default List<String> swap(TableId target, TableId staging, TableId old) {
+        throw new UnsupportedOperationException(name() + " does not swap tables");
+    }
+
+    /** Copies {@code columns} of every row of {@code staging} into {@code target}. */
+    default String copyRows(TableId target, TableId staging, List<String> columns) {
+        String names = String.join(", ", columns.stream().map(this::quote).toList());
+        return "INSERT INTO " + quote(target) + " (" + names + ") SELECT " + names + " FROM " + quote(staging);
+    }
+
+    /** Adds the column of {@code delete-by-run} to {@code table}. */
+    default String addRunColumn(TableId table) {
+        return "ALTER TABLE " + quote(table) + " ADD " + quote(RUN_COLUMN) + " VARCHAR(64)";
+    }
+
+    /**
+     * Deletes at most {@code limit} rows of a run, the run ID bound to {@code ?}; run again until it
+     * deletes nothing. ANSI deletes them all at once.
+     */
+    default String deleteRun(TableId table, int limit) {
+        return "DELETE FROM " + quote(table) + " WHERE " + quote(RUN_COLUMN) + " = ?";
+    }
+
+    /** Drops {@code table} when it exists. */
+    default String dropTableIfExists(TableId table) {
+        return "DROP TABLE IF EXISTS " + quote(table);
+    }
+
     /** What an error means; ANSI looks at the SQLState. */
     JdbcErrorKind classify(SQLException error);
 }

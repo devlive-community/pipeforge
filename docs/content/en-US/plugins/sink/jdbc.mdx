@@ -142,6 +142,20 @@ Warnings
 With `auto` there is no warning in advance, as only the task can tell whether the table can be
 created; when it cannot, the task log says so.
 
+### Rolling back failed runs
+
+With `on-failure: rollback` ([failure handling](../../concepts/failure-handling#rolling-back)) the sink
+takes back what a run wrote when it fails for good, times out or is cancelled with rollback. It
+supports `staging-append` (the default) and `delete-by-run`; `staging-swap` needs a dialect that swaps tables:
+
+- `staging-append`: the run writes into `<table>__pf_<run>`; when it succeeds its rows are copied
+  into the target in one transaction and the copy is dropped. A failed run drops the copy.
+- `delete-by-run`: the target gets a `_pf_run_id` column, which the run fills with its ID; a failed
+  run deletes its rows in batches of 10,000. Readers see the rows while the run writes.
+
+Every step is idempotent, so a rollback that failed can run again. A table the run created stays
+when it is rolled back.
+
 ## Examples
 
 ### Skip the rows the database refuses

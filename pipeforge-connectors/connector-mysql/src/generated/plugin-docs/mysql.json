@@ -337,7 +337,7 @@
     "type" : "sink",
     "identifier" : "jdbc-mysql",
     "factory" : "org.devlive.pipeforge.connector.mysql.MySqlSinkFactory",
-    "capabilities" : [ "DeclaresProgress" ],
+    "capabilities" : [ "DeclaresProgress", "SupportsRollback" ],
     "options" : [ {
       "key" : "url",
       "type" : "string",

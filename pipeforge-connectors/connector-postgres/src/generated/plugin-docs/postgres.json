@@ -337,7 +337,7 @@
     "type" : "sink",
     "identifier" : "jdbc-postgres",
     "factory" : "org.devlive.pipeforge.connector.postgres.PostgresSinkFactory",
-    "capabilities" : [ "DeclaresProgress" ],
+    "capabilities" : [ "DeclaresProgress", "SupportsRollback" ],
     "options" : [ {
       "key" : "url",
       "type" : "string",

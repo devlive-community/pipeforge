@@ -162,6 +162,33 @@ public final class MySqlDialect extends AbstractJdbcDialect {
         return charsets;
     }
 
+    /** {@code RENAME TABLE} swaps tables atomically: all three strategies. */
+    @Override
+    public java.util.Set<org.devlive.pipeforge.api.capability.SupportsRollback.Mode> rollbackModes() {
+        return java.util.EnumSet.of(
+                org.devlive.pipeforge.api.capability.SupportsRollback.Mode.STAGING_SWAP,
+                org.devlive.pipeforge.api.capability.SupportsRollback.Mode.STAGING_APPEND,
+                org.devlive.pipeforge.api.capability.SupportsRollback.Mode.DELETE_BY_RUN);
+    }
+
+    /** {@code CREATE TABLE ... LIKE}: the columns, keys and indexes of the target. */
+    @Override
+    public String createStaging(TableId staging, TableId target) {
+        return "CREATE TABLE " + quote(staging) + " LIKE " + quote(target);
+    }
+
+    /** One {@code RENAME TABLE}: no moment without the target. */
+    @Override
+    public java.util.List<String> swap(TableId target, TableId staging, TableId old) {
+        return java.util.List.of(
+                "RENAME TABLE " + quote(target) + " TO " + quote(old) + ", " + quote(staging) + " TO " + quote(target));
+    }
+
+    @Override
+    public String deleteRun(TableId table, int limit) {
+        return "DELETE FROM " + quote(table) + " WHERE " + quote(RUN_COLUMN) + " = ? LIMIT " + limit;
+    }
+
     /** MySQL's types: see {@link MySqlTypes}. */
     @Override
     public JdbcTypeConverter types(JdbcTypeSettings settings) {

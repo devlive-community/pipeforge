@@ -11,6 +11,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
+import org.devlive.pipeforge.api.capability.SupportsRollback;
 import org.devlive.pipeforge.api.row.TableId;
 import org.devlive.pipeforge.api.serialization.VersionedSerializer;
 import org.devlive.pipeforge.api.sink.MultiTableOptions;
@@ -38,7 +39,10 @@ import org.jspecify.annotations.Nullable;
  * statement and batches, in a pool of table writers ({@link MultiTableOptions}) that share the
  * task's one connection; a sink of many tables keeps no progress table.
  */
-public class JdbcSink implements Sink<Void, Void>, org.devlive.pipeforge.api.capability.DeclaresProgress {
+public class JdbcSink
+        implements Sink<Void, Void>,
+                org.devlive.pipeforge.api.capability.DeclaresProgress,
+                org.devlive.pipeforge.api.capability.SupportsRollback {
 
     private static final long serialVersionUID = 1L;
 
@@ -184,7 +188,31 @@ public class JdbcSink implements Sink<Void, Void>, org.devlive.pipeforge.api.cap
      *     input column the target lacks
      */
     Target target(Connection connection, CatalogTable input) throws SQLException {
+        return target(connection, input, null, null);
+    }
+
+    /**
+     * The insert of a run that rolls back with {@code mode}: into the run's staging table with
+     * {@code staging-swap} and {@code staging-append}, with the run's ID in {@link
+     * JdbcDialect#RUN_COLUMN} with {@code delete-by-run}; into the target otherwise.
+     */
+    Target target(
+            Connection connection, CatalogTable input, SupportsRollback.@Nullable Mode mode, @Nullable String runId)
+            throws SQLException {
         TableId table = targetOf(input.id());
+        if (runId != null
+                && (mode == SupportsRollback.Mode.STAGING_SWAP || mode == SupportsRollback.Mode.STAGING_APPEND)) {
+            table = staging(
+                    JdbcSchemas.describe(
+                                    connection,
+                                    dialect,
+                                    table,
+                                    config.connection().target())
+                            .physical(),
+                    runId);
+        }
+        boolean marked = runId != null && mode == SupportsRollback.Mode.DELETE_BY_RUN;
+        TableId written = table;
         JdbcSchemas.Described target = JdbcSchemas.describe(
                 connection, dialect, table, config.connection().target());
         List<String> columns = new ArrayList<>();
@@ -199,7 +227,7 @@ public class JdbcSink implements Sink<Void, Void>, org.devlive.pipeforge.api.cap
                             .filter(c -> c.name().equalsIgnoreCase(column.name()))
                             .findFirst())
                     .orElseThrow(() -> PipeForgeException.of(ErrorCode.COLUMN_NOT_FOUND)
-                            .param("table", table.toQualifiedName())
+                            .param("table", written.toQualifiedName())
                             .param("column", column.name())
                             .scope(ErrorScope.node(config.node()))
                             .build());
@@ -207,7 +235,185 @@ public class JdbcSink implements Sink<Void, Void>, org.devlive.pipeforge.api.cap
             natives.add(target.nativeOf(match.name()));
             charsets.add(declared.get(match.name()));
         }
-        return new Target(dialect.insertStatement(target.physical(), columns), input, natives, charsets);
+        if (marked) {
+            columns.add(JdbcDialect.RUN_COLUMN);
+        }
+        return new Target(
+                dialect.insertStatement(target.physical(), columns), input, natives, charsets, marked ? runId : null);
+    }
+
+    // ------------------------------------------------------------------ rollback
+
+    /** The staging table of run {@code runId} next to {@code target}: {@code <table>__pf_<12 hex of the run>}. */
+    static TableId staging(TableId target, String runId) {
+        String key = runId.replace("-", "").toLowerCase(java.util.Locale.ROOT);
+        key = key.substring(0, Math.min(12, key.length()));
+        return new TableId(target.catalog(), target.database(), target.schema(), target.table() + "__pf_" + key);
+    }
+
+    /** {@code target} renamed out of the way while staging takes its place. */
+    static TableId replaced(TableId target, String runId) {
+        TableId staging = staging(target, runId);
+        return new TableId(target.catalog(), target.database(), target.schema(), staging.table() + "_old");
+    }
+
+    @Override
+    public java.util.Set<SupportsRollback.Mode> supportedRollbackModes() {
+        return dialect.rollbackModes();
+    }
+
+    @FunctionalInterface
+    private interface TargetAction {
+        void run(Connection connection, CatalogTable input, TableId physical) throws SQLException;
+    }
+
+    /** Runs {@code action} on each target, on a connection that commits every statement. */
+    private void eachTarget(String operation, TargetAction action) throws SQLException {
+        try (Connection connection =
+                JdbcConnections.open(config.connection(), dialect, getClass().getClassLoader(), config.node())) {
+            connection.setAutoCommit(true);
+            for (Input input : inputs) {
+                CatalogTable table = input.catalogTable();
+                TableId target = targetOf(table.id());
+                TableId physical = exists(connection, target)
+                        ? JdbcSchemas.describe(
+                                        connection,
+                                        dialect,
+                                        target,
+                                        config.connection().target())
+                                .physical()
+                        : target;
+                action.run(connection, table, physical);
+            }
+        }
+    }
+
+    private boolean exists(Connection connection, TableId table) throws SQLException {
+        try {
+            JdbcSchemas.describe(connection, dialect, table, config.connection().target());
+            return true;
+        } catch (PipeForgeException e) {
+            if (e.code().equals(ErrorCode.TABLE_NOT_FOUND)) {
+                return false;
+            }
+            throw e;
+        }
+    }
+
+    private static void run(Connection connection, String sql) throws SQLException {
+        try (java.sql.Statement statement = connection.createStatement()) {
+            statement.execute(sql);
+        }
+    }
+
+    /**
+     * Gets the targets ready for run {@code runId}: an empty staging table like each target, or the
+     * run column; both only once, so that a run going on from a checkpoint keeps what it staged.
+     */
+    @Override
+    public void prepare(SupportsRollback.Mode mode, String runId) throws SQLException {
+        eachTarget("prepare", (connection, input, physical) -> {
+            if (mode == SupportsRollback.Mode.DELETE_BY_RUN) {
+                boolean marked = JdbcSchemas.describe(
+                                connection,
+                                dialect,
+                                physical,
+                                config.connection().target())
+                        .table()
+                        .columns()
+                        .stream()
+                        .anyMatch(c -> c.name().equalsIgnoreCase(JdbcDialect.RUN_COLUMN));
+                if (!marked) {
+                    run(connection, dialect.addRunColumn(physical));
+                }
+                return;
+            }
+            TableId staging = staging(physical, runId);
+            if (!exists(connection, staging)) {
+                run(connection, dialect.createStaging(staging, physical));
+            }
+        });
+    }
+
+    /**
+     * Makes what run {@code runId} wrote the targets': swaps each staging table in, or copies it
+     * into the target in one transaction; nothing for {@code delete-by-run}. A target without its
+     * staging table was finalized already.
+     */
+    @Override
+    public void finalizeSuccess(SupportsRollback.Mode mode, String runId) throws SQLException {
+        if (mode == SupportsRollback.Mode.DELETE_BY_RUN) {
+            return;
+        }
+        eachTarget("finalize", (connection, input, physical) -> {
+            TableId staging = staging(physical, runId);
+            if (!exists(connection, staging)) {
+                return;
+            }
+            connection.setAutoCommit(false);
+            try {
+                if (mode == SupportsRollback.Mode.STAGING_SWAP) {
+                    TableId old = replaced(physical, runId);
+                    for (String statement : dialect.swap(physical, staging, old)) {
+                        run(connection, statement);
+                    }
+                    connection.commit();
+                    connection.setAutoCommit(true);
+                    run(connection, dialect.dropTableIfExists(old));
+                } else {
+                    run(connection, dialect.copyRows(physical, staging, input.columnNames()));
+                    connection.commit();
+                    connection.setAutoCommit(true);
+                    run(connection, dialect.dropTableIfExists(staging));
+                }
+            } catch (SQLException e) {
+                connection.rollback();
+                throw e;
+            } finally {
+                connection.setAutoCommit(true);
+            }
+        });
+    }
+
+    /**
+     * Takes back what run {@code runId} wrote: drops each staging table, or deletes the run's rows in
+     * batches of 10,000. Doing it again does nothing.
+     */
+    @Override
+    public void rollback(SupportsRollback.Mode mode, String runId) throws SQLException {
+        eachTarget(
+                "roll back", (connection, input, physical) -> {
+                    if (mode != SupportsRollback.Mode.DELETE_BY_RUN) {
+                        run(connection, dialect.dropTableIfExists(staging(physical, runId)));
+                        return;
+                    }
+                    if (!exists(connection, physical)) {
+                        return;
+                    }
+                    boolean marked = JdbcSchemas.describe(
+                                    connection,
+                                    dialect,
+                                    physical,
+                                    config.connection().target())
+                            .table()
+                            .columns()
+                            .stream()
+                            .anyMatch(c -> c.name().equalsIgnoreCase(JdbcDialect.RUN_COLUMN));
+                    if (!marked) {
+                        return;
+                    }
+                    String delete = dialect.deleteRun(physical, 10_000);
+                    while (true) {
+                        int deleted;
+                        try (java.sql.PreparedStatement statement = connection.prepareStatement(delete)) {
+                            statement.setString(1, runId);
+                            deleted = statement.executeUpdate();
+                        }
+                        if (deleted < 10_000 || !delete.contains("10000")) {
+                            return;
+                        }
+                    }
+                });
     }
 
     /**
@@ -218,7 +424,12 @@ public class JdbcSink implements Sink<Void, Void>, org.devlive.pipeforge.api.cap
      * @param charsets the character set of each target column as the database names it, or {@code
      *     null} where the database keeps none per column
      */
-    record Target(String insert, CatalogTable input, List<JdbcColumn> natives, List<@Nullable String> charsets) {}
+    record Target(
+            String insert,
+            CatalogTable input,
+            List<JdbcColumn> natives,
+            List<@Nullable String> charsets,
+            @Nullable String runId) {}
 
     @Override
     public SinkWriter<Void, Void> createWriter(WriterContext context, List<Void> restored) {
@@ -230,14 +441,14 @@ public class JdbcSink implements Sink<Void, Void>, org.devlive.pipeforge.api.cap
 
     /** The writers keep a progress table as {@code resume.progress-table} says; never for many tables. */
     @Override
-    public Mode progressMode() {
+    public org.devlive.pipeforge.api.capability.DeclaresProgress.Mode progressMode() {
         if (inputs.size() > 1) {
-            return Mode.NEVER;
+            return org.devlive.pipeforge.api.capability.DeclaresProgress.Mode.NEVER;
         }
         return switch (config.progressTable()) {
-            case ON -> Mode.ALWAYS;
-            case AUTO -> Mode.IF_POSSIBLE;
-            case OFF -> Mode.NEVER;
+            case ON -> org.devlive.pipeforge.api.capability.DeclaresProgress.Mode.ALWAYS;
+            case AUTO -> org.devlive.pipeforge.api.capability.DeclaresProgress.Mode.IF_POSSIBLE;
+            case OFF -> org.devlive.pipeforge.api.capability.DeclaresProgress.Mode.NEVER;
         };
     }
 

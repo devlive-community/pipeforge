@@ -145,6 +145,38 @@ public final class PostgresDialect extends AbstractJdbcDialect {
                 table.catalog(), table.database(), table.schema(), partition));
     }
 
+    /** DDL is transactional: renaming both tables in one transaction swaps them; all three strategies. */
+    @Override
+    public java.util.Set<org.devlive.pipeforge.api.capability.SupportsRollback.Mode> rollbackModes() {
+        return java.util.EnumSet.of(
+                org.devlive.pipeforge.api.capability.SupportsRollback.Mode.STAGING_SWAP,
+                org.devlive.pipeforge.api.capability.SupportsRollback.Mode.STAGING_APPEND,
+                org.devlive.pipeforge.api.capability.SupportsRollback.Mode.DELETE_BY_RUN);
+    }
+
+    /** {@code LIKE ... INCLUDING ALL}: the columns, defaults, keys and indexes of the target. */
+    @Override
+    public String createStaging(
+            org.devlive.pipeforge.api.row.TableId staging, org.devlive.pipeforge.api.row.TableId target) {
+        return "CREATE TABLE " + quote(staging) + " (LIKE " + quote(target) + " INCLUDING ALL)";
+    }
+
+    @Override
+    public java.util.List<String> swap(
+            org.devlive.pipeforge.api.row.TableId target,
+            org.devlive.pipeforge.api.row.TableId staging,
+            org.devlive.pipeforge.api.row.TableId old) {
+        return java.util.List.of(
+                "ALTER TABLE " + quote(target) + " RENAME TO " + quote(old.table()),
+                "ALTER TABLE " + quote(staging) + " RENAME TO " + quote(target.table()));
+    }
+
+    @Override
+    public String deleteRun(org.devlive.pipeforge.api.row.TableId table, int limit) {
+        return "DELETE FROM " + quote(table) + " WHERE ctid IN (SELECT ctid FROM " + quote(table) + " WHERE "
+                + quote(RUN_COLUMN) + " = ? LIMIT " + limit + ")";
+    }
+
     /** text, bytea, json, jsonb and xml: values of up to 1GB. */
     @Override
     public boolean largeObject(org.devlive.pipeforge.connector.jdbc.JdbcColumn column) {
