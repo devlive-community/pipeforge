@@ -169,7 +169,7 @@ JobMaster 在日志中记录每一次决定：错误、它的类型，以及策�
 
 - 重启后的 Task 计数从零开始，因此运行的行数不包含它之前的尝试读写的行。
 - 超过两倍取消超时仍不响应取消的 Task 会被放弃，但它的线程可能仍在运行，与 Region 的新尝试同时写入。
-- 只有实现 `SupportsRollback` 的 Sink 才能回滚：JDBC Sink 与 testkit 的 Sink。回滚的状态体现在运行的状态变化中；专门的指标随后提供。
+- 只有实现 `SupportsRollback` 的 Sink 才能回滚：JDBC Sink 与 testkit 的 Sink。回滚的结果和耗时按尝试统计（`GET /api/v1/runs/{id}/attempts`），不按 Sink 统计。
 - `TRANSIENT` 是否匹配按错误码登记的类型判断，不考虑插件为某个错误指定的类型。
 
 ## 版本

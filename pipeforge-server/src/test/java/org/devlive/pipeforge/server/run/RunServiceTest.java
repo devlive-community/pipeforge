@@ -12,6 +12,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.zaxxer.hikari.HikariDataSource;
 import java.time.Instant;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Optional;
 import org.devlive.pipeforge.common.error.ErrorCode;
 import org.devlive.pipeforge.common.error.PipeForgeException;
@@ -133,6 +134,34 @@ class RunServiceTest {
         runs.insert("r3", "job", "yaml", null, now);
         new RunTracker(runs, unreachable, java.time.Clock.systemUTC(), properties(), JSON).poll();
         assertThat(runs.find("r3").orElseThrow().status()).isEqualTo(RunState.QUEUE);
+    }
+
+    @Test
+    void theRollbacksOfAnAttemptComeFromItsChangesOfState() {
+        java.util.function.BiFunction<Integer, String[], Runs.Transition> at = (second, change) -> new Runs.Transition(
+                Integer.parseInt(change[0]),
+                change[1].isEmpty() ? null : RunState.valueOf(change[1]),
+                RunState.valueOf(change[2]),
+                now.plusSeconds(second),
+                change[3]);
+        List<Runs.Transition> transitions = List.of(
+                at.apply(0, new String[] {"1", "", "QUEUE", "submitted"}),
+                at.apply(1, new String[] {"1", "QUEUE", "RUNNING", "reported by the master"}),
+                at.apply(2, new String[] {"1", "RUNNING", "ROLLING_BACK", "rolling back what the run wrote"}),
+                at.apply(5, new String[] {"1", "ROLLING_BACK", "FAILED", "rollback failed: PF-SINK-0004 down"}),
+                at.apply(9, new String[] {"1", "FAILED", "ROLLING_BACK", RunService.BY_HAND}),
+                at.apply(10, new String[] {"2", "QUEUE", "RUNNING", "other attempt"}));
+        assertThat(RunService.rollbacks(transitions, 1))
+                .containsExactly(
+                        new Runs.AttemptRollback(
+                                now.plusSeconds(2),
+                                now.plusSeconds(5),
+                                Runs.AttemptRollback.Result.FAILED,
+                                false,
+                                "PF-SINK-0004 down"),
+                        new Runs.AttemptRollback(
+                                now.plusSeconds(9), null, Runs.AttemptRollback.Result.IN_PROGRESS, true, null));
+        assertThat(RunService.rollbacks(transitions, 2)).isEmpty();
     }
 
     static ServerProperties properties() {

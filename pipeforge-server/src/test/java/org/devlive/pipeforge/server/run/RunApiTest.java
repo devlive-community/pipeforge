@@ -389,6 +389,13 @@ class RunApiTest {
         assertThat((String) JsonPath.read(detail, "$.run.error.message")).contains("the target is down");
         List<Integer> attempts = JsonPath.read(detail, "$.attempts[*].attempt");
         assertThat(attempts).as("not retried").hasSize(1);
+        String views = getJson("/api/v1/runs/" + id + "/attempts");
+        List<String> results = JsonPath.read(views, "$[0].rollbacks[*].result");
+        assertThat(results).containsExactly("SUCCEEDED", "SUCCEEDED");
+        List<Boolean> byHand = JsonPath.read(views, "$[0].rollbacks[*].byHand");
+        assertThat(byHand).containsExactly(false, true);
+        assertThat(((Number) JsonPath.read(views, "$[0].rollbackDurationMs")).longValue())
+                .isNotNegative();
 
         String kept = submit(job("kept", "rows: 50", "down"));
         await(kept, "FAILED");

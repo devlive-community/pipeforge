@@ -209,8 +209,9 @@ back to the enumerator and the checkpoint the tasks restore.
   its earlier attempt read and wrote.
 - A task that ignores its cancel for longer than twice the cancel timeout is given up, but its
   thread may still run while the region's new attempt writes.
-- Only sinks that implement `SupportsRollback` roll back: the JDBC sinks and the testkit sinks. The
-  rollback state is shown as the run's transitions; its own metrics come later.
+- Only sinks that implement `SupportsRollback` roll back: the JDBC sinks and the testkit sinks.
+  The rollbacks of an attempt, with their results and durations, are counted per attempt
+  (`GET /api/v1/runs/{id}/attempts`), not per sink.
 - Whether `TRANSIENT` matches is decided by the error code's registered kind, not by a kind a plugin
   set for one error.
 

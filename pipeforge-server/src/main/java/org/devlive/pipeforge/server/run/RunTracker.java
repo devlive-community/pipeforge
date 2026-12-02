@@ -42,6 +42,12 @@ public class RunTracker implements SmartLifecycle {
     /** How long a submission may take to reach the master: more than the submit call's timeout. */
     static final Duration SUBMIT_GRACE = Duration.ofSeconds(30);
 
+    /** The reason of the change that ends a rollback that succeeded. */
+    static final String ROLLED_BACK = "rolled back";
+
+    /** The start of the reason of the change that ends a rollback that failed; the error follows. */
+    static final String ROLLBACK_FAILED = "rollback failed: ";
+
     private final RunRepository runs;
     private final MasterClient master;
     private final Clock clock;
@@ -167,12 +173,12 @@ public class RunTracker implements SmartLifecycle {
                 String reason = now.error() != null ? now.error().code() : "reported by the master";
                 if (now.state().isTerminal() && now.rollback() != null) {
                     reason = "FAILED".equals(now.rollback())
-                            ? "rollback failed: "
+                            ? ROLLBACK_FAILED
                                     + (now.rollbackError() == null
                                             ? "see the master's log"
                                             : now.rollbackError().code() + " "
                                                     + now.rollbackError().message())
-                            : "rolled back";
+                            : ROLLED_BACK;
                 }
                 // a run that rolled back keeps the error it failed with, as the server has it
                 Runs.RunError error =

@@ -48,6 +48,8 @@ export type CheckpointTask = Schemas["CheckpointTask"];
 export type TableSchema = Schemas["TableSchema"];
 export type SchemaColumn = Schemas["SchemaColumn"];
 export type RunAttempt = Schemas["AttemptView"];
+export type AttemptRollback = Schemas["AttemptRollback"];
+export type LeftoverSweep = Schemas["Sweep"];
 export type PreviewRequest = Schemas["PreviewRequest"];
 export type PreviewResult = Schemas["PreviewResult"];
 
@@ -219,6 +221,10 @@ export function createClient(options: ClientOptions = {}) {
           body: from ? { from } : {},
         }),
       ),
+    rollbackRun: (id: string) =>
+      unwrap(raw.POST("/api/v1/runs/{id}/rollback", { params: { path: { id } } })),
+    getLeftovers: () => unwrap(raw.GET("/api/v1/leftovers", {})),
+    sweepLeftovers: () => unwrap(raw.POST("/api/v1/leftovers/sweep", {})),
     listRunCheckpoints: (id: string) =>
       unwrap(
         raw.GET("/api/v1/runs/{id}/checkpoints", { params: { path: { id } } }),

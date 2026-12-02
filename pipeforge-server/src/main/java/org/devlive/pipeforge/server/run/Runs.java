@@ -165,6 +165,9 @@ public final class Runs {
      * @param retryAt when the next attempt starts, while the run waits in {@code RETRY_WAIT}
      * @param rowsRead the rows the attempt read, from its last metrics sample; {@code null} without
      * @param elapsedMs how long the attempt has been running, from its last metrics sample
+     * @param rollbacks the rollbacks of what the attempt wrote, oldest first; one more for each
+     *     rollback asked for by hand
+     * @param rollbackDurationMs how long its rollbacks took together, those still going to now
      */
     public record AttemptView(
             int attempt,
@@ -177,7 +180,28 @@ public final class Runs {
             @Nullable Long rowsRead,
             @Nullable Long rowsWritten,
             @Nullable Long rowsDirty,
-            @Nullable Long elapsedMs) {}
+            @Nullable Long elapsedMs,
+            List<AttemptRollback> rollbacks,
+            long rollbackDurationMs) {}
+
+    /**
+     * A rollback of what an attempt wrote (failure handling design, section 4.5).
+     *
+     * @param startedAt when the run moved to {@code ROLLING_BACK}
+     * @param endedAt when it left it; {@code null} while it rolls back
+     * @param byHand whether it was asked for by hand ({@code POST /api/v1/runs/{id}/rollback})
+     * @param error why it failed ({@code PF-SINK-0004} and the sinks' errors); {@code null} otherwise
+     */
+    public record AttemptRollback(
+            Instant startedAt, @Nullable Instant endedAt, Result result, boolean byHand, @Nullable String error) {
+
+        /** How a rollback ended. */
+        public enum Result {
+            IN_PROGRESS,
+            SUCCEEDED,
+            FAILED
+        }
+    }
 
     /**
      * A page of runs, newest first.

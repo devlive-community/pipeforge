@@ -709,6 +709,16 @@ export interface components {
             /** @enum {string} */
             status?: "QUEUE" | "RUNNING" | "SUCCESS" | "FAILED" | "CANCELLING" | "CANCELLED" | "TIMEOUT" | "RETRY_WAIT" | "PAUSING" | "PAUSED" | "ROLLING_BACK";
         };
+        AttemptRollback: {
+            byHand?: boolean;
+            /** Format: date-time */
+            endedAt?: string;
+            error?: string;
+            /** @enum {string} */
+            result?: "IN_PROGRESS" | "SUCCEEDED" | "FAILED";
+            /** Format: date-time */
+            startedAt?: string;
+        };
         AttemptView: {
             /** Format: int32 */
             attempt?: number;
@@ -720,6 +730,9 @@ export interface components {
             restorePath?: string;
             /** Format: date-time */
             retryAt?: string;
+            /** Format: int64 */
+            rollbackDurationMs?: number;
+            rollbacks?: components["schemas"]["AttemptRollback"][];
             /** Format: int64 */
             rowsDirty?: number;
             /** Format: int64 */

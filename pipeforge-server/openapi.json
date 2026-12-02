@@ -2389,6 +2389,29 @@
           }
         }
       },
+      "AttemptRollback" : {
+        "type" : "object",
+        "properties" : {
+          "byHand" : {
+            "type" : "boolean"
+          },
+          "endedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "error" : {
+            "type" : "string"
+          },
+          "result" : {
+            "type" : "string",
+            "enum" : [ "IN_PROGRESS", "SUCCEEDED", "FAILED" ]
+          },
+          "startedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
       "AttemptView" : {
         "type" : "object",
         "properties" : {
@@ -2413,6 +2436,16 @@
           "retryAt" : {
             "type" : "string",
             "format" : "date-time"
+          },
+          "rollbackDurationMs" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "rollbacks" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/AttemptRollback"
+            }
           },
           "rowsDirty" : {
             "type" : "integer",

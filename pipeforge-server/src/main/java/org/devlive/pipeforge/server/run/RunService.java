@@ -30,6 +30,9 @@ public class RunService {
 
     private static final Logger LOG = LoggerFactory.getLogger(RunService.class);
 
+    /** The reason of the change to ROLLING_BACK of a rollback asked for by hand. */
+    static final String BY_HAND = "rolled back by hand";
+
     private final JobPlanning planning;
     private final RunRepository runs;
     private final MasterClient master;
@@ -139,9 +142,47 @@ public class RunService {
                             sample == null ? null : sample.rowsRead(),
                             sample == null ? null : sample.rowsWritten(),
                             sample == null ? null : sample.rowsDirty(),
-                            sample == null ? null : sample.elapsedMs());
+                            sample == null ? null : sample.elapsedMs(),
+                            rollbacks(detail.transitions(), a.attempt()),
+                            rollbacks(detail.transitions(), a.attempt()).stream()
+                                    .mapToLong(r -> java.time.Duration.between(
+                                                    r.startedAt(), r.endedAt() == null ? clock.instant() : r.endedAt())
+                                            .toMillis())
+                                    .sum());
                 })
                 .toList();
+    }
+
+    /**
+     * The rollbacks of attempt {@code attempt}, oldest first, from the run's changes of state: each
+     * begins with a change to {@code ROLLING_BACK} and ends with the next change from it.
+     */
+    static java.util.List<Runs.AttemptRollback> rollbacks(java.util.List<Runs.Transition> transitions, int attempt) {
+        java.util.List<Runs.AttemptRollback> rollbacks = new java.util.ArrayList<>();
+        Runs.Transition began = null;
+        for (Runs.Transition change : transitions) {
+            if (change.attempt() != attempt) {
+                continue;
+            }
+            if (change.to() == RunState.ROLLING_BACK && change.from() != RunState.ROLLING_BACK) {
+                began = change;
+            } else if (began != null && change.from() == RunState.ROLLING_BACK) {
+                String reason = change.reason() == null ? "" : change.reason();
+                boolean failed = reason.startsWith(RunTracker.ROLLBACK_FAILED);
+                rollbacks.add(new Runs.AttemptRollback(
+                        began.at(),
+                        change.at(),
+                        failed ? Runs.AttemptRollback.Result.FAILED : Runs.AttemptRollback.Result.SUCCEEDED,
+                        BY_HAND.equals(began.reason()),
+                        failed ? reason.substring(RunTracker.ROLLBACK_FAILED.length()) : null));
+                began = null;
+            }
+        }
+        if (began != null) {
+            rollbacks.add(new Runs.AttemptRollback(
+                    began.at(), null, Runs.AttemptRollback.Result.IN_PROGRESS, BY_HAND.equals(began.reason()), null));
+        }
+        return java.util.List.copyOf(rollbacks);
     }
 
     /**
@@ -489,7 +530,7 @@ public class RunService {
                 run.status(),
                 run.error());
         runs.transition(
-                id, run.status(), RunState.ROLLING_BACK, clock.instant(), null, run.error(), "rolled back by hand");
+                id, run.status(), RunState.ROLLING_BACK, clock.instant(), null, run.error(), RunService.BY_HAND);
         LOG.info("Run {} of job {} rolls back by hand", id, run.job());
         return run(id);
     }

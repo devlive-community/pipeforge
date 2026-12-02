@@ -144,7 +144,7 @@ QUEUE → RUNNING → SUCCESS | FAILED | TIMEOUT
 | `POST /api/v1/runs/{id}/pause` | 用 savepoint 停止运行中的运行（HTTP 202）：它立即进入 `PAUSING`，Sink 提交完成后进入 `PAUSED`，不再占用 Slot。savepoint 失败时运行继续读取并回到 `RUNNING` |
 | `POST /api/v1/runs/{id}/resume` | 从暂停时的 savepoint 重新启动已暂停的运行，仍是同一次尝试；它进入 `QUEUE` |
 | `GET /api/v1/runs/{id}/schemas` | 运行开始时每张源表和目标表的 Schema，源表在前：节点、方向、表、在作业的 [Schema 注册表](../concepts/type-mapping#schema-注册表)中的版本、指纹、该版本由哪次运行在何时登记、列、主键和分区列 |
-| `GET /api/v1/runs/{id}/attempts` | 运行的各次尝试，从旧到新：开始、结束、错误、每次尝试从哪个 checkpoint 开始、按最近一次指标采样的读取、写入和脏数据行数，以及运行在 `RETRY_WAIT` 中等待时下一次尝试的开始时间 |
+| `GET /api/v1/runs/{id}/attempts` | 运行的各次尝试，从旧到新：开始、结束、错误、每次尝试从哪个 checkpoint 开始、按最近一次指标采样的读取、写入和脏数据行数，以及运行在 `RETRY_WAIT` 中等待时下一次尝试的开始时间；它的 `rollbacks`（开始、结束、`IN_PROGRESS`、`SUCCEEDED` 或带错误的 `FAILED`，以及是否手动发起）和 `rollbackDurationMs`（各次回滚的总耗时） |
 
 运行不在运行中时，savepoint 和暂停请求返回 HTTP 400；只有已暂停的运行才能继续。暂停的时间不计入 `env.timeout.run`。主 Master 切换时，
 已暂停的运行保持暂停；请在新的主 Master 上继续它。暂停最多等待 savepoint 15 分钟。
