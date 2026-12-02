@@ -30,6 +30,7 @@
         <module>connector-console</module>
         <module>connector-blackhole</module>
         <module>transform-field-mapper</module>
+        <module>transform-filter</module>
     </modules>
 
     <!--

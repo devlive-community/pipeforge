@@ -1,0 +1,169 @@
+---
+title: 过滤
+description: 保留满足条件的行，可以为所有表写一个条件，也可以为每张表单独写条件。
+order: 30
+template: plugin
+---
+
+## 简介
+
+过滤（`type: filter`）保留[表达式语言](../../concepts/expressions)条件为 `TRUE` 的行，丢弃其余的行。条件为 `FALSE`
+或 `NULL` 的行不会通过。`condition` 作用于所有表；`per-table` 为个别表单独指定条件，`others` 决定没有条件的表如何处理。
+
+适用于只加载表的一部分（例如已支付的订单或某个租户的行）、排除测试行或已删除的行，以及在多个作业之间拆分工作。
+表结构原样通过：过滤不修改列（那是[字段映射](./field-mapper)的工作），也不保存状态。
+
+## 能力
+
+<PluginCapabilities plugin="filter" component="transform" />
+
+## 已验证版本
+
+<PluginVersions plugin="filter" />
+
+## 快速开始
+
+只保留 fake Source 中金额大于 50 的行：
+
+```yaml
+version: 1
+name: filter-demo
+source:
+  - { id: src, type: fake }
+transform:
+  - { id: keep, type: filter, condition: "amount > 50" }
+sink:
+  - { id: out, type: console }
+```
+
+`explain` 会随节点显示条件；无法解析、引用了表中不存在的列或者不是 `BOOLEAN` 的条件，会在读取任何数据之前报告。
+
+## 前置条件
+
+无：插件随发行包提供，不依赖外部系统。
+
+## 数据源配置
+
+过滤不连接任何系统，因此没有数据源、原生配置和配置文件。
+
+## 节点选项
+
+<PluginOptions plugin="filter" component="transform" />
+
+## 原生配置项目录
+
+<PluginNativeOptions plugin="filter" />
+
+## 类型映射
+
+<PluginTypeMapping plugin="filter" />
+
+## 分片与并行
+
+过滤与前一个节点运行在同一个 Task 中，并行度相同，逐行处理、不保存状态。每个并行实例在启动时编译一次条件。
+
+## 一致性语义
+
+一行是否通过只取决于这一行和条件，除非条件使用了 `NOW()`、`RAND()` 这类不确定的函数；因此重试的运行会通过相同的行。
+CDC Source 的每一行都单独判断：一次更新使行不再满足条件时，它的 `UPDATE_BEFORE` 通过而 `UPDATE_AFTER` 不通过，
+因此把 `UPDATE_BEFORE` 当作撤回处理的 Sink 会删除这一行。
+
+## 示例
+
+### 金额达到一定数额的已支付订单
+
+```yaml
+version: 1
+name: paid-orders
+source:
+  - id: orders
+    type: fake
+    table: shop.orders
+    columns:
+      - id INT64 NOT NULL
+      - status STRING
+      - amount DECIMAL(10, 2)
+      - created_at TIMESTAMP(3)
+    primary-key: [id]
+transform:
+  - id: paid
+    type: filter
+    condition: "status = 'PAID' AND amount >= 100 AND created_at >= TIMESTAMP '2026-01-01 00:00:00'"
+sink:
+  - { id: out, type: console }
+```
+
+状态或金额为 `NULL` 的行会被丢弃：对它们来说条件的结果是 `NULL`，而不是 `TRUE`。
+
+### 每张表一个条件
+
+```yaml
+version: 1
+name: active-rows
+source:
+  - id: shop
+    type: fake
+    tables: [shop.orders, shop.users]
+transform:
+  - id: active
+    type: filter
+    per-table:
+      shop.orders: "amount > 0"
+      shop.users: "name IS NOT NULL"
+    others: drop
+sink:
+  - { id: out, type: console }
+```
+
+每张表用自己的条件判断。设置 `others: drop` 时，`per-table` 中没有列出的表的行会被丢弃；默认会通过。
+与 `per-table` 同时写的 `condition` 作用于 `per-table` 没有列出的表。
+
+### 按表名和元数据写条件
+
+```yaml
+version: 1
+name: one-tenant
+source:
+  - id: shards
+    type: fake
+    tables: [shop.orders_0, shop.orders_1, shop.orders_2]
+transform:
+  - id: tenant
+    type: filter
+    condition: "$table <> 'orders_2' AND MOD(id, 2) = 0"
+sink:
+  - { id: out, type: console }
+```
+
+条件中可以使用 `$table`、`$db` 等[元数据伪列](../../reference/expression-syntax#标识符)，一个条件就能对不同的表区别处理。
+
+## 指标
+
+过滤上报标准的 Transform 指标：节点的输入行数和输出行数；两者之差计入节点和运行的 `rowsFiltered`。
+它占 Task 时间的比例（`selfTimeRatio`）可以帮助发现代价高的条件，例如每行执行很多正则表达式。
+
+## 性能与调优
+
+- 每个并行实例只把条件编译成字节码一次；`AND` 和 `OR` 在结果确定后立即停止计算。
+- 把过滤放在紧跟 Source 的位置，被丢弃的行就不会给下游带来开销。
+
+## 错误码与排障
+
+| 错误 | 原因与处理 |
+|---|---|
+| `PF-CONF-0002` … `give a condition, or conditions in per-table` | 节点既没有 `condition` 也没有 `per-table` |
+| `PF-CONF-0002` … `the condition of shop.orders must be BOOLEAN, but amount * 2 is DECIMAL(…)` | 条件计算出的是一个值；需要比较它，例如 `amount * 2 > 100` |
+| `PF-CONF-0002` … `per-table: shop.order is not an input table; did you mean 'shop.orders'?` | `per-table` 的键不是输入表的限定名 |
+| `PF-PLAN-0007` | 条件无法解析，或引用了表中不存在的列；消息中给出行号和列号 |
+| `PF-DATA-0006` | 条件在某一行上执行失败，例如除以零；用 `NULLIF`、`TRY_CAST` 保护，或设置 `on-error` |
+| `PF-PLAN-0002` … `after the schema change the condition no longer holds` | Source 删除、重命名了条件读取的列或修改了它的类型；修改条件后重新启动 |
+
+## 已知限制
+
+- 条件不能参考其他行（去重、窗口）或其他表（关联）。
+- CDC Source 的每一行都单独判断；一次更新使行开始满足条件时，只有它的 `UPDATE_AFTER` 通过。
+- 条件暂时还不会下推到 Source：Source 读取所有行，再由过滤丢弃。
+
+## 变更记录
+
+<PluginChangelog plugin="filter" />

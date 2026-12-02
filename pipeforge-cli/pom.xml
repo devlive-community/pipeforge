@@ -124,6 +124,13 @@
             <type>zip</type>
             <scope>provided</scope>
         </dependency>
+        <dependency>
+            <groupId>org.devlive.pipeforge</groupId>
+            <artifactId>transform-filter</artifactId>
+            <version>${project.version}</version>
+            <type>zip</type>
+            <scope>provided</scope>
+        </dependency>
         <!-- A sink with save modes for the schema commands; copied apart so that the other tests see four plugins. -->
         <dependency>
             <groupId>org.devlive.pipeforge</groupId>

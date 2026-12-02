@@ -1,0 +1,73 @@
+{
+  "format" : 1,
+  "id" : "filter",
+  "name" : "Filter",
+  "version" : "0.1.0-SNAPSHOT",
+  "apiVersion" : "0.x",
+  "vendor" : "PipeForge",
+  "license" : "MIT",
+  "description" : "Keeps the rows for which a condition in the expression language holds, with conditions per table.",
+  "drivers" : [ ],
+  "components" : [ {
+    "type" : "transform",
+    "identifier" : "filter",
+    "factory" : "org.devlive.pipeforge.transform.filter.FilterFactory",
+    "capabilities" : [ ],
+    "options" : [ {
+      "key" : "condition",
+      "type" : "string",
+      "requirement" : "optional",
+      "default" : null,
+      "description" : "A BOOLEAN expression over the columns of a row; rows for which it is TRUE pass, rows for which it is FALSE or NULL are dropped. It applies to every table that per-table does not name.",
+      "group" : "conditions",
+      "min" : null,
+      "max" : null,
+      "values" : [ ],
+      "sensitive" : false,
+      "deprecatedKeys" : [ ],
+      "since" : null
+    }, {
+      "key" : "per-table",
+      "type" : "map",
+      "requirement" : "optional",
+      "default" : null,
+      "description" : "Conditions for single tables, by qualified name, e.g. {\"shop.orders\": \"amount > 0\"}; they replace condition for that table.",
+      "group" : "conditions",
+      "min" : null,
+      "max" : null,
+      "values" : [ ],
+      "sensitive" : false,
+      "deprecatedKeys" : [ ],
+      "since" : null
+    }, {
+      "key" : "others",
+      "type" : "enum",
+      "requirement" : "optional",
+      "default" : "KEEP",
+      "description" : "Rows of tables that per-table does not name, when there is no condition: keep them or drop them.",
+      "group" : "conditions",
+      "min" : null,
+      "max" : null,
+      "values" : [ "KEEP", "DROP" ],
+      "sensitive" : false,
+      "deprecatedKeys" : [ ],
+      "since" : null
+    }, {
+      "key" : "on-error",
+      "type" : "enum",
+      "requirement" : "optional",
+      "default" : "DIRTY",
+      "description" : "When a condition fails on a row: dirty (a bad row), null (the condition is NULL and the row is dropped) or fail (the job fails).",
+      "group" : "errors",
+      "min" : null,
+      "max" : null,
+      "values" : [ "DIRTY", "NULL", "FAIL" ],
+      "sensitive" : false,
+      "deprecatedKeys" : [ ],
+      "since" : null
+    } ],
+    "exclusive" : [ ],
+    "conditions" : [ ],
+    "nativeNamespaces" : [ ]
+  } ]
+}

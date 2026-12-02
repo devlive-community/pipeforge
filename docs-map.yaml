@@ -132,6 +132,8 @@
   docs: ["plugins/sink/blackhole"]
 - paths: ["pipeforge-connectors/transform-field-mapper/**"]
   docs: ["plugins/transform/field-mapper", "reference/mapping"]
+- paths: ["pipeforge-connectors/transform-filter/**"]
+  docs: ["plugins/transform/filter"]
 - paths: ["pipeforge-server/**"]
   docs: ["operations/server"]
 - paths: ["pipeforge-server/src/main/java/org/devlive/pipeforge/server/metastore/**", "pipeforge-server/src/main/resources/db/**", "pipeforge-server/metastore-scripts.sha256"]

@@ -1,0 +1,15 @@
+#
+# Copyright (c) 2026 devlive-community/pipeforge
+#
+# Licensed under the MIT License. See the LICENSE file in the
+# project root for full license text.
+#
+id: filter
+name: Filter
+version: 0.1.0-SNAPSHOT
+api-version: "0.x"
+vendor: PipeForge
+license: MIT
+description: Keeps the rows for which a condition in the expression language holds, with conditions per table.
+provides:
+  - { type: transform, identifier: filter, class: org.devlive.pipeforge.transform.filter.FilterFactory }

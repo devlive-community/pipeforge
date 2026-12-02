@@ -1,0 +1,184 @@
+---
+title: Filter
+description: Keep the rows for which a condition holds, with a condition for every table or one per table.
+order: 30
+template: plugin
+---
+
+## Introduction
+
+The filter (`type: filter`) keeps the rows for which a condition in the
+[expression language](../../concepts/expressions) is `TRUE` and drops the rest. A row for which the
+condition is `FALSE` or `NULL` does not pass. One `condition` applies to every table; `per-table`
+gives single tables a condition of their own, and `others` decides what happens to the tables
+without one.
+
+Use it to load only part of a table, such as the paid orders or the rows of one tenant, to leave out
+test or deleted rows, or to split work between jobs. The tables pass unchanged: the filter does not
+change columns (that is the [field mapper](./field-mapper)), and it keeps no state.
+
+## Capabilities
+
+<PluginCapabilities plugin="filter" component="transform" />
+
+## Verified versions
+
+<PluginVersions plugin="filter" />
+
+## Quick start
+
+Keep the rows of the fake source whose amount is above 50:
+
+```yaml
+version: 1
+name: filter-demo
+source:
+  - { id: src, type: fake }
+transform:
+  - { id: keep, type: filter, condition: "amount > 50" }
+sink:
+  - { id: out, type: console }
+```
+
+`explain` shows the condition with the node; a condition that does not parse, names a column the
+table does not have or is not `BOOLEAN` is reported before any data is read.
+
+## Prerequisites
+
+None: the plugin is part of the distribution and needs no external system.
+
+## Data source configuration
+
+The filter connects to nothing, so it has no data source, native configuration or configuration
+files.
+
+## Node options
+
+<PluginOptions plugin="filter" component="transform" />
+
+## Native options
+
+<PluginNativeOptions plugin="filter" />
+
+## Type mapping
+
+<PluginTypeMapping plugin="filter" />
+
+## Splits and parallelism
+
+The filter runs in the same task as the node before it, at its parallelism, one row at a time and
+without state. Every parallel instance compiles its conditions once when it starts.
+
+## Consistency
+
+Whether a row passes depends only on the row and the condition, unless the condition uses a function
+that is not deterministic such as `NOW()` or `RAND()`; a retried run then passes the same rows. Every
+row of a CDC source is tested on its own: when an update moves a row out of the condition, its
+`UPDATE_BEFORE` passes and its `UPDATE_AFTER` does not, so a sink that applies `UPDATE_BEFORE` as a
+retraction removes the row.
+
+## Examples
+
+### Paid orders above an amount
+
+```yaml
+version: 1
+name: paid-orders
+source:
+  - id: orders
+    type: fake
+    table: shop.orders
+    columns:
+      - id INT64 NOT NULL
+      - status STRING
+      - amount DECIMAL(10, 2)
+      - created_at TIMESTAMP(3)
+    primary-key: [id]
+transform:
+  - id: paid
+    type: filter
+    condition: "status = 'PAID' AND amount >= 100 AND created_at >= TIMESTAMP '2026-01-01 00:00:00'"
+sink:
+  - { id: out, type: console }
+```
+
+A row with a `NULL` status or amount is dropped: the condition is `NULL` for it, not `TRUE`.
+
+### A condition per table
+
+```yaml
+version: 1
+name: active-rows
+source:
+  - id: shop
+    type: fake
+    tables: [shop.orders, shop.users]
+transform:
+  - id: active
+    type: filter
+    per-table:
+      shop.orders: "amount > 0"
+      shop.users: "name IS NOT NULL"
+    others: drop
+sink:
+  - { id: out, type: console }
+```
+
+Each table is tested with its own condition. With `others: drop`, the rows of a table that
+`per-table` does not name are dropped; by default they pass. A `condition` next to `per-table`
+applies to every table that `per-table` does not name.
+
+### Conditions over table names and metadata
+
+```yaml
+version: 1
+name: one-tenant
+source:
+  - id: shards
+    type: fake
+    tables: [shop.orders_0, shop.orders_1, shop.orders_2]
+transform:
+  - id: tenant
+    type: filter
+    condition: "$table <> 'orders_2' AND MOD(id, 2) = 0"
+sink:
+  - { id: out, type: console }
+```
+
+`$table`, `$db` and the other [metadata columns](../../reference/expression-syntax#identifiers) can
+be part of a condition, so one condition can treat tables differently.
+
+## Metrics
+
+The filter reports the standard transform metrics: rows in and out of the node; the difference is
+counted as `rowsFiltered` of the node and the run. Its share of the task's time
+(`selfTimeRatio`) points at expensive conditions, for example many regular expressions per row.
+
+## Performance and tuning
+
+- Conditions are compiled to bytecode once per parallel instance; `AND` and `OR` stop as soon as the
+  result is known.
+- Put a filter right after the source so that dropped rows cost nothing downstream.
+
+## Errors and troubleshooting
+
+| Error | Cause and fix |
+|---|---|
+| `PF-CONF-0002` … `give a condition, or conditions in per-table` | The node has neither `condition` nor `per-table` |
+| `PF-CONF-0002` … `the condition of shop.orders must be BOOLEAN, but amount * 2 is DECIMAL(…)` | The condition computes a value; compare it, e.g. `amount * 2 > 100` |
+| `PF-CONF-0002` … `per-table: shop.order is not an input table; did you mean 'shop.orders'?` | A key of `per-table` that is not the qualified name of an input table |
+| `PF-PLAN-0007` | The condition does not parse or names a column the table does not have; the message gives the line and column |
+| `PF-DATA-0006` | The condition failed on a row, such as a division by zero; guard it (`NULLIF`, `TRY_CAST`) or set `on-error` |
+| `PF-PLAN-0002` … `after the schema change the condition no longer holds` | The source dropped, renamed or retyped a column the condition reads; update the condition and restart |
+
+## Known limitations
+
+- A condition cannot look at other rows (deduplication, windows) or other tables (joins).
+- Every row of a CDC source is tested on its own; an update that moves a row into the condition
+  passes only its `UPDATE_AFTER`.
+- Conditions are not yet pushed down to sources: the source reads every row and the filter drops
+  them.
+
+## Changelog
+
+<PluginChangelog plugin="filter" />
