@@ -1065,6 +1065,7 @@ export interface components {
             /** Format: int32 */
             parallelism?: number;
             plugin?: string;
+            pushedFilters?: components["schemas"]["PushedFilter"][];
             rollback?: components["schemas"]["Rollback"];
             saveModes?: components["schemas"]["SaveMode"][];
             type?: string;
@@ -1160,6 +1161,10 @@ export interface components {
             rows?: unknown[][];
             table?: string;
             truncated?: boolean;
+        };
+        PushedFilter: {
+            conditions?: string[];
+            table?: string;
         };
         ResumeRequest: {
             /** Format: int32 */

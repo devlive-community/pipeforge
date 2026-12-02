@@ -168,6 +168,7 @@ public final class PlanExplainer {
         }
         out.append('\n');
 
+        appendPushedFilters(out, plan);
         appendSaveModes(out, plan);
         appendRollbacks(out, plan);
 
@@ -179,6 +180,24 @@ public final class PlanExplainer {
             plan.warnings().forEach(w -> out.append("  - ").append(w).append('\n'));
         }
         return out.toString();
+    }
+
+    /** The section of the conditions sources apply, or nothing when no source applies one. */
+    private static void appendPushedFilters(StringBuilder out, JobPlan plan) {
+        if (plan.nodes().stream().allMatch(n -> n.pushedFilters().isEmpty())) {
+            return;
+        }
+        out.append("Pushed to sources (the filter still tests every row)\n");
+        Table pushed = new Table();
+        for (PlannedNode node : plan.nodes()) {
+            node.pushedFilters().forEach((table, filter) -> filter.applied()
+                    .forEach(part -> pushed.row(
+                            "  [" + node.id() + "]",
+                            table.toString(),
+                            org.devlive.pipeforge.core.plan.PushedFilter.text(part))));
+        }
+        pushed.appendTo(out);
+        out.append('\n');
     }
 
     private static void appendKey(StringBuilder out, CatalogTable table) {
@@ -369,7 +388,14 @@ public final class PlanExplainer {
                             ? null
                             : new ExplainDocument.Rollback(
                                     node.rollback().modeId(),
-                                    node.rollback().keepStaging().toString())));
+                                    node.rollback().keepStaging().toString()),
+                    node.pushedFilters().entrySet().stream()
+                            .map(e -> new ExplainDocument.PushedFilter(
+                                    e.getKey().toString(),
+                                    e.getValue().applied().stream()
+                                            .map(org.devlive.pipeforge.core.plan.PushedFilter::text)
+                                            .toList()))
+                            .toList()));
         }
         List<ExplainDocument.Edge> edges = Edges.of(plan.nodes()).stream()
                 .map(l ->

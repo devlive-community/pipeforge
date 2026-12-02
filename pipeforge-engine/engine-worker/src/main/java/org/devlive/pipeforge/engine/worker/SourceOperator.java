@@ -88,6 +88,10 @@ final class SourceOperator {
         Source<SourceSplit, ?> source = (Source<SourceSplit, ?>) call.call(
                 "create the source", () -> call.created(factory.createSource(NodeContext.of(node, job, expressions))));
         created = source;
+        call.call("offer the pushed filters", () -> {
+            org.devlive.pipeforge.core.plan.PushedFilter.offer(source, node, job.timeZone());
+            return null;
+        });
         splitSerializer = call.call("get the split serializer", source::splitSerializer);
         SourceReader<SourceSplit> opened = call.call("create the reader", () -> source.createReader(context));
         reader = opened;

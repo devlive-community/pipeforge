@@ -41,6 +41,8 @@ import org.jspecify.annotations.Nullable;
  * @param saveModes what a sink with save modes runs before its first write, one plan per target
  *     table; empty for other nodes
  * @param rollback how a sink takes back what a failed run wrote, or {@code null} when it keeps it
+ * @param pushedFilters the conditions of the filter after a source that the source applies, by
+ *     table; empty for other nodes
  */
 public record PlannedNode(
         String id,
@@ -59,7 +61,8 @@ public record PlannedNode(
         Map<String, InputPartition> partitions,
         boolean chain,
         List<SupportsSaveMode.Plan> saveModes,
-        @Nullable SinkRollback rollback) {
+        @Nullable SinkRollback rollback,
+        Map<org.devlive.pipeforge.api.row.TableId, PushedFilter> pushedFilters) {
 
     public PlannedNode {
         Objects.requireNonNull(id, "id");
@@ -69,6 +72,70 @@ public record PlannedNode(
         outputTables = List.copyOf(outputTables);
         partitions = Collections.unmodifiableMap(new LinkedHashMap<>(partitions));
         saveModes = List.copyOf(saveModes);
+        pushedFilters = Collections.unmodifiableMap(new LinkedHashMap<>(pushedFilters));
+    }
+
+    /** A node whose source applies no condition of a filter. */
+    public PlannedNode(
+            String id,
+            NodeKind kind,
+            String type,
+            String plugin,
+            List<String> inputs,
+            boolean inputsImplied,
+            int parallelism,
+            @Nullable Boundedness boundedness,
+            ReadonlyConfig config,
+            List<PlannedOption> options,
+            List<CatalogTable> inputTables,
+            List<CatalogTable> outputTables,
+            Component component,
+            Map<String, InputPartition> partitions,
+            boolean chain,
+            List<SupportsSaveMode.Plan> saveModes,
+            @Nullable SinkRollback rollback) {
+        this(
+                id,
+                kind,
+                type,
+                plugin,
+                inputs,
+                inputsImplied,
+                parallelism,
+                boundedness,
+                config,
+                options,
+                inputTables,
+                outputTables,
+                component,
+                partitions,
+                chain,
+                saveModes,
+                rollback,
+                Map.of());
+    }
+
+    /** This node with the conditions its source applies. */
+    public PlannedNode withPushedFilters(Map<org.devlive.pipeforge.api.row.TableId, PushedFilter> filters) {
+        return new PlannedNode(
+                id,
+                kind,
+                type,
+                plugin,
+                inputs,
+                inputsImplied,
+                parallelism,
+                boundedness,
+                config,
+                options,
+                inputTables,
+                outputTables,
+                component,
+                partitions,
+                chain,
+                saveModes,
+                rollback,
+                filters);
     }
 
     /** A node that keeps what it wrote when its run fails. */

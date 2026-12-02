@@ -73,14 +73,28 @@ public record ExplainDocument(
             List<Table> outputTables,
             boolean chain,
             @JsonInclude(JsonInclude.Include.NON_EMPTY) List<SaveMode> saveModes,
-            @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable Rollback rollback) {
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable Rollback rollback,
+            @JsonInclude(JsonInclude.Include.NON_EMPTY) List<PushedFilter> pushedFilters) {
 
         public Node {
+            pushedFilters = List.copyOf(pushedFilters);
             inputs = List.copyOf(inputs);
             options = List.copyOf(options);
             inputTables = List.copyOf(inputTables);
             outputTables = List.copyOf(outputTables);
             saveModes = List.copyOf(saveModes);
+        }
+    }
+
+    /**
+     * The parts of the condition of a filter that a source applies to a table.
+     *
+     * @param table the qualified table name
+     * @param conditions the parts, in the syntax of the expression language
+     */
+    public record PushedFilter(String table, List<String> conditions) {
+        public PushedFilter {
+            conditions = List.copyOf(conditions);
         }
     }
 

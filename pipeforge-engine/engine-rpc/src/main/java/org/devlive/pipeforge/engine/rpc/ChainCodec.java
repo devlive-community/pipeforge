@@ -206,6 +206,10 @@ public final class ChainCodec {
         }
         node.inputTables().forEach(t -> builder.addInputTables(tables.id(t)));
         node.outputTables().forEach(t -> builder.addOutputTables(tables.id(t)));
+        node.pushedFilters().forEach((table, filter) -> node.outputTables().stream()
+                .filter(t -> t.id().equals(table))
+                .findFirst()
+                .ifPresent(t -> builder.putPushedFilters(tables.id(t), filter.condition())));
         return builder.build();
     }
 
@@ -358,7 +362,20 @@ public final class ChainCodec {
                 Map.of(),
                 true,
                 List.of(),
-                rollback(node.getRollbackMode()));
+                rollback(node.getRollbackMode()),
+                pushedFilters(node, tables));
+    }
+
+    /** The conditions the source applies; every instance offers their parts again before it reads. */
+    private static Map<org.devlive.pipeforge.api.row.TableId, org.devlive.pipeforge.core.plan.PushedFilter>
+            pushedFilters(NodeDescriptor node, Map<Integer, CatalogTable> tables) {
+        Map<org.devlive.pipeforge.api.row.TableId, org.devlive.pipeforge.core.plan.PushedFilter> filters =
+                new java.util.LinkedHashMap<>();
+        new java.util.TreeMap<>(node.getPushedFiltersMap()).forEach((id, condition) -> {
+            CatalogTable table = lookup(List.of(id), tables, node.getNodeId()).get(0);
+            filters.put(table.id(), new org.devlive.pipeforge.core.plan.PushedFilter(condition, List.of()));
+        });
+        return filters;
     }
 
     /** The rollback a worker needs: the mode its writers write for; how long staging stays is the master's. */

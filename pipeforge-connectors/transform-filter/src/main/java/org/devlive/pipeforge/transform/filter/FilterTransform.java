@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import org.devlive.pipeforge.api.capability.FiltersRows;
 import org.devlive.pipeforge.api.expression.ExpressionCompiler;
 import org.devlive.pipeforge.api.expression.ExpressionInfo;
 import org.devlive.pipeforge.api.expression.RowEvaluator;
@@ -41,8 +42,11 @@ import org.jspecify.annotations.Nullable;
  * applies {@code UPDATE_BEFORE} as a retraction removes the row. A schema change passes; one after
  * which a condition no longer type-checks, such as dropping a column it reads, fails with {@code
  * PF-PLAN-0002}.
+ *
+ * <p>A source right before the filter may apply the conditions too ({@link FiltersRows}); the
+ * filter tests every row all the same, so the result does not depend on how the source compares.
  */
-final class FilterTransform implements Transform {
+final class FilterTransform implements Transform, FiltersRows {
 
     private static final long serialVersionUID = 1L;
 
@@ -95,6 +99,12 @@ final class FilterTransform implements Transform {
                     "the condition of " + table.id().toQualifiedName() + " must be BOOLEAN, but " + condition + " is "
                             + info.type().nullable());
         }
+    }
+
+    /** The condition of {@code table}, which a source right before the filter may apply too. */
+    @Override
+    public @Nullable String condition(TableId table) {
+        return config.conditionOf(table);
     }
 
     @Override

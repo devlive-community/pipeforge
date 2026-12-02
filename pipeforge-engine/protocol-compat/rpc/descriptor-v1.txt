@@ -238,6 +238,7 @@ field pipeforge.rpc.v1.MetricsReport 3 timestamp_ms int64
 field pipeforge.rpc.v1.MetricsReport 4 metrics pipeforge.rpc.v1.TaskMetrics
 field pipeforge.rpc.v1.NodeDescriptor 1 node_id string
 field pipeforge.rpc.v1.NodeDescriptor 10 rollback_mode string
+field pipeforge.rpc.v1.NodeDescriptor 11 pushed_filters repeated pipeforge.rpc.v1.NodeDescriptor.PushedFiltersEntry
 field pipeforge.rpc.v1.NodeDescriptor 2 kind pipeforge.rpc.v1.NodeKind
 field pipeforge.rpc.v1.NodeDescriptor 3 component string
 field pipeforge.rpc.v1.NodeDescriptor 4 plugin pipeforge.rpc.v1.PluginRef
@@ -246,6 +247,8 @@ field pipeforge.rpc.v1.NodeDescriptor 6 bounded bool
 field pipeforge.rpc.v1.NodeDescriptor 7 options_json string
 field pipeforge.rpc.v1.NodeDescriptor 8 input_tables repeated int32
 field pipeforge.rpc.v1.NodeDescriptor 9 output_tables repeated int32
+field pipeforge.rpc.v1.NodeDescriptor.PushedFiltersEntry 1 key int32
+field pipeforge.rpc.v1.NodeDescriptor.PushedFiltersEntry 2 value string
 field pipeforge.rpc.v1.NodeMetrics 1 node_id string
 field pipeforge.rpc.v1.NodeMetrics 10 self_time_nanos int64
 field pipeforge.rpc.v1.NodeMetrics 11 reader_wait_nanos int64
@@ -588,6 +591,7 @@ message pipeforge.rpc.v1.LogChunk
 message pipeforge.rpc.v1.MetricsReport
 message pipeforge.rpc.v1.NoMoreSplits
 message pipeforge.rpc.v1.NodeDescriptor
+message pipeforge.rpc.v1.NodeDescriptor.PushedFiltersEntry
 message pipeforge.rpc.v1.NodeMetrics
 message pipeforge.rpc.v1.NodeMetrics.CountersEntry
 message pipeforge.rpc.v1.NodeRestore

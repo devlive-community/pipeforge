@@ -3396,6 +3396,12 @@
           "plugin" : {
             "type" : "string"
           },
+          "pushedFilters" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/PushedFilter"
+            }
+          },
           "rollback" : {
             "$ref" : "#/components/schemas/Rollback"
           },
@@ -3664,6 +3670,20 @@
           },
           "truncated" : {
             "type" : "boolean"
+          }
+        }
+      },
+      "PushedFilter" : {
+        "type" : "object",
+        "properties" : {
+          "conditions" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "table" : {
+            "type" : "string"
           }
         }
       },

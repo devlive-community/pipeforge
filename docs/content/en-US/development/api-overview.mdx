@@ -33,8 +33,8 @@ same plugin can therefore run on the PipeForge engine and, later, on Flink or Sp
 | `api.option` | `Option`, `Options`, `OptionRule`, `ReadonlyConfig`, `OptionViolation` |
 | `api.factory` | `Factory`, `SourceFactory`, `SinkFactory`, `TransformFactory`, `CatalogFactory`, `FactoryContext`, `JobContext` |
 | `api.serialization` | `VersionedSerializer` for splits, committables and state |
-| `api.capability` | Optional capabilities such as `SupportsFilterPushDown` and `SupportsUpsert` |
-| `api.expression` | `Predicate`, the filters handed to `SupportsFilterPushDown`; `ExpressionCompiler`, `RowEvaluator`, `ExpressionInfo` and `OnError`, the expression language for components |
+| `api.capability` | Optional capabilities such as `SupportsFilterPushDown`, `FiltersRows` and `SupportsUpsert` |
+| `api.expression` | `FilterExpression`, the typed conditions handed to `SupportsFilterPushDown`; `ExpressionCompiler`, `RowEvaluator`, `ExpressionInfo` and `OnError`, the expression language for components |
 | `api.function` | `@ScalarFunction`, `@Returns`, `@Param`, `FunctionContext` and `FunctionLifecycle`, the contract of functions |
 
 ## Sources

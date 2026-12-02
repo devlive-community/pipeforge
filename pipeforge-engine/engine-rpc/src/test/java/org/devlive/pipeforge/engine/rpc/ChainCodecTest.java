@@ -244,6 +244,35 @@ public class ChainCodecTest {
     }
 
     @Test
+    void theConditionsASourceAppliesTravelAsWritten() {
+        ChainDescriptor planned = sample();
+        List<PlannedNode> nodes = new java.util.ArrayList<>(planned.nodes());
+        nodes.set(
+                0,
+                nodes.get(0)
+                        .withPushedFilters(Map.of(
+                                USERS.id(),
+                                new org.devlive.pipeforge.core.plan.PushedFilter(
+                                        "amount > 10 AND name LIKE 'a%'",
+                                        List.of(new org.devlive.pipeforge.api.expression.FilterExpression.Column(
+                                                "amount", DataTypes.parse("DECIMAL(10, 2)")))))));
+        ChainDescriptor chain = decode(ChainCodec.encode(
+                        new ChainDescriptor(planned.vertexId(), planned.job(), nodes, planned.outputs()), RUN))
+                .chain();
+        assertThat(chain.nodes().get(0).pushedFilters())
+                .as("the condition; every instance offers its parts again")
+                .containsExactly(Map.entry(
+                        USERS.id(),
+                        new org.devlive.pipeforge.core.plan.PushedFilter("amount > 10 AND name LIKE 'a%'", List.of())));
+        assertThat(decode(ChainCodec.encode(planned, RUN))
+                        .chain()
+                        .nodes()
+                        .get(0)
+                        .pushedFilters())
+                .isEmpty();
+    }
+
+    @Test
     void sensitiveValuesTravelApart() {
         ChainCodec.Encoded encoded = ChainCodec.encode(sample(), RUN);
 

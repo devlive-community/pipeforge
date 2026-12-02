@@ -213,6 +213,18 @@ class FilterTransformTest {
     }
 
     @Test
+    void tellsThePlannerTheConditionOfEachTable() {
+        FilterTransform transform = new FilterTransform(
+                config(Map.of("condition", "amount > 1", "per-table", Map.of("shop.users", "age > 1"))), EXPRESSIONS);
+        assertThat(transform.condition(ORDERS)).isEqualTo("amount > 1");
+        assertThat(transform.condition(USERS)).isEqualTo("age > 1");
+        assertThat(new FilterTransform(config(Map.of("per-table", Map.of("shop.users", "age > 1"))), EXPRESSIONS)
+                        .condition(ORDERS))
+                .as("no condition: nothing to offer")
+                .isNull();
+    }
+
+    @Test
     void createdByTheFactoryWithTheOptionsOfTheNode() {
         FilterFactory factory = new FilterFactory();
         assertThat(factory.identifier()).isEqualTo("filter");

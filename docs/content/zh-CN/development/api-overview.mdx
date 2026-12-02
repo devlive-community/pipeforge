@@ -32,8 +32,8 @@ order: 40
 | `api.option` | `Option`、`Options`、`OptionRule`、`ReadonlyConfig`、`OptionViolation` |
 | `api.factory` | `Factory`、`SourceFactory`、`SinkFactory`、`TransformFactory`、`CatalogFactory`、`FactoryContext`、`JobContext` |
 | `api.serialization` | 用于分片、待提交物和状态的 `VersionedSerializer` |
-| `api.capability` | 可选能力接口，例如 `SupportsFilterPushDown`、`SupportsUpsert` |
-| `api.expression` | `Predicate`，即交给 `SupportsFilterPushDown` 的过滤条件；`ExpressionCompiler`、`RowEvaluator`、`ExpressionInfo` 和 `OnError`，即供组件使用的表达式语言 |
+| `api.capability` | 可选能力接口，例如 `SupportsFilterPushDown`、`FiltersRows`、`SupportsUpsert` |
+| `api.expression` | `FilterExpression`，即交给 `SupportsFilterPushDown` 的带类型的过滤条件；`ExpressionCompiler`、`RowEvaluator`、`ExpressionInfo` 和 `OnError`，即供组件使用的表达式语言 |
 | `api.function` | `@ScalarFunction`、`@Returns`、`@Param`、`FunctionContext` 和 `FunctionLifecycle`，即函数的契约 |
 
 ## Source

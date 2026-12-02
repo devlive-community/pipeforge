@@ -54,6 +54,7 @@ message NodeDescriptor {
   repeated int32 input_tables = 8;    // 表目录中的编号
   repeated int32 output_tables = 9;
   string rollback_mode = 10;          // M3：staging-swap / staging-append / delete-by-run；空表示不回滚
+  map<int32, string> pushed_filters = 11;  // M3：Source 应用的过滤条件，表目录编号 → 条件原文；各实例重新分解后再交给 Source
 }
 
 message TableEntry {

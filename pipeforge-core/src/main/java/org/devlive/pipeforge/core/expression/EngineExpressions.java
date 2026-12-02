@@ -68,6 +68,17 @@ public final class EngineExpressions implements ExpressionCompiler {
                 .toList();
     }
 
+    /**
+     * The parts of {@code condition} over {@code columns} that a source may apply: the operands of
+     * its top-level AND that are deterministic and read only columns.
+     */
+    public List<org.devlive.pipeforge.api.expression.FilterExpression> conjuncts(
+            String condition, List<Column> columns) {
+        InputSchema schema = InputSchema.of(columns);
+        return org.devlive.pipeforge.expressions.pushdown.FilterTrees.conjuncts(
+                engine.analyze(condition, schema), schema);
+    }
+
     @Override
     public RowEvaluator compile(List<String> expressions, List<Column> columns, OnError onError) {
         InputSchema schema = InputSchema.of(columns);

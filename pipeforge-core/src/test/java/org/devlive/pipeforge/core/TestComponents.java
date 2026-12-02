@@ -121,6 +121,8 @@ public final class TestComponents {
                                         Column.of("name", STRING(40)),
                                         Column.of("channel", STRING()))))))
                 .source(resumable())
+                .source(pushing())
+                .transform(keeping())
                 .source(source(
                         "clicks",
                         Boundedness.BOUNDED,
@@ -601,6 +603,150 @@ public final class TestComponents {
         @Override
         public SourceSplit resume(SourceSplit split, String position) {
             return split;
+        }
+
+        @Override
+        public Boundedness boundedness() {
+            return Boundedness.BOUNDED;
+        }
+
+        @Override
+        public List<CatalogTable> producedTables(SourceContext context) {
+            return source.producedTables(context);
+        }
+
+        @Override
+        public SplitEnumerator<SourceSplit, Void> createEnumerator(EnumeratorContext<SourceSplit> context) {
+            return source.createEnumerator(context);
+        }
+
+        @Override
+        public SplitEnumerator<SourceSplit, Void> restoreEnumerator(
+                EnumeratorContext<SourceSplit> context, Void state) {
+            return source.restoreEnumerator(context, state);
+        }
+
+        @Override
+        public SourceReader<SourceSplit> createReader(ReaderContext context) {
+            return source.createReader(context);
+        }
+
+        @Override
+        public VersionedSerializer<SourceSplit> splitSerializer() {
+            return source.splitSerializer();
+        }
+
+        @Override
+        public VersionedSerializer<Void> enumeratorStateSerializer() {
+            return source.enumeratorStateSerializer();
+        }
+    }
+
+    /** The condition of the {@code keep} transform. */
+    public static final Option<String> CONDITION =
+            Options.key("condition").stringType().noDefault().withDescription("The condition rows meet");
+
+    /** Every part of a condition offered to a {@code pushing} source, by table, in the order offered. */
+    public static final List<String> OFFERED = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    /** A source of orders that applies comparisons of a column with a constant ({@code pushing}). */
+    static SourceFactory pushing() {
+        SourceFactory fake = source("fake", Boundedness.BOUNDED, TestComponents::orders);
+        return new SourceFactory() {
+            @Override
+            public String identifier() {
+                return "pushing";
+            }
+
+            @Override
+            public OptionRule optionRule() {
+                return fake.optionRule();
+            }
+
+            @Override
+            public Source<?, ?> createSource(FactoryContext context) {
+                return new PushingSource(orders(context.options()));
+            }
+        };
+    }
+
+    /** Keeps the rows that meet a condition, which it offers to the source before it ({@code keep}). */
+    static TransformFactory keeping() {
+        TransformFactory keep =
+                transform("keep", OptionRule.builder().required(CONDITION).build(), (config, inputs) -> inputs);
+        return new TransformFactory() {
+            @Override
+            public String identifier() {
+                return "keep";
+            }
+
+            @Override
+            public OptionRule optionRule() {
+                return keep.optionRule();
+            }
+
+            @Override
+            public Transform createTransform(FactoryContext context) throws Exception {
+                Transform inner = keep.createTransform(context);
+                String condition = context.options().get(CONDITION);
+                return new KeepingTransform(inner, condition);
+            }
+        };
+    }
+
+    record KeepingTransform(Transform inner, String condition)
+            implements Transform, org.devlive.pipeforge.api.capability.FiltersRows {
+        @Override
+        public List<CatalogTable> transformSchema(List<CatalogTable> inputs) {
+            return inner.transformSchema(inputs);
+        }
+
+        @Override
+        public void open(TransformContext context) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public void process(Row row, Collector<Row> out) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public String condition(TableId table) {
+            return condition;
+        }
+    }
+
+    /** Creates a {@code pushing} source for the tables of a planned node, as an engine does. */
+    public static final class PushingSourceProbe {
+        public Object source(org.devlive.pipeforge.core.plan.PlannedNode node) {
+            return new PushingSource(node.outputTables());
+        }
+    }
+
+    static final class PushingSource
+            implements Source<SourceSplit, Void>, org.devlive.pipeforge.api.capability.SupportsFilterPushDown {
+        private final TestSource source;
+
+        PushingSource(List<CatalogTable> tables) {
+            source = new TestSource(Boundedness.BOUNDED, tables);
+        }
+
+        @Override
+        public List<org.devlive.pipeforge.api.expression.FilterExpression> applyFilters(
+                TableId table, List<org.devlive.pipeforge.api.expression.FilterExpression> conditions) {
+            List<org.devlive.pipeforge.api.expression.FilterExpression> remaining = new ArrayList<>();
+            for (var part : conditions) {
+                OFFERED.add(table + ": " + org.devlive.pipeforge.core.plan.PushedFilter.text(part));
+                boolean simple = part instanceof org.devlive.pipeforge.api.expression.FilterExpression.Call call
+                        && List.of("=", "<", "<=", ">", ">=", "<>").contains(call.function())
+                        && call.args().get(0) instanceof org.devlive.pipeforge.api.expression.FilterExpression.Column
+                        && call.args().get(1) instanceof org.devlive.pipeforge.api.expression.FilterExpression.Literal;
+                if (!simple) {
+                    remaining.add(part);
+                }
+            }
+            return remaining;
         }
 
         @Override

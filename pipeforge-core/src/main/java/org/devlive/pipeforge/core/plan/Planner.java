@@ -38,6 +38,7 @@ import org.devlive.pipeforge.api.option.OptionRule;
 import org.devlive.pipeforge.api.option.OptionType;
 import org.devlive.pipeforge.api.option.OptionViolation;
 import org.devlive.pipeforge.api.option.ReadonlyConfig;
+import org.devlive.pipeforge.api.row.TableId;
 import org.devlive.pipeforge.api.sink.Sink;
 import org.devlive.pipeforge.api.sink.SinkContext;
 import org.devlive.pipeforge.api.source.Boundedness;
@@ -109,13 +110,17 @@ public final class Planner {
         Set<String> declared = new HashSet<>();
         Map<String, PlannedNode> planned = new LinkedHashMap<>();
         Recovery recovery = new Recovery(new HashSet<>(), new LinkedHashMap<>());
+        Map<String, Object> instances = new HashMap<>();
         for (NodeDefinition node : order) {
             try {
-                planned.put(node.id(), planNode(job, node, context, delivery, planned, declared, warnings, recovery));
+                planned.put(
+                        node.id(),
+                        planNode(job, node, context, delivery, planned, declared, warnings, recovery, instances));
             } catch (PipeForgeException e) {
                 throw atNode(e, node.id());
             }
         }
+        pushDownFilters(planned, instances, context);
         warnUnusedDefaults(job, declared, warnings);
 
         JobMode written =
@@ -400,6 +405,61 @@ public final class Planner {
         }
     }
 
+    // ------------------------------------------------------------------ filter push-down
+
+    /**
+     * Offers the conditions of a filter right after a source to the source (design 30 section 7):
+     * when the filter is the only node that reads the source, the source supports {@link
+     * org.devlive.pipeforge.api.capability.SupportsFilterPushDown} and the filter {@link
+     * org.devlive.pipeforge.api.capability.FiltersRows}, every deterministic part of the condition of
+     * each table that reads only columns is offered; what the source accepts is recorded on it.
+     */
+    private static void pushDownFilters(
+            Map<String, PlannedNode> planned, Map<String, Object> instances, JobContext context) {
+        EngineExpressions expressions = EngineExpressions.planning(context.timeZone());
+        for (PlannedNode filter : List.copyOf(planned.values())) {
+            if (filter.kind() != NodeKind.TRANSFORM
+                    || filter.inputs().size() != 1
+                    || !(instances.get(filter.id()) instanceof org.devlive.pipeforge.api.capability.FiltersRows rows)) {
+                continue;
+            }
+            PlannedNode source = planned.get(filter.inputs().get(0));
+            if (source == null
+                    || source.kind() != NodeKind.SOURCE
+                    || !(instances.get(source.id())
+                            instanceof org.devlive.pipeforge.api.capability.SupportsFilterPushDown pushing)
+                    || planned.values().stream()
+                                    .filter(n -> n.inputs().contains(source.id()))
+                                    .count()
+                            != 1) {
+                continue;
+            }
+            Map<TableId, PushedFilter> pushed = new LinkedHashMap<>();
+            for (CatalogTable table : source.outputTables()) {
+                String condition = filter.component()
+                        .call("read the condition of " + filter.id(), () -> rows.condition(table.id()));
+                if (condition == null) {
+                    continue;
+                }
+                List<org.devlive.pipeforge.api.expression.FilterExpression> offered =
+                        expressions.conjuncts(condition, table.columns());
+                if (offered.isEmpty()) {
+                    continue;
+                }
+                List<org.devlive.pipeforge.api.expression.FilterExpression> remaining = source.component()
+                        .call("offer filters to " + source.id(), () -> pushing.applyFilters(table.id(), offered));
+                List<org.devlive.pipeforge.api.expression.FilterExpression> applied =
+                        PushedFilter.applied(offered, remaining == null ? List.of() : remaining);
+                if (!applied.isEmpty()) {
+                    pushed.put(table.id(), new PushedFilter(condition, applied));
+                }
+            }
+            if (!pushed.isEmpty()) {
+                planned.put(source.id(), source.withPushedFilters(pushed));
+            }
+        }
+    }
+
     // ------------------------------------------------------------------ nodes
 
     private PlannedNode planNode(
@@ -410,7 +470,8 @@ public final class Planner {
             Map<String, PlannedNode> planned,
             Set<String> declared,
             List<String> warnings,
-            Recovery recovery) {
+            Recovery recovery,
+            Map<String, Object> instances) {
         Component component = components.resolve(node.kind(), node.type(), node.plugin());
         Factory factory = component.factory();
         OptionRule rule = component.call("read the options of " + node.type(), factory::optionRule);
@@ -496,6 +557,7 @@ public final class Planner {
                 outputTables = tables(component.call(
                         "derive the tables of " + node.id(), () -> source.producedTables(sourceContext)));
                 boundedness = component.call("read the boundedness of " + node.id(), source::boundedness);
+                instances.put(node.id(), source);
                 if (source instanceof SupportsResume<?>) {
                     recovery.resuming().add(node.id());
                 }
@@ -507,6 +569,7 @@ public final class Planner {
                         inputTables,
                         tables(component.call(
                                 "derive the tables of " + node.id(), () -> transform.transformSchema(inputTables))));
+                instances.put(node.id(), transform);
             }
             case SINK -> {
                 Sink<?, ?> sink = component.call(

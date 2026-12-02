@@ -665,6 +665,10 @@ public final class JobMaster {
             Source<SourceSplit, ?> created = (Source<SourceSplit, ?>)
                     onEnumerator("create the source", () -> factory.createSource(context(node)));
             source = created;
+            onEnumerator("offer the pushed filters", () -> {
+                org.devlive.pipeforge.core.plan.PushedFilter.offer(created, node, plan.timeZone());
+                return null;
+            });
             estimateRows(node, created);
             SerializedValue enumeratorState = restored == null ? null : restored.enumerator(node.id());
             SplitEnumerator<SourceSplit, ?> opened = enumeratorState == null

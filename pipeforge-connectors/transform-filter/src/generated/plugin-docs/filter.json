@@ -12,7 +12,7 @@
     "type" : "transform",
     "identifier" : "filter",
     "factory" : "org.devlive.pipeforge.transform.filter.FilterFactory",
-    "capabilities" : [ ],
+    "capabilities" : [ "FiltersRows" ],
     "options" : [ {
       "key" : "condition",
       "type" : "string",
