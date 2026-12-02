@@ -142,6 +142,10 @@ the rename to its source and lists the rule among its conversions.
 
 ## Behavior
 
+- **Failure handling** lists, when a sink rolls back, what each sink does when the run fails for good,
+  times out or is cancelled with rollback: `on-failure`, the strategy and how long staging is kept
+  ([job DSL](../reference/job-dsl#failure-handling-of-sinks)); the JSON output has it in the sink's
+  `rollback`.
 - **Tables** lists, for sinks with [save modes](./save-modes), every target table with its modes,
   whether it exists and the statements that run before the first write; the JSON output has them in
   each sink's `saveModes`, with the mapping of every column. The section is left out when no sink

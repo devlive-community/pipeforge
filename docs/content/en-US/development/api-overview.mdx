@@ -170,6 +170,18 @@ public List<Plan> planSaveMode(SchemaSaveMode schema, DataSaveMode data, List<Ca
 }
 ```
 
+### Rolling back a failed run
+
+A sink that can take back what a failed run wrote implements `SupportsRollback`: it lists the
+strategies it supports (`staging-swap`, `staging-append`, `delete-by-run`, `partition-overwrite`,
+`commit-on-finish`) and implements `prepare`, `finalizeSuccess` and `rollback` for a run ID. The
+engine calls them on the job master with the plugin's class loader: `prepare` before the tasks
+start, `finalizeSuccess` after the last checkpoint and before the run succeeds, `rollback` when the
+run fails for good, times out or is cancelled with rollback. All three must be idempotent: they run
+again after a failover or a failed rollback. Writers learn the strategy a job chose and the run from
+`context.rollbackMode()` and `context.runId()`, to write into staging or mark their rows. A job
+turns it on with `on-failure: rollback` ([job DSL](../reference/job-dsl#failure-handling-of-sinks)).
+
 ### Writing many tables
 
 A sink that writes many tables implements `SupportsMultiTable` and builds its writer from

@@ -187,6 +187,28 @@ sink:
 都会被拒绝。`broadcast` 发往有多个实例的 Sink 时（每行会被每个实例各写一次），以及可能包含更新或删除的输入以 `hash`
 以外的方式发往有多个实例的 Sink 时（同一个键的变更可能乱序），会给出警告。`explain` 显示每条边的分区方式，以及它是否由作业指定。
 
+### Sink 的失败处理
+
+无论插件是什么，每个 Sink 都接受引擎的三个选项：
+
+| 选项 | 默认值 | 含义 |
+|---|---|---|
+| `on-failure` | `keep` | `keep` 保留失败运行写入的数据；`rollback` 在运行最终失败、超时或带回滚取消时撤回这些数据，使目标端回到运行之前的样子（见[失败处理](../concepts/failure-handling)） |
+| `rollback.strategy` | Sink 支持的第一种 | `staging-swap`、`staging-append`、`delete-by-run`、`partition-overwrite` 或 `commit-on-finish` |
+| `rollback.keep-staging` | `24h` | 失败运行暂存的内容保留多久后清理 |
+
+```yaml
+sink:
+  - id: dst
+    type: jdbc-mysql
+    table: dw.orders
+    on-failure: rollback
+    rollback: { strategy: staging-swap, keep-staging: 24h }
+```
+
+计划阶段拒绝 Sink 不支持的方式（[`PF-PLAN-0008`](./errors#pf-plan-0008)）以及流式作业中的 `rollback`，并对不支持回滚的 Sink 给出告警：
+失败运行写入那里的数据会保留。`explain` 在“Failure handling”一节列出每个 Sink 的回滚方式。
+
 ## 选项作用域
 
 节点的选项取自第一个设置了它的位置：

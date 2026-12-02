@@ -164,6 +164,7 @@ public final class TestComponents {
                 .sink(sink("console", false, false))
                 .sink(sink("keyed", true, false))
                 .sink(sink("committed", false, true))
+                .sink(staged())
                 .sink(tracked())
                 .sink(tables())
                 .sink(new SinkFactory() {
@@ -664,6 +665,46 @@ public final class TestComponents {
         public Optional<org.devlive.pipeforge.api.sink.SinkCommitter<String>> createCommitter() {
             throw new IllegalStateException("only where it runs");
         }
+    }
+
+    /** A sink {@code staged} that rolls back by staging-swap or delete-by-run. */
+    static SinkFactory staged() {
+        return new SinkFactory() {
+            @Override
+            public String identifier() {
+                return "staged";
+            }
+
+            @Override
+            public OptionRule optionRule() {
+                return OptionRule.builder().build();
+            }
+
+            @Override
+            public Sink<?, ?> createSink(FactoryContext context) {
+                return new StagedSink();
+            }
+        };
+    }
+
+    static final class StagedSink extends TestSink implements org.devlive.pipeforge.api.capability.SupportsRollback {
+        StagedSink() {
+            super(false);
+        }
+
+        @Override
+        public java.util.Set<Mode> supportedRollbackModes() {
+            return java.util.Set.of(Mode.STAGING_SWAP, Mode.DELETE_BY_RUN);
+        }
+
+        @Override
+        public void prepare(Mode mode, String runId) {}
+
+        @Override
+        public void finalizeSuccess(Mode mode, String runId) {}
+
+        @Override
+        public void rollback(Mode mode, String runId) {}
     }
 
     static class TestSink implements Sink<String, Void> {

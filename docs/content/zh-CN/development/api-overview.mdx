@@ -133,6 +133,14 @@ public List<Plan> planSaveMode(SchemaSaveMode schema, DataSaveMode data, List<Ca
 }
 ```
 
+### 回滚失败的运行
+
+能够撤回失败运行所写数据的 Sink 实现 `SupportsRollback`：列出它支持的方式（`staging-swap`、`staging-append`、`delete-by-run`、
+`partition-overwrite`、`commit-on-finish`），并针对一个运行 ID 实现 `prepare`、`finalizeSuccess` 和 `rollback`。引擎在 JobMaster 上以插件的
+ClassLoader 调用它们：`prepare` 在 Task 启动之前，`finalizeSuccess` 在最后一个 checkpoint 之后、运行成功之前，`rollback` 在运行最终失败、
+超时或带回滚取消时。三者都必须幂等：主备切换或回滚失败后会再次执行。Writer 通过 `context.rollbackMode()` 和 `context.runId()`
+得知作业选择的方式和运行，从而写入暂存或标记自己的行。作业用 `on-failure: rollback` 开启（见[作业 DSL](../reference/job-dsl#sink-的失败处理)）。
+
 ### 写入多张表
 
 写入多张表的 Sink 实现 `SupportsMultiTable`，并用 `MultiTableSinkWriter` 构建它的 Writer：每一行交给它所属表的 `TableWriter`（见多表路由设计）。

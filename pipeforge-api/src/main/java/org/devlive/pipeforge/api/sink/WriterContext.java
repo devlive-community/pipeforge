@@ -99,4 +99,22 @@ public interface WriterContext {
     default org.devlive.pipeforge.api.metrics.MetricGroup metricGroup() {
         return org.devlive.pipeforge.api.metrics.MetricGroup.unregistered();
     }
+
+    /**
+     * How the sink takes back what this run writes if the run fails ({@code rollback.strategy}), so
+     * that the writer writes into staging or marks its rows; {@code null} when the run keeps what it
+     * wrote. The engine calls {@link org.devlive.pipeforge.api.capability.SupportsRollback} with the
+     * same mode.
+     */
+    @org.devlive.pipeforge.api.annotation.Evolving
+    default org.devlive.pipeforge.api.capability.SupportsRollback.@org.jspecify.annotations.Nullable Mode
+            rollbackMode() {
+        return null;
+    }
+
+    /** The run this writer writes for, as {@code SupportsRollback} gets it; {@code null} when unknown. */
+    @org.devlive.pipeforge.api.annotation.Evolving
+    default @org.jspecify.annotations.Nullable String runId() {
+        return null;
+    }
 }

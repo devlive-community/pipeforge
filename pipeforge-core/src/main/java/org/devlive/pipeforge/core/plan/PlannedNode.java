@@ -40,6 +40,7 @@ import org.jspecify.annotations.Nullable;
  * @param chain whether the node may run in one task with its neighbours
  * @param saveModes what a sink with save modes runs before its first write, one plan per target
  *     table; empty for other nodes
+ * @param rollback how a sink takes back what a failed run wrote, or {@code null} when it keeps it
  */
 public record PlannedNode(
         String id,
@@ -57,7 +58,8 @@ public record PlannedNode(
         Component component,
         Map<String, InputPartition> partitions,
         boolean chain,
-        List<SupportsSaveMode.Plan> saveModes) {
+        List<SupportsSaveMode.Plan> saveModes,
+        @Nullable SinkRollback rollback) {
 
     public PlannedNode {
         Objects.requireNonNull(id, "id");
@@ -67,6 +69,44 @@ public record PlannedNode(
         outputTables = List.copyOf(outputTables);
         partitions = Collections.unmodifiableMap(new LinkedHashMap<>(partitions));
         saveModes = List.copyOf(saveModes);
+    }
+
+    /** A node that keeps what it wrote when its run fails. */
+    public PlannedNode(
+            String id,
+            NodeKind kind,
+            String type,
+            String plugin,
+            List<String> inputs,
+            boolean inputsImplied,
+            int parallelism,
+            @Nullable Boundedness boundedness,
+            ReadonlyConfig config,
+            List<PlannedOption> options,
+            List<CatalogTable> inputTables,
+            List<CatalogTable> outputTables,
+            Component component,
+            Map<String, InputPartition> partitions,
+            boolean chain,
+            List<SupportsSaveMode.Plan> saveModes) {
+        this(
+                id,
+                kind,
+                type,
+                plugin,
+                inputs,
+                inputsImplied,
+                parallelism,
+                boundedness,
+                config,
+                options,
+                inputTables,
+                outputTables,
+                component,
+                partitions,
+                chain,
+                saveModes,
+                null);
     }
 
     /** A node without save modes. */

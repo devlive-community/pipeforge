@@ -122,6 +122,8 @@ Transform 可以说明每个输出列的来源。[字段映射](../plugins/trans
 
 ## 行为与语义
 
+- 有 Sink 回滚时，**Failure handling** 一节列出每个 Sink 在运行最终失败、超时或带回滚取消时的处理：`on-failure`、回滚方式以及暂存的保留时间
+  （见[作业 DSL](../reference/job-dsl#sink-的失败处理)）；JSON 输出中位于该 Sink 的 `rollback`。
 - **Tables** 为带[写入模式](./save-modes)的 Sink 列出每张目标表的模式、表是否存在，以及首次写入前执行的语句；JSON 输出中位于各 Sink 的 `saveModes`，并带有每一列的映射。没有 Sink 带写入模式时不显示这一节。`pipeforge schema mapping` 和 `pipeforge schema ddl` 按表显示相同的内容（见[类型映射](./type-mapping#可观测性)），服务端 explain 应答中的 `mappings` 和[作业编辑器](../guides/job-editor#schema-与语句)的 **Schema** 标签页也是如此。
 - 计划阶段不读取数据，也不写入目标；它为每个组件创建一次实例以获取 Schema，然后丢弃。
 - 遇到第一个问题就停止并带错误码报告；错误的作用范围中会指出节点，来自插件的问题（例如插件未安装）也是如此。

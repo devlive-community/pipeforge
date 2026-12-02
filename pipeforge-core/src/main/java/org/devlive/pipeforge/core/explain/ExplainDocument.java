@@ -72,7 +72,8 @@ public record ExplainDocument(
             List<Table> inputTables,
             List<Table> outputTables,
             boolean chain,
-            @JsonInclude(JsonInclude.Include.NON_EMPTY) List<SaveMode> saveModes) {
+            @JsonInclude(JsonInclude.Include.NON_EMPTY) List<SaveMode> saveModes,
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable Rollback rollback) {
 
         public Node {
             inputs = List.copyOf(inputs);
@@ -82,6 +83,14 @@ public record ExplainDocument(
             saveModes = List.copyOf(saveModes);
         }
     }
+
+    /**
+     * How a sink takes back what a failed run wrote ({@code on-failure: rollback}).
+     *
+     * @param strategy the rollback strategy, e.g. {@code staging-swap}
+     * @param keepStaging how long what a failed run staged is kept, e.g. {@code PT24H}
+     */
+    public record Rollback(String strategy, String keepStaging) {}
 
     /**
      * How a sink prepares one target table: the modes, whether the table exists while planning, the

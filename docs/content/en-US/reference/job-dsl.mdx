@@ -203,6 +203,30 @@ and when an input that may contain updates or deletes goes into a sink with seve
 anything other than `hash` (the changes of one key may be applied out of order). `explain` shows
 the partitioning of every edge and whether the job wrote it.
 
+### Failure handling of sinks
+
+Every sink takes three options of the engine, whatever its plugin:
+
+| Option | Default | Meaning |
+|---|---|---|
+| `on-failure` | `keep` | `keep` leaves what a failed run wrote; `rollback` takes it back when the run fails for good, times out or is cancelled with rollback, so that the target is as it was before the run ([failure handling](../concepts/failure-handling)) |
+| `rollback.strategy` | the first the sink supports | `staging-swap`, `staging-append`, `delete-by-run`, `partition-overwrite` or `commit-on-finish` |
+| `rollback.keep-staging` | `24h` | How long what a failed run staged is kept before it is cleaned up |
+
+```yaml
+sink:
+  - id: dst
+    type: jdbc-mysql
+    table: dw.orders
+    on-failure: rollback
+    rollback: { strategy: staging-swap, keep-staging: 24h }
+```
+
+The planner refuses a strategy the sink does not support
+([`PF-PLAN-0008`](./errors#pf-plan-0008)) and `rollback` in a streaming job, and warns about a sink
+that cannot roll back: a failed run keeps what it wrote there. `explain` lists the strategy of each
+sink under *Failure handling*.
+
 ## Option scopes
 
 An option of a node is taken from the first place that sets it:

@@ -980,6 +980,7 @@ export interface components {
             /** Format: int32 */
             parallelism?: number;
             plugin?: string;
+            rollback?: components["schemas"]["Rollback"];
             saveModes?: components["schemas"]["SaveMode"][];
             type?: string;
         };
@@ -1082,6 +1083,10 @@ export interface components {
         RetryRequest: {
             /** @enum {string} */
             from?: "CHECKPOINT" | "SCRATCH";
+        };
+        Rollback: {
+            keepStaging?: string;
+            strategy?: string;
         };
         Run: {
             /** Format: int32 */

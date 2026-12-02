@@ -23,3 +23,12 @@
   hint:
     en-US: "The data was written but not committed, so it is not visible in the target. Check the target system, then run the job again."
     zh-CN: "数据已写入但未提交，在目标端不可见。请检查目标系统，然后重新运行作业。"
+
+- code: PF-SINK-0004
+  name: ROLLBACK_FAILED
+  message:
+    en-US: "Sink '{node}' could not take back what the failed run wrote: {reason}"
+    zh-CN: "Sink '{node}' 无法撤回失败运行写入的数据：{reason}"
+  hint:
+    en-US: "The target may still hold rows of the failed run. Check the target system, then run the rollback again (pipeforge run rollback <run ID>)."
+    zh-CN: "目标端可能还保留着失败运行写入的行。请检查目标系统，然后重新执行回滚（pipeforge run rollback <运行 ID>）。"

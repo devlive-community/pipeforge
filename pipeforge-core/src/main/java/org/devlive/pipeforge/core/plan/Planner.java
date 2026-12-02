@@ -19,8 +19,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.devlive.pipeforge.api.capability.DeclaresProgress;
+import org.devlive.pipeforge.api.capability.RollbackOptions;
 import org.devlive.pipeforge.api.capability.SaveModeOptions;
 import org.devlive.pipeforge.api.capability.SupportsResume;
+import org.devlive.pipeforge.api.capability.SupportsRollback;
 import org.devlive.pipeforge.api.capability.SupportsSaveMode;
 import org.devlive.pipeforge.api.capability.SupportsUpsert;
 import org.devlive.pipeforge.api.expression.ExpressionCompiler;
@@ -130,6 +132,23 @@ public final class Planner {
                     .build();
         }
         JobMode mode = written != null ? written : unbounded ? JobMode.STREAMING : JobMode.BATCH;
+        if (mode == JobMode.STREAMING) {
+            planned.values().stream()
+                    .filter(n -> n.rollback() != null)
+                    .findFirst()
+                    .ifPresent(n -> {
+                        throw PipeForgeException.of(ErrorCode.OPTION_INVALID)
+                                .param("option", RollbackOptions.ON_FAILURE.key())
+                                .param("node", n.id())
+                                .param("value", "rollback")
+                                .param(
+                                        "reason",
+                                        "a streaming job never ends to roll back; its sinks keep their data"
+                                                + " consistent with two-phase commit or idempotent writes")
+                                .scope(ErrorScope.node(n.id()))
+                                .build();
+                    });
+        }
         DirtyPolicy dirty = dirty(job, warnings);
         CheckpointSettings checkpoint = checkpoint(job, mode);
         warnPartitions(List.copyOf(planned.values()), warnings);
@@ -396,6 +415,16 @@ public final class Planner {
         Factory factory = component.factory();
         OptionRule rule = component.call("read the options of " + node.type(), factory::optionRule);
         Map<String, Object> values = new LinkedHashMap<>(node.options());
+        // what a sink does when its run fails is the engine's to read, not the plugin's
+        Map<String, Object> failure = new LinkedHashMap<>();
+        if (node.kind() == NodeKind.SINK) {
+            for (Option<?> option : RollbackOptions.ALL) {
+                Object value = values.remove(option.key());
+                if (value != null) {
+                    failure.put(option.key(), value);
+                }
+            }
+        }
         List<PlannedOption> options = new ArrayList<>();
         Map<String, OptionOrigin> origins = new LinkedHashMap<>();
         node.options().keySet().forEach(k -> origins.put(k, OptionOrigin.NODE));
@@ -415,6 +444,15 @@ public final class Planner {
         if (!violations.isEmpty()) {
             throw violations.get(0).toException();
         }
+        ReadonlyConfig onFailure = ReadonlyConfig.of(failure);
+        List<OptionViolation> failureViolations = OptionRule.builder()
+                .optional(RollbackOptions.ALL.toArray(Option<?>[]::new))
+                .build()
+                .validate(onFailure, node.id());
+        if (!failureViolations.isEmpty()) {
+            throw failureViolations.get(0).toException();
+        }
+        SinkRollback rollback = null;
         Set<String> sensitive = new HashSet<>();
         for (Option<?> option : rule.options()) {
             if (option.isSensitive()) {
@@ -473,6 +511,7 @@ public final class Planner {
             case SINK -> {
                 Sink<?, ?> sink = component.call(
                         "create sink " + node.id(), () -> ((SinkFactory) factory).createSink(factoryContext));
+                rollback = rollback(node, component, sink, onFailure, warnings);
                 SinkContext sinkContext = new PlanningSinkContext(context, node.id(), component.classLoader());
                 component.call("validate the input of " + node.id(), () -> {
                     sink.validate(inputTables, sinkContext);
@@ -528,7 +567,46 @@ public final class Planner {
                 component,
                 node.partitions(),
                 node.chain(),
-                saveModes);
+                saveModes,
+                rollback);
+    }
+
+    /**
+     * How a sink takes back what a failed run wrote: none unless {@code on-failure: rollback}; a
+     * warning, and none, when the sink cannot; the strategy written, which the sink must support, or
+     * the first it supports.
+     */
+    private static @Nullable SinkRollback rollback(
+            NodeDefinition node,
+            Component component,
+            Sink<?, ?> sink,
+            ReadonlyConfig onFailure,
+            List<String> warnings) {
+        if (onFailure.get(RollbackOptions.ON_FAILURE) != RollbackOptions.OnFailure.ROLLBACK) {
+            return null;
+        }
+        if (!(sink instanceof SupportsRollback rolling)) {
+            warnings.add("node '" + node.id() + "' cannot roll back (its sink does not support it): a failed run"
+                    + " keeps what it wrote there");
+            return null;
+        }
+        Set<SupportsRollback.Mode> supported =
+                component.call("read the rollback modes of " + node.id(), rolling::supportedRollbackModes);
+        SupportsRollback.Mode mode = onFailure.get(RollbackOptions.STRATEGY);
+        if (mode == null) {
+            mode = java.util.Arrays.stream(SupportsRollback.Mode.values())
+                    .filter(supported::contains)
+                    .findFirst()
+                    .orElse(null);
+        }
+        if (mode == null || !supported.contains(mode)) {
+            throw PipeForgeException.of(ErrorCode.ROLLBACK_UNSUPPORTED)
+                    .param("node", node.id())
+                    .param("mode", mode == null ? "any" : SinkRollback.id(mode))
+                    .scope(ErrorScope.node(node.id()))
+                    .build();
+        }
+        return new SinkRollback(mode, onFailure.get(RollbackOptions.KEEP_STAGING));
     }
 
     /**

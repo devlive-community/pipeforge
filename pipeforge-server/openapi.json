@@ -3159,6 +3159,9 @@
           "plugin" : {
             "type" : "string"
           },
+          "rollback" : {
+            "$ref" : "#/components/schemas/Rollback"
+          },
           "saveModes" : {
             "type" : "array",
             "items" : {
@@ -3444,6 +3447,17 @@
           "from" : {
             "type" : "string",
             "enum" : [ "CHECKPOINT", "SCRATCH" ]
+          }
+        }
+      },
+      "Rollback" : {
+        "type" : "object",
+        "properties" : {
+          "keepStaging" : {
+            "type" : "string"
+          },
+          "strategy" : {
+            "type" : "string"
           }
         }
       },

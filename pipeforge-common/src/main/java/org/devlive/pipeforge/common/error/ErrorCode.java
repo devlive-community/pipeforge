@@ -122,6 +122,7 @@ public final class ErrorCode {
     // Sinks
     public static final ErrorCode SINK_FAILED = define("PF-SINK-0001", "SINK_FAILED", "node", "reason");
     public static final ErrorCode COMMIT_FAILED = define("PF-SINK-0003", "COMMIT_FAILED", "node", "reason");
+    public static final ErrorCode ROLLBACK_FAILED = define("PF-SINK-0004", "ROLLBACK_FAILED", "node", "reason");
 
     // Resources
     public static final ErrorCode CANCEL_TIMEOUT =

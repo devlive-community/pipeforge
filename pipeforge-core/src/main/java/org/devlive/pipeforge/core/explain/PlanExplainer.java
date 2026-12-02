@@ -169,6 +169,7 @@ public final class PlanExplainer {
         out.append('\n');
 
         appendSaveModes(out, plan);
+        appendRollbacks(out, plan);
 
         out.append("Warnings");
         if (plan.warnings().isEmpty()) {
@@ -363,7 +364,12 @@ public final class PlanExplainer {
                     node.inputTables().stream().map(PlanExplainer::table).toList(),
                     node.outputTables().stream().map(PlanExplainer::table).toList(),
                     node.chain(),
-                    saveModes(node)));
+                    saveModes(node),
+                    node.rollback() == null
+                            ? null
+                            : new ExplainDocument.Rollback(
+                                    node.rollback().modeId(),
+                                    node.rollback().keepStaging().toString())));
         }
         List<ExplainDocument.Edge> edges = Edges.of(plan.nodes()).stream()
                 .map(l ->
@@ -390,6 +396,31 @@ public final class PlanExplainer {
                             .toList()));
         }
         return modes;
+    }
+
+    /**
+     * The failure handling section, when a sink rolls back: what each sink does when the run fails
+     * for good, times out or is cancelled with rollback.
+     */
+    private static void appendRollbacks(StringBuilder out, JobPlan plan) {
+        if (plan.nodes().stream().noneMatch(n -> n.rollback() != null)) {
+            return;
+        }
+        out.append("Failure handling (when the run fails for good, times out or is cancelled with rollback)\n");
+        Table sinks = new Table();
+        for (PlannedNode node : plan.nodes()) {
+            if (node.kind() != NodeKind.SINK) {
+                continue;
+            }
+            var rollback = node.rollback();
+            sinks.row(
+                    "  [" + node.id() + "]",
+                    rollback == null ? "on-failure=keep" : "on-failure=rollback",
+                    rollback == null ? "" : "strategy=" + rollback.modeId(),
+                    rollback == null ? "" : "keep-staging=" + rollback.keepStaging());
+        }
+        sinks.appendTo(out);
+        out.append('\n');
     }
 
     /** The section of the sinks with save modes, or nothing when the plan has none. */
