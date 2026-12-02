@@ -131,6 +131,35 @@ class JdbcRollbackTest {
         }
     }
 
+    @Test
+    void aRunThatPreparedIsALeftoverUntilItIsFinalizedOrRolledBack() throws Exception {
+        String in = Datasets.input(TestData.rows("rb", INPUT, 3, 1));
+        try {
+            SupportsRollback.Mode swap = SupportsRollback.Mode.STAGING_SWAP;
+            SupportsRollback sink = sink(job(in, "staging-append", false, Map.of()));
+            assertThat(sink.leftovers(swap)).isEmpty();
+            sink.prepare(swap, RUN);
+            write(swap, 2);
+            assertThat(sink.leftovers(swap)).singleElement().satisfies(left -> {
+                assertThat(left.runId()).isEqualTo(RUN);
+                assertThat(left.objects()).containsExactly("rb.orders__pf_111111112222");
+            });
+            sink.rollback(swap, RUN);
+            assertThat(sink.leftovers(swap)).as("rolled back: forgotten").isEmpty();
+
+            SupportsRollback.Mode delete = SupportsRollback.Mode.DELETE_BY_RUN;
+            sink.prepare(delete, RUN);
+            write(delete, 2);
+            assertThat(sink.leftovers(delete)).singleElement().satisfies(left -> assertThat(left.objects())
+                    .containsExactly("rows of the run in rb.orders"));
+            sink.finalizeSuccess(delete, RUN);
+            assertThat(sink.leftovers(delete)).as("finalized: forgotten").isEmpty();
+            assertThat(count("")).isEqualTo(4);
+        } finally {
+            Datasets.release(in);
+        }
+    }
+
     /** Writes {@code rows} rows as the writers of run {@link #RUN} would. */
     void write(SupportsRollback.Mode mode, int rows) throws Exception {
         for (int i = 0; i < rows; i++) {
