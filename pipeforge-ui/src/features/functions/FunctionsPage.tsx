@@ -15,7 +15,17 @@ import { LoadingPanel } from "@/ui/LoadingPanel";
 import { INITIAL_PLAYGROUND, Playground, type PlaygroundState } from "./Playground";
 
 type FunctionInfo = components["schemas"]["FunctionInfo"];
-const CATEGORIES = ["comparison", "numeric", "string", "datetime", "conversion"] as const;
+const CATEGORIES = [
+  "comparison",
+  "numeric",
+  "string",
+  "datetime",
+  "conversion",
+  "json",
+  "array",
+  "hash",
+  "mask",
+] as const;
 
 function FunctionCard({ fn, onTry }: { fn: FunctionInfo; onTry: (expression: string) => void }) {
   const t = useT();

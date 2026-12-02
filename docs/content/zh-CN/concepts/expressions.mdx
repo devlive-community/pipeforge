@@ -116,6 +116,8 @@ CAST(code AS STRING(8))                   -- 类型名称与作业定义中的�
 - 暂时还不能安装函数插件（用户自定义函数），只能使用内置函数。
 - 子查询不是表达式，`IN` 只接受值列表。
 - 不支持 `BETWEEN SYMMETRIC`。
+- JSON 路径只支持 `$`、`.name`、`['name']` 和 `[index]`：不支持通配符、过滤条件和 `strict` 模式。`JSON_QUERY`
+  只支持默认的数组包装与 `ON EMPTY` / `ON ERROR` 子句；文本不能 CAST 为 `JSON`，用 `JSON_QUERY(text, '$')` 把它读成 JSON。
 
 ## 版本
 

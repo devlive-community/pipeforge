@@ -204,3 +204,38 @@ WEEK
 YEAR
   (TIMESTAMP(6)) -> INT32  DateTimeFunctions.year(LocalDateTime) int
   (TIMESTAMP_LTZ(6)) -> INT32  DateTimeFunctions.year(context, Instant) int
+JSON_EXISTS
+  (STRING, STRING) -> BOOLEAN  JsonFunctions.jsonExists(String, String) boolean
+  (JSON, STRING) -> BOOLEAN  JsonFunctions.jsonExistsOf(String, String) boolean
+JSON_QUERY
+  (STRING, STRING) -> JSON  JsonFunctions.jsonQuery(String, String) String
+  (JSON, STRING) -> JSON  JsonFunctions.jsonQueryOf(String, String) String
+JSON_VALUE
+  (STRING, STRING) -> STRING  JsonFunctions.jsonValue(String, String) String
+  (JSON, STRING) -> STRING  JsonFunctions.jsonValueOf(String, String) String
+CRC32
+  (BYTES) -> INT64  HashFunctions.crc32(byte[]) long
+  (STRING) -> INT64  HashFunctions.crc32(String) long
+MD5
+  (BYTES) -> STRING  HashFunctions.md5(byte[]) String
+  (STRING) -> STRING  HashFunctions.md5(String) String
+MURMUR3
+  (BYTES) -> INT32  HashFunctions.murmur3(byte[]) int
+  (STRING) -> INT32  HashFunctions.murmur3(String) int
+SHA256
+  (BYTES) -> STRING  HashFunctions.sha256(byte[]) String
+  (STRING) -> STRING  HashFunctions.sha256(String) String
+MASK
+  (STRING) -> STRING  MaskFunctions.mask(String) String
+  (STRING, INT32, INT32) -> STRING  MaskFunctions.mask(String, int, int) String
+  (STRING, INT32, INT32, STRING) -> STRING  MaskFunctions.mask(String, int, int, String) String
+MASK_EMAIL
+  (STRING) -> STRING  MaskFunctions.maskEmail(String) String
+MASK_LEFT
+  (STRING, INT32) -> STRING  MaskFunctions.maskLeft(String, int) String
+  (STRING, INT32, STRING) -> STRING  MaskFunctions.maskLeft(String, int, String) String
+MASK_PHONE
+  (STRING) -> STRING  MaskFunctions.maskPhone(String) String
+MASK_RIGHT
+  (STRING, INT32) -> STRING  MaskFunctions.maskRight(String, int) String
+  (STRING, INT32, STRING) -> STRING  MaskFunctions.maskRight(String, int, String) String

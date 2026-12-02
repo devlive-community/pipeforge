@@ -75,6 +75,9 @@ order: 30
 | `EXTRACT(unit FROM t)` | `YEAR(t)`、`MONTH(t)`、`DAYOFMONTH(t)` 等 |
 | `TIMESTAMPDIFF(unit, start, end)` | —（单位是 `MONTH` 这类关键字） |
 | `CURRENT_DATE`、`CURRENT_TIMESTAMP` | 时间戳等同于 `NOW()`；不写括号 |
+| `JSON_OBJECT(KEY k VALUE v, …)`、`JSON_OBJECT(k : v, …)` | `JSON_OBJECT(k, v, …)` |
+| `JSON_OBJECT(… ABSENT ON NULL)`、`JSON_ARRAY(… NULL ON NULL)` | —（省略 NULL 值，或写为 JSON null；对象默认 `NULL ON NULL`，数组默认 `ABSENT ON NULL`） |
+| `ARRAY[a, b, …]`、`array[i]`、`map[key]` | —（构造数组；按从 1 开始的下标读取元素，或读取映射的条目；不存在时为 NULL） |
 
 参数按与运算符相同的规则隐式转换为参数类型。`DECIMAL` 或 `STRING` 参数原样接受任意精度或长度的参数，因此结果可以随之变化：
 `DECIMAL(10, 2)` 列的 `CEIL(d)` 结果为 `DECIMAL(9, 0)`。函数有多个重载时使用最窄的匹配重载：`INT32` 列的 `ABS(i)` 结果仍为 `INT32`。

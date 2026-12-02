@@ -29,7 +29,8 @@ public final class FunctionCatalog {
     public static final String RESOURCE = "functions/builtin.yaml";
 
     /** Categories in documentation order. */
-    public static final List<String> CATEGORIES = List.of("comparison", "numeric", "string", "datetime", "conversion");
+    public static final List<String> CATEGORIES =
+            List.of("comparison", "numeric", "string", "datetime", "conversion", "json", "array", "hash", "mask");
 
     /** An example: an expression and the text of its result ({@code NULL}, or {@code ERROR: reason}). */
     public record Example(String expression, String result) {}

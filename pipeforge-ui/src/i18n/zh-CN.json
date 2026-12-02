@@ -816,7 +816,11 @@
       "numeric": "数值",
       "string": "字符串",
       "datetime": "日期时间",
-      "conversion": "类型转换"
+      "conversion": "类型转换",
+      "json": "JSON",
+      "array": "数组",
+      "hash": "哈希",
+      "mask": "脱敏"
     },
     "count": "{count} 个函数",
     "none": "没有匹配的函数。",

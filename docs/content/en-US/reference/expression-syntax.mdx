@@ -79,6 +79,9 @@ Functions are called as `NAME(arguments)`; names are case-insensitive. The
 | `EXTRACT(unit FROM t)` | `YEAR(t)`, `MONTH(t)`, `DAYOFMONTH(t)`, … |
 | `TIMESTAMPDIFF(unit, start, end)` | — (the unit is a keyword such as `MONTH`) |
 | `CURRENT_DATE`, `CURRENT_TIMESTAMP` | `NOW()` for the timestamp; written without parentheses |
+| `JSON_OBJECT(KEY k VALUE v, …)`, `JSON_OBJECT(k : v, …)` | `JSON_OBJECT(k, v, …)` |
+| `JSON_OBJECT(… ABSENT ON NULL)`, `JSON_ARRAY(… NULL ON NULL)` | — (leave out NULL values, or write them as JSON null; the defaults are `NULL ON NULL` for objects and `ABSENT ON NULL` for arrays) |
+| `ARRAY[a, b, …]`, `array[i]`, `map[key]` | — (build an array; read an element from 1, or a map entry; NULL when absent) |
 
 Arguments are converted implicitly to the parameter types under the same rules as operators. A
 `DECIMAL` or `STRING` parameter takes an argument of any precision or length as it is, so the result

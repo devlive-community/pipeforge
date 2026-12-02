@@ -816,7 +816,11 @@
       "numeric": "Numeric",
       "string": "String",
       "datetime": "Date and time",
-      "conversion": "Conversion"
+      "conversion": "Conversion",
+      "json": "JSON",
+      "array": "Arrays",
+      "hash": "Hashing",
+      "mask": "Masking"
     },
     "count": "{count} functions",
     "none": "No function matches.",

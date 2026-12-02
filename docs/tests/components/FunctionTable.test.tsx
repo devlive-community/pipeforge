@@ -75,7 +75,7 @@ describe("FunctionTable", () => {
     const functions = collectFunctions(join(process.cwd(), ".."));
     expect(functions.length).toBeGreaterThan(80);
     expect(functions[0].category).toBe("comparison");
-    expect(functions.at(-1)?.category).toBe("conversion");
+    expect(functions.at(-1)?.category).toBe("mask");
     expect(functions.find((f: { name: string }) => f.name === "RAND")).toMatchObject({ deterministic: false });
     expect(
       functions.every(

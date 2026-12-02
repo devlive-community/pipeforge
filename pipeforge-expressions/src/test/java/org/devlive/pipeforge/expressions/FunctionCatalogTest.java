@@ -139,6 +139,9 @@ class FunctionCatalogTest {
             DataType parsed = DataTypes.parse(type);
             return "TIMESTAMP(" + parsed.precision() + ") WITH LOCAL TIME ZONE";
         }
+        if (type.startsWith("ARRAY<")) {
+            return castName(type.substring("ARRAY<".length(), type.length() - 1)) + " ARRAY";
+        }
         return type.equals("BYTES") ? "VARBINARY" : type;
     }
 

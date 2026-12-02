@@ -24,7 +24,17 @@ export interface FunctionRow {
   examples: { expression: string; result: string }[];
 }
 
-const CATEGORIES = ["comparison", "numeric", "string", "datetime", "conversion"] as const;
+const CATEGORIES = [
+  "comparison",
+  "numeric",
+  "string",
+  "datetime",
+  "conversion",
+  "json",
+  "array",
+  "hash",
+  "mask",
+] as const;
 
 const LABELS = {
   "en-US": {
@@ -36,6 +46,10 @@ const LABELS = {
       string: "String",
       datetime: "Date and time",
       conversion: "Conversion",
+      json: "JSON",
+      array: "Arrays",
+      hash: "Hashing",
+      mask: "Masking",
     },
     count: "functions",
     none: "No matching functions",
@@ -53,6 +67,10 @@ const LABELS = {
       string: "字符串",
       datetime: "日期时间",
       conversion: "类型转换",
+      json: "JSON",
+      array: "数组",
+      hash: "哈希",
+      mask: "脱敏",
     },
     count: "个函数",
     none: "没有匹配的函数",

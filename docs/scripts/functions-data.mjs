@@ -14,7 +14,17 @@ import { join } from "node:path";
 import { parse } from "yaml";
 
 export const CATALOG = join("pipeforge-expressions", "src", "main", "resources", "functions", "builtin.yaml");
-export const CATEGORIES = ["comparison", "numeric", "string", "datetime", "conversion"];
+export const CATEGORIES = [
+  "comparison",
+  "numeric",
+  "string",
+  "datetime",
+  "conversion",
+  "json",
+  "array",
+  "hash",
+  "mask",
+];
 
 /** The functions sorted by category and name. */
 export function collectFunctions(repoRoot) {

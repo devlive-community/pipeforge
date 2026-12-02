@@ -732,6 +732,49 @@ public final class Analyzer {
             case "FORMAT" -> {
                 return format(call);
             }
+            case "CARDINALITY" -> {
+                if (operands.size() != 1) {
+                    throw error(call, "CARDINALITY needs 1 argument");
+                }
+                Node operand = node(operands.get(0));
+                TypeRoot root = operand.type().root();
+                if (root != TypeRoot.ARRAY && root != TypeRoot.MAP && root != TypeRoot.NULL) {
+                    throw error(
+                            call,
+                            "CARDINALITY counts an ARRAY or a MAP, got "
+                                    + operand.type().nullable());
+                }
+                return special(
+                        name,
+                        "cardinality",
+                        List.of(operand),
+                        DataTypes.INT32().withNullability(operand.type().isNullable()),
+                        true,
+                        call);
+            }
+            case "ARRAY_CONTAINS" -> {
+                return arrayContains(call);
+            }
+            case "ARRAY_CONCAT" -> {
+                return arrayConcat(call);
+            }
+            case "JSON_OBJECT", "JSON_ARRAY" -> {
+                return jsonBuild(name, call);
+            }
+            case "JSON_QUERY" -> {
+                // the parser adds the wrapper and the ON EMPTY and ON ERROR behaviors; only the defaults
+                if (operands.size() > 2) {
+                    for (SqlNode clause : operands.subList(2, operands.size())) {
+                        String value = symbol(clause);
+                        if (!value.equals("WITHOUT_ARRAY") && !value.equals("NULL")) {
+                            throw error(
+                                    clause,
+                                    "JSON_QUERY supports WITHOUT ARRAY WRAPPER, NULL ON EMPTY and NULL ON ERROR only");
+                        }
+                    }
+                    operands = operands.subList(0, 2);
+                }
+            }
             case "IF" -> {
                 if (operands.size() != 3) {
                     throw error(call, "IF needs 3 arguments: condition, value if true, value if false");
@@ -797,7 +840,9 @@ public final class Analyzer {
         }
         List<Node> args = new ArrayList<>();
         FunctionDefinition definition = functions.find(name).orElseThrow(() -> error(call, "unknown function " + name));
-        operands.forEach(o -> args.add(node(o)));
+        for (SqlNode operand : operands) {
+            args.add(node(operand));
+        }
         return resolveFunction(definition, args, call);
     }
 
@@ -874,6 +919,135 @@ public final class Analyzer {
                 call);
     }
 
+    /**
+     * The name of a keyword the parser passes as an operand, such as {@code ABSENT_ON_NULL}; the
+     * behaviors of JSON_QUERY come as {@code Behavior[NULL]}. Empty for any other operand.
+     */
+    private static String symbol(SqlNode operand) {
+        if (!(operand instanceof SqlLiteral literal)) {
+            return "";
+        }
+        String value = String.valueOf(literal.getValue());
+        int open = value.indexOf('[');
+        return open >= 0 && value.endsWith("]") ? value.substring(open + 1, value.length() - 1) : value;
+    }
+
+    /** The element type of an ARRAY argument, or an error that names the function. */
+    private DataType elementOf(Node array, String function, SqlNode at) {
+        if (array.type().root() == TypeRoot.NULL) {
+            return DataTypes.NULL();
+        }
+        if (array.type().root() != TypeRoot.ARRAY) {
+            throw error(at, function + " takes an ARRAY, got " + array.type().nullable());
+        }
+        return array.type().elementType();
+    }
+
+    /** {@code ARRAY_CONTAINS(array, value)}: the array and the value cast to their common element type. */
+    private Node arrayContains(SqlCall call) {
+        List<SqlNode> operands = call.getOperandList();
+        if (operands.size() != 2) {
+            throw error(call, "ARRAY_CONTAINS needs 2 arguments: an array and a value");
+        }
+        Node array = node(operands.get(0));
+        Node value = node(operands.get(1));
+        DataType element = elementOf(array, "ARRAY_CONTAINS", operands.get(0));
+        DataType common = TypeRules.common(element, value.type())
+                .orElseThrow(() -> error(
+                        call,
+                        "ARRAY_CONTAINS cannot look for " + value.type().nullable() + " in an array of "
+                                + element.nullable()));
+        if (common.root() == TypeRoot.NULL) {
+            common = DataTypes.STRING();
+        }
+        TypeRoot root = common.root();
+        if (root == TypeRoot.MAP || root == TypeRoot.ROW || root == TypeRoot.ARRAY) {
+            throw error(call, "ARRAY_CONTAINS compares scalar values, not " + common.nullable());
+        }
+        return special(
+                "ARRAY_CONTAINS",
+                "arrayContains",
+                List.of(
+                        castTo(array, DataTypes.ARRAY(common.nullable()), operands.get(0)),
+                        castTo(value, common, operands.get(1))),
+                DataTypes.BOOLEAN().nullable(),
+                false,
+                call);
+    }
+
+    /** {@code ARRAY_CONCAT(array, ...)}: the arrays cast to their common element type. */
+    private Node arrayConcat(SqlCall call) {
+        List<SqlNode> operands = call.getOperandList();
+        if (operands.size() < 2) {
+            throw error(call, "ARRAY_CONCAT needs at least 2 arrays");
+        }
+        List<Node> arrays = new ArrayList<>();
+        List<DataType> elements = new ArrayList<>();
+        for (SqlNode operand : operands) {
+            Node array = node(operand);
+            arrays.add(array);
+            elements.add(elementOf(array, "ARRAY_CONCAT", operand));
+        }
+        DataType element = TypeRules.common(elements)
+                .orElseThrow(() -> error(call, "the elements of the arrays of ARRAY_CONCAT have no common type"));
+        if (element.root() == TypeRoot.NULL) {
+            element = DataTypes.STRING();
+        }
+        DataType type = DataTypes.ARRAY(element.nullable());
+        List<Node> cast = new ArrayList<>();
+        for (int i = 0; i < arrays.size(); i++) {
+            cast.add(castTo(arrays.get(i), type, operands.get(i)));
+        }
+        boolean nullable = arrays.stream().anyMatch(a -> a.type().isNullable());
+        return special("ARRAY_CONCAT", "arrayConcat", cast, type.withNullability(nullable), true, call);
+    }
+
+    /**
+     * {@code JSON_OBJECT(key, value, ...)} and {@code JSON_ARRAY(value, ...)}: values of any type but
+     * ROW, temporal values as their text; the implementation learns which arguments are
+     * JSON from a first argument of one mark per argument.
+     */
+    private Node jsonBuild(String name, SqlCall call) {
+        List<SqlNode> written = call.getOperandList();
+        // the parser puts the NULL ON NULL or ABSENT ON NULL clause first
+        String clause = written.isEmpty() ? "" : symbol(written.get(0));
+        boolean absent = clause.equals("ABSENT_ON_NULL");
+        List<SqlNode> operands = clause.endsWith("_ON_NULL") ? written.subList(1, written.size()) : written;
+        boolean object = name.equals("JSON_OBJECT");
+        if (object && operands.size() % 2 != 0) {
+            throw error(call, "JSON_OBJECT needs key and value pairs");
+        }
+        StringBuilder kinds = new StringBuilder(absent ? "a" : "n");
+        List<Node> args = new ArrayList<>();
+        args.add(null);
+        for (int i = 0; i < operands.size(); i++) {
+            Node arg = node(operands.get(i));
+            if (object && i % 2 == 0) {
+                arg = coerce(arg, DataTypes.STRING(), operands.get(i), "key of JSON_OBJECT");
+                kinds.append('-');
+                args.add(arg);
+                continue;
+            }
+            TypeRoot root = arg.type().root();
+            if (root == TypeRoot.ROW) {
+                throw error(operands.get(i), name + " cannot hold a ROW; build an object with JSON_OBJECT");
+            }
+            if (root.isTemporal()) {
+                arg = castTo(arg, DataTypes.STRING(), operands.get(i));
+            }
+            kinds.append(root == TypeRoot.JSON ? 'j' : '-');
+            args.add(arg);
+        }
+        args.set(0, Node.literal(kinds.toString(), DataTypes.STRING().notNull(), line(call), column(call)));
+        return special(
+                name,
+                object ? "jsonObject" : "jsonArray",
+                args,
+                DataTypes.JSON().notNull(),
+                false,
+                call);
+    }
+
     /** {@code FORMAT(pattern, values...)} with values of any type. */
     private Node format(SqlCall call) {
         List<SqlNode> operands = call.getOperandList();
@@ -892,9 +1066,15 @@ public final class Analyzer {
     private Node special(String name, String method, List<Node> args, DataType result, boolean nullOnNull, SqlNode at) {
         java.lang.reflect.Method implementation;
         try {
-            Class<?> owner = name.equals("FORMAT")
-                    ? org.devlive.pipeforge.expressions.function.builtin.StringFunctions.class
-                    : org.devlive.pipeforge.expressions.function.builtin.ComparisonFunctions.class;
+            Class<?> owner =
+                    switch (name) {
+                        case "FORMAT" -> org.devlive.pipeforge.expressions.function.builtin.StringFunctions.class;
+                        case "CARDINALITY", "ARRAY_CONTAINS", "ARRAY_CONCAT" -> org.devlive.pipeforge.expressions
+                                .function.builtin.ArrayFunctions.class;
+                        case "JSON_OBJECT", "JSON_ARRAY" -> org.devlive.pipeforge.expressions.function.builtin
+                                .JsonFunctions.class;
+                        default -> org.devlive.pipeforge.expressions.function.builtin.ComparisonFunctions.class;
+                    };
             implementation = name.equals("FORMAT")
                     ? owner.getMethod(method, String.class, Object[].class)
                     : owner.getMethod(method, Object[].class);

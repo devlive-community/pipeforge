@@ -140,6 +140,9 @@ share one generated class, so many parallel instances do not compile repeatedly.
   available.
 - Subqueries are not expressions; `IN` takes a list of values.
 - `BETWEEN SYMMETRIC` is not supported.
+- JSON paths are the subset `$`, `.name`, `['name']` and `[index]`: no wildcards, filters or
+  `strict` mode. `JSON_QUERY` takes no wrapper or `ON EMPTY` / `ON ERROR` clause other than the
+  defaults, and a text cannot be cast to `JSON`: `JSON_QUERY(text, '$')` reads it as JSON.
 
 ## Version history
 

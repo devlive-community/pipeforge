@@ -87,6 +87,12 @@ class BuiltinFunctionsTest {
         assertThat(run("GREATEST(NULL, NULL)")).isEqualTo("NULL");
         assertThat(run("FORMAT(NULL, 1)")).isEqualTo("NULL");
         assertThat(run("FORMAT('%s', NULL)")).isEqualTo("null");
+        assertThat(run("CARDINALITY(CAST(NULL AS INT ARRAY))")).isEqualTo("NULL");
+        assertThat(run("ARRAY_CONTAINS(CAST(NULL AS INT ARRAY), 1)")).isEqualTo("NULL");
+        assertThat(run("ARRAY_CONTAINS(ARRAY[1], CAST(NULL AS INT))")).isEqualTo("NULL");
+        assertThat(run("ARRAY_CONCAT(ARRAY[1], CAST(NULL AS INT ARRAY))")).isEqualTo("NULL");
+        assertThat(run("JSON_OBJECT('a', NULL)")).isEqualTo("{\"a\":null}");
+        assertThat(run("JSON_ARRAY(NULL)")).isEqualTo("[]");
     }
 
     @ParameterizedTest(name = "{0}")
@@ -203,6 +209,50 @@ class BuiltinFunctionsTest {
                 "TYPEOF(GREATEST(1, 2.5)) => DECIMAL(11, 1)",
                 "GREATEST(TIMESTAMP '2026-11-07 00:00:00', DATE '2026-11-08') => 2026-11-08 00:00:00",
                 "MOD(10, 3) + MOD(-10, 3) => 0",
+                // JSON: paths, documents that are not JSON, exact numbers, nesting
+                "JSON_VALUE('{\"a\": {\"b c\": 1}}', '$.a[''b c'']') => 1",
+                "JSON_VALUE('{\"a\": [10, 20]}', 'lax $.a[0]') => 10",
+                "JSON_VALUE('{\"a\": 1.10e0}', '$.a') => 1.10",
+                "JSON_VALUE('{\"a\": true}', '$.a') => true",
+                "JSON_VALUE('{\"a\": null}', '$.a') => NULL",
+                "JSON_VALUE('[1, 2]', '$[5]') => NULL",
+                "JSON_VALUE('{broken', '$.a') => NULL",
+                "JSON_VALUE('{}', 'a') => ERROR: invalid JSON path 'a': a path starts with $; paths are $ followed by .name, ['name'] and [index]",
+                "JSON_VALUE('{}', '$[-1]') => ERROR: invalid JSON path '$[-1]': indexes count from 0; paths are $ followed by .name, ['name'] and [index]",
+                "JSON_VALUE('{}', '$.a[*]') => ERROR: invalid JSON path '$.a[*]': '[*]' is neither an index nor a quoted name; paths are $ followed by .name, ['name'] and [index]",
+                "CAST(JSON_QUERY('{\"a\": \"x\"}', '$.a') AS STRING) = '\"x\"' => TRUE",
+                "JSON_QUERY('{\"a\": 1}', '$') => {\"a\":1}",
+                "JSON_EXISTS('{\"a\": 1}', '$.a.b') => FALSE",
+                "JSON_VALUE(JSON_OBJECT('n', 12.50), '$.n') => 12.50",
+                "JSON_OBJECT('a', NULL ABSENT ON NULL) => {}",
+                "JSON_OBJECT(KEY 'a' VALUE 1, 'b' VALUE 2) = JSON_OBJECT('a', 1, 'b', 2) => TRUE",
+                "JSON_OBJECT('a' : 1) = JSON_OBJECT('a', 1) => TRUE",
+                "JSON_OBJECT('m', MAP['k', 1], 'b', X'0A', 't', TIMESTAMP '2026-11-07 12:00:00') => {\"m\":{\"k\":1},\"b\":\"Cg==\",\"t\":\"2026-11-07 12:00:00\"}",
+                "JSON_ARRAY(JSON_ARRAY(1), ARRAY[2.5]) => [[1],[2.5]]",
+                "JSON_OBJECT(CAST(NULL AS STRING), 1) => ERROR: a key of JSON_OBJECT is NULL",
+                // arrays: common types, NULL elements
+                "ARRAY_CONTAINS(ARRAY[1, 2], 2.0) => TRUE",
+                "ARRAY_CONTAINS(ARRAY[1.5, NULL], 1.5) => TRUE",
+                "ARRAY_CONTAINS(ARRAY[DATE '2026-11-07'], DATE '2026-11-07') => TRUE",
+                "TYPEOF(ARRAY_CONCAT(ARRAY[1], ARRAY[2.5])) => ARRAY<DECIMAL(11, 1)>",
+                "CARDINALITY(ARRAY_CONCAT(ARRAY['a'], ARRAY[NULL])) => 2",
+                "CARDINALITY(SPLIT('', ',')) => 1",
+                // hashes of bytes equal those of the text's UTF-8 bytes
+                "MD5(CAST('pipeforge' AS BYTES)) = MD5('pipeforge') => TRUE",
+                "MURMUR3(CAST('多' AS BYTES)) = MURMUR3('多') => TRUE",
+                "CRC32('') => 0",
+                "SHA256('') => e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                // masking counts characters, not bytes, and never changes the length
+                "MASK('张三丰', 1, 0) => 张**",
+                "MASK('ab', 5, 5) => ab",
+                "MASK_RIGHT('abc', 0) => abc",
+                "MASK('abc', -1, 0) => ERROR: MASK keeps or masks a count of characters, not -1",
+                "MASK('abc', 0, 0, '##') => ERROR: the mask must be one character, got '##'",
+                "MASK_EMAIL('nobody') => ******",
+                "MASK_EMAIL('@x.com') => ******",
+                "MASK_EMAIL('a@b@c.com') => a**@c.com",
+                "MASK_PHONE('12') => 12",
+                "MASK_PHONE('') => ",
             })
     void boundaryValues(String expression, String expected) {
         assertThat(run(expression)).isEqualTo(expected == null ? "" : expected);
@@ -224,6 +274,16 @@ class BuiltinFunctionsTest {
                 "EXTRACT(EPOCH FROM DATE '2026-11-07') => EXTRACT does not support EPOCH",
                 "POSITION('a' IN 'b' FROM 2) => POSITION ... FROM is not supported",
                 "SUBSTRING('abc', 'x') => SUBSTRING does not accept (STRING(3), STRING(1))",
+                "CARDINALITY('abc') => CARDINALITY counts an ARRAY or a MAP, got STRING(3)",
+                "CARDINALITY(ARRAY[1], ARRAY[2]) => CARDINALITY needs 1 argument",
+                "ARRAY_CONTAINS(1, 1) => ARRAY_CONTAINS takes an ARRAY, got INT32",
+                "ARRAY_CONTAINS(ARRAY[1], 'a') => ARRAY_CONTAINS cannot look for STRING(1) in an array of INT32",
+                "ARRAY_CONTAINS(ARRAY[ARRAY[1]], ARRAY[1]) => ARRAY_CONTAINS compares scalar values",
+                "ARRAY_CONCAT(ARRAY[1]) => ARRAY_CONCAT needs at least 2 arrays",
+                "ARRAY_CONCAT(ARRAY[1], ARRAY['a']) => the elements of the arrays of ARRAY_CONCAT have no common type",
+                "JSON_QUERY('{}', '$' WITH ARRAY WRAPPER) => JSON_QUERY supports WITHOUT ARRAY WRAPPER",
+                "JSON_OBJECT(1, 2) => the key of JSON_OBJECT must be STRING, got INT32",
+                "MD5(1) => MD5 does not accept (INT32)",
             })
     void rejectsInvalidCallsWhilePlanning(String expression, String reason) {
         assertThat(run(expression)).startsWith("INVALID: ").contains(reason);

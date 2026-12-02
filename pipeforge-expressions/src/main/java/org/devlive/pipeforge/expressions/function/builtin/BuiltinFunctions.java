@@ -30,7 +30,12 @@ public final class BuiltinFunctions {
             "FORMAT",
             "MOD",
             "EXTRACT",
-            "DAY");
+            "DAY",
+            "CARDINALITY",
+            "ARRAY_CONTAINS",
+            "ARRAY_CONCAT",
+            "JSON_OBJECT",
+            "JSON_ARRAY");
 
     private BuiltinFunctions() {}
 
@@ -38,7 +43,14 @@ public final class BuiltinFunctions {
     public static final FunctionProvider PROVIDER = new FunctionProvider(
             "builtin",
             null,
-            List.of(ComparisonFunctions.class, NumericFunctions.class, StringFunctions.class, DateTimeFunctions.class));
+            List.of(
+                    ComparisonFunctions.class,
+                    NumericFunctions.class,
+                    StringFunctions.class,
+                    DateTimeFunctions.class,
+                    JsonFunctions.class,
+                    HashFunctions.class,
+                    MaskFunctions.class));
 
     /** A new registry with every built-in function. */
     public static FunctionRegistry registry() {

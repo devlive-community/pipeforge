@@ -1171,3 +1171,269 @@
   examples:
     - expression: "CONVERT_TZ(TIMESTAMP '2026-11-07 12:00:00', 'Asia/Shanghai', 'UTC')"
       result: "2026-11-07 04:00:00"
+
+- name: JSON_VALUE
+  category: json
+  signatures:
+    - "JSON_VALUE(STRING, STRING) → STRING"
+    - "JSON_VALUE(JSON, STRING) → STRING"
+  description:
+    en-US: "The scalar at a path of a JSON document, as text. Paths are $ followed by .name, ['name'] and [index] (from 0), optionally after lax."
+    zh-CN: "JSON 文档中某个路径上的标量值，以文本返回。路径以 $ 开头，后接 .name、['name'] 和 [index]（从 0 开始），前面可以加 lax。"
+  nulls:
+    en-US: "NULL for a NULL argument, a text that is not JSON, a path that finds nothing, a JSON null, an object or an array; an invalid path is an error."
+    zh-CN: "参数为 NULL、文本不是 JSON、路径找不到值、值为 JSON null、对象或数组时返回 NULL；路径无效时报错。"
+  examples:
+    - expression: "JSON_VALUE('{\"user\": {\"name\": \"Ada\", \"tags\": [\"a\", \"b\"]}}', '$.user.name')"
+      result: "Ada"
+    - expression: "JSON_VALUE('{\"price\": 12.50, \"items\": [3, 4]}', '$.items[1]')"
+      result: "4"
+    - expression: "JSON_VALUE('{\"price\": 12.50}', '$.price')"
+      result: "12.50"
+    - expression: "JSON_VALUE('{\"a\": [1, 2]}', '$.a')"
+      result: "NULL"
+
+- name: JSON_QUERY
+  category: json
+  signatures:
+    - "JSON_QUERY(STRING, STRING) → JSON"
+    - "JSON_QUERY(JSON, STRING) → JSON"
+  description:
+    en-US: "The value at a path of a JSON document as JSON: an object, an array or a scalar."
+    zh-CN: "JSON 文档中某个路径上的值，以 JSON 返回：对象、数组或标量。"
+  nulls:
+    en-US: "NULL for a NULL argument, a text that is not JSON or a path that finds nothing; an invalid path is an error."
+    zh-CN: "参数为 NULL、文本不是 JSON 或路径找不到值时返回 NULL；路径无效时报错。"
+  examples:
+    - expression: "JSON_QUERY('{\"user\": {\"tags\": [\"a\", \"b\"]}}', '$.user.tags')"
+      result: "[\"a\",\"b\"]"
+    - expression: "JSON_QUERY('{\"user\": {\"name\": \"Ada\"}}', '$[''user'']')"
+      result: "{\"name\":\"Ada\"}"
+    - expression: "JSON_QUERY('{\"a\": 1}', '$.b')"
+      result: "NULL"
+
+- name: JSON_EXISTS
+  category: json
+  signatures:
+    - "JSON_EXISTS(STRING, STRING) → BOOLEAN"
+    - "JSON_EXISTS(JSON, STRING) → BOOLEAN"
+  description:
+    en-US: "Whether a path of a JSON document finds a value, a JSON null included."
+    zh-CN: "JSON 文档中的路径是否能找到值（包括 JSON null）。"
+  nulls:
+    en-US: "NULL for a NULL argument; FALSE for a text that is not JSON."
+    zh-CN: "参数为 NULL 时返回 NULL；文本不是 JSON 时返回 FALSE。"
+  examples:
+    - expression: "JSON_EXISTS('{\"a\": null}', '$.a')"
+      result: "TRUE"
+    - expression: "JSON_EXISTS('{\"a\": [1]}', '$.a[1]')"
+      result: "FALSE"
+    - expression: "JSON_EXISTS('not json', '$')"
+      result: "FALSE"
+
+- name: JSON_OBJECT
+  category: json
+  syntax: "JSON_OBJECT(key VALUE value, ... [NULL ON NULL | ABSENT ON NULL])"
+  signatures:
+    - "JSON_OBJECT(STRING, INT32) → JSON"
+  description:
+    en-US: "A JSON object of key and value pairs. Values keep their JSON type: numbers, booleans, text, arrays, maps and JSON values; dates and times become text, bytes base64."
+    zh-CN: "由键值对组成的 JSON 对象。值保留 JSON 类型：数字、布尔、文本、数组、映射和 JSON 值；日期和时间转为文本，字节转为 base64。"
+  nulls:
+    en-US: "A NULL value becomes JSON null (NULL ON NULL, the default) or is left out (ABSENT ON NULL); a NULL key is an error."
+    zh-CN: "值为 NULL 时写为 JSON null（NULL ON NULL，默认）或省略（ABSENT ON NULL）；键为 NULL 时报错。"
+  examples:
+    - expression: "JSON_OBJECT('id', 7, 'name', 'Ada', 'vip', TRUE, 'note', NULL)"
+      result: "{\"id\":7,\"name\":\"Ada\",\"vip\":true,\"note\":null}"
+    - expression: "JSON_OBJECT('tags', ARRAY['a', 'b'], 'when', DATE '2026-11-07')"
+      result: "{\"tags\":[\"a\",\"b\"],\"when\":\"2026-11-07\"}"
+    - expression: "JSON_OBJECT('user', JSON_QUERY('{\"u\": {\"n\": 1}}', '$.u'))"
+      result: "{\"user\":{\"n\":1}}"
+
+- name: JSON_ARRAY
+  category: json
+  syntax: "JSON_ARRAY(value, ... [ABSENT ON NULL | NULL ON NULL])"
+  signatures:
+    - "JSON_ARRAY(INT32, STRING) → JSON"
+  description:
+    en-US: "A JSON array of the values, which keep their JSON type as in JSON_OBJECT."
+    zh-CN: "由各个值组成的 JSON 数组，值的 JSON 类型规则与 JSON_OBJECT 相同。"
+  nulls:
+    en-US: "A NULL value is left out (ABSENT ON NULL, the default) or becomes JSON null (NULL ON NULL)."
+    zh-CN: "值为 NULL 时省略（ABSENT ON NULL，默认）或写为 JSON null（NULL ON NULL）。"
+  examples:
+    - expression: "JSON_ARRAY(1, 'two', 3.50, NULL)"
+      result: "[1,\"two\",3.50]"
+    - expression: "JSON_ARRAY(1, NULL NULL ON NULL)"
+      result: "[1,null]"
+    - expression: "JSON_ARRAY()"
+      result: "[]"
+
+- name: CARDINALITY
+  category: array
+  syntax: "CARDINALITY(array | map)"
+  signatures:
+    - "CARDINALITY(ARRAY<INT32>) → INT32"
+  description:
+    en-US: "The number of elements of an array or entries of a map. ARRAY[...] builds an array and array[i] (from 1) reads an element."
+    zh-CN: "数组的元素个数或映射的条目数。ARRAY[...] 构造数组，array[i]（从 1 开始）读取元素。"
+  examples:
+    - expression: "CARDINALITY(ARRAY[1, 2, 3])"
+      result: "3"
+    - expression: "CARDINALITY(MAP['a', 1])"
+      result: "1"
+    - expression: "ARRAY['x', 'y', 'z'][2]"
+      result: "y"
+
+- name: ARRAY_CONTAINS
+  category: array
+  syntax: "ARRAY_CONTAINS(array, value)"
+  signatures:
+    - "ARRAY_CONTAINS(ARRAY<INT32>, INT64) → BOOLEAN"
+  description:
+    en-US: "Whether an array holds a value equal to the given one; both are compared in their common type."
+    zh-CN: "数组中是否有与给定值相等的元素；两者按共同类型比较。"
+  nulls:
+    en-US: "NULL for a NULL array or value, and when no element is equal but one is NULL, as IN does."
+    zh-CN: "数组或值为 NULL 时返回 NULL；没有相等的元素但有 NULL 元素时也返回 NULL，与 IN 相同。"
+  examples:
+    - expression: "ARRAY_CONTAINS(ARRAY[1, 2, 3], 2)"
+      result: "TRUE"
+    - expression: "ARRAY_CONTAINS(ARRAY['a', 'b'], 'c')"
+      result: "FALSE"
+    - expression: "ARRAY_CONTAINS(ARRAY[1, NULL], 2)"
+      result: "NULL"
+
+- name: ARRAY_CONCAT
+  category: array
+  syntax: "ARRAY_CONCAT(array, array, ...)"
+  signatures:
+    - "ARRAY_CONCAT(ARRAY<INT32>, ARRAY<INT64>) → ARRAY<INT64>"
+  description:
+    en-US: "The elements of the arrays one after the other, in their common type."
+    zh-CN: "把各个数组的元素依次拼接，元素转为它们的共同类型。"
+  nulls:
+    en-US: "NULL when an array is NULL."
+    zh-CN: "任一数组为 NULL 时返回 NULL。"
+  examples:
+    - expression: "ARRAY_CONCAT(ARRAY[1, 2], ARRAY[3], ARRAY[4, 5])"
+      result: "[1, 2, 3, 4, 5]"
+
+- name: MD5
+  category: hash
+  signatures:
+    - "MD5(STRING) → STRING"
+    - "MD5(BYTES) → STRING"
+  description:
+    en-US: "The MD5 digest of a text (its UTF-8 bytes) or of bytes, in lowercase hexadecimal."
+    zh-CN: "文本（按 UTF-8 字节）或字节的 MD5 摘要，以小写十六进制表示。"
+  examples:
+    - expression: "MD5('pipeforge')"
+      result: "fbcec50afbb59e11e4ebb032bc9e002b"
+
+- name: SHA256
+  category: hash
+  signatures:
+    - "SHA256(STRING) → STRING"
+    - "SHA256(BYTES) → STRING"
+  description:
+    en-US: "The SHA-256 digest of a text (its UTF-8 bytes) or of bytes, in lowercase hexadecimal."
+    zh-CN: "文本（按 UTF-8 字节）或字节的 SHA-256 摘要，以小写十六进制表示。"
+  examples:
+    - expression: "SHA256('pipeforge')"
+      result: "8e3356449bc8be0d9a0ddd0d64d1d6bc4e651b239f22f8e593536746b6b422aa"
+
+- name: MURMUR3
+  category: hash
+  signatures:
+    - "MURMUR3(STRING) → INT32"
+    - "MURMUR3(BYTES) → INT32"
+  description:
+    en-US: "The 32-bit MurmurHash3 (x86, seed 0) of a text (its UTF-8 bytes) or of bytes: the same on every machine, for bucketing and sampling."
+    zh-CN: "文本（按 UTF-8 字节）或字节的 32 位 MurmurHash3（x86，种子 0）：在任何机器上都相同，适合分桶和抽样。"
+  examples:
+    - expression: "MURMUR3('pipeforge')"
+      result: "-915539435"
+    - expression: "MOD(ABS(MURMUR3('user-42')), 10)"
+      result: "6"
+
+- name: CRC32
+  category: hash
+  signatures:
+    - "CRC32(STRING) → INT64"
+    - "CRC32(BYTES) → INT64"
+  description:
+    en-US: "The CRC-32 checksum of a text (its UTF-8 bytes) or of bytes, as an unsigned number."
+    zh-CN: "文本（按 UTF-8 字节）或字节的 CRC-32 校验和，以无符号数表示。"
+  examples:
+    - expression: "CRC32('pipeforge')"
+      result: "1484362520"
+
+- name: MASK
+  category: mask
+  signatures:
+    - "MASK(STRING) → STRING"
+    - "MASK(STRING, INT32, INT32) → STRING"
+    - "MASK(STRING, INT32, INT32, STRING) → STRING"
+  description:
+    en-US: "Replaces every character with * (or the given character), except the first and last characters to keep; the length stays."
+    zh-CN: "把每个字符替换为 *（或指定的字符），保留开头和结尾指定个数的字符；长度不变。"
+  examples:
+    - expression: "MASK('secret')"
+      result: "******"
+    - expression: "MASK('6222021234567890', 4, 4)"
+      result: "6222********7890"
+    - expression: "MASK('ABCDEF', 1, 1, '#')"
+      result: "A####F"
+
+- name: MASK_LEFT
+  category: mask
+  signatures:
+    - "MASK_LEFT(STRING, INT32) → STRING"
+    - "MASK_LEFT(STRING, INT32, STRING) → STRING"
+  description:
+    en-US: "Replaces the first characters with * (or the given character)."
+    zh-CN: "把开头指定个数的字符替换为 *（或指定的字符）。"
+  examples:
+    - expression: "MASK_LEFT('110105199003071234', 14)"
+      result: "**************1234"
+    - expression: "MASK_LEFT('abc', 5, 'x')"
+      result: "xxx"
+
+- name: MASK_RIGHT
+  category: mask
+  signatures:
+    - "MASK_RIGHT(STRING, INT32) → STRING"
+    - "MASK_RIGHT(STRING, INT32, STRING) → STRING"
+  description:
+    en-US: "Replaces the last characters with * (or the given character)."
+    zh-CN: "把结尾指定个数的字符替换为 *（或指定的字符）。"
+  examples:
+    - expression: "MASK_RIGHT('张三丰', 2)"
+      result: "张**"
+
+- name: MASK_EMAIL
+  category: mask
+  signatures:
+    - "MASK_EMAIL(STRING) → STRING"
+  description:
+    en-US: "Keeps the first character of the name and the domain of an email address and masks the rest of the name; a text without @ is masked whole."
+    zh-CN: "保留邮箱地址用户名的第一个字符和域名，其余用户名字符替换为 *；不含 @ 的文本整体替换。"
+  examples:
+    - expression: "MASK_EMAIL('ada.lovelace@example.com')"
+      result: "a***********@example.com"
+
+- name: MASK_PHONE
+  category: mask
+  signatures:
+    - "MASK_PHONE(STRING) → STRING"
+  description:
+    en-US: "Keeps the first 3 and the last 4 digits of a phone number and masks the digits between; other characters stay. A number of fewer than 8 digits keeps only its last 4."
+    zh-CN: "保留电话号码的前 3 位和后 4 位数字，中间的数字替换为 *，其他字符不变。少于 8 位数字的号码只保留后 4 位。"
+  examples:
+    - expression: "MASK_PHONE('13812345678')"
+      result: "138****5678"
+    - expression: "MASK_PHONE('138-1234-5678')"
+      result: "138-****-5678"
+    - expression: "MASK_PHONE('5550123')"
+      result: "***0123"
