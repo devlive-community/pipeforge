@@ -158,7 +158,10 @@ counted as `rowsFiltered` of the node and the run. Its share of the task's time
 
 - Conditions are compiled to bytecode once per parallel instance; `AND` and `OR` stop as soon as the
   result is known.
-- Put a filter right after the source so that dropped rows cost nothing downstream.
+- Put a filter right after the source so that dropped rows cost nothing downstream. A source that
+  supports push-down, such as the [JDBC sources](../source/jdbc#filter-push-down), then applies the
+  parts of the condition it can translate, so the database sends fewer rows; `explain` lists them
+  under "Pushed to sources". The filter still tests every row, so the result is the same either way.
 
 ## Errors and troubleshooting
 
@@ -176,8 +179,8 @@ counted as `rowsFiltered` of the node and the run. Its share of the task's time
 - A condition cannot look at other rows (deduplication, windows) or other tables (joins).
 - Every row of a CDC source is tested on its own; an update that moves a row into the condition
   passes only its `UPDATE_AFTER`.
-- Conditions are not yet pushed down to sources: the source reads every row and the filter drops
-  them.
+- Only a filter right after a source, which nothing else reads, offers its condition to the source;
+  sources that cannot apply conditions read every row.
 
 ## Changelog
 

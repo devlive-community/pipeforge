@@ -25,6 +25,13 @@
     </description>
 
     <dependencies>
+        <!-- Jobs of the tests filter with it, so that its conditions are pushed down. -->
+        <dependency>
+            <groupId>org.devlive.pipeforge</groupId>
+            <artifactId>transform-filter</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>org.devlive.pipeforge</groupId>
             <artifactId>connector-jdbc</artifactId>

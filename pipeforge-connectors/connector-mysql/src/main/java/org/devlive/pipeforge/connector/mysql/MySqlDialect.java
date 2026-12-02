@@ -68,6 +68,12 @@ public final class MySqlDialect extends AbstractJdbcDialect {
         return "`" + identifier.replace("`", "``") + "`";
     }
 
+    /** MySQL reads a backslash in a string as an escape unless NO_BACKSLASH_ESCAPES is set: double it too. */
+    @Override
+    public String stringLiteral(String value) {
+        return "'" + value.replace("\\", "\\\\").replace("'", "''") + "'";
+    }
+
     @Override
     public String quote(TableId table) {
         String database = table.database() != null ? table.database() : table.schema();

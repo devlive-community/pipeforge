@@ -31,7 +31,8 @@ public class JdbcSource
         implements Source<JdbcSplit, List<JdbcSplit>>,
                 SupportsMultiTable,
                 org.devlive.pipeforge.api.capability.SupportsResume<JdbcSplit>,
-                org.devlive.pipeforge.api.capability.SupportsRowCount {
+                org.devlive.pipeforge.api.capability.SupportsRowCount,
+                org.devlive.pipeforge.api.capability.SupportsFilterPushDown {
 
     private static final long serialVersionUID = 1L;
 
@@ -40,9 +41,47 @@ public class JdbcSource
     private final JdbcSourceConfig config;
     private final JdbcDialect dialect;
 
+    /** The conditions the source applies, by qualified table name, in SQL; filled by {@link #applyFilters}. */
+    private final java.util.Map<String, List<String>> filters = new java.util.LinkedHashMap<>();
+
     public JdbcSource(JdbcSourceConfig config, JdbcDialect dialect) {
         this.config = config;
         this.dialect = dialect;
+    }
+
+    /**
+     * Adds the parts of a filter condition the dialect can translate to the WHERE clause of every
+     * query of {@code table}; the source of a query applies none.
+     */
+    @Override
+    public List<org.devlive.pipeforge.api.expression.FilterExpression> applyFilters(
+            TableId table, List<org.devlive.pipeforge.api.expression.FilterExpression> conditions) {
+        if (config.query() != null) {
+            return conditions;
+        }
+        JdbcFilterSql sql = new JdbcFilterSql(dialect);
+        List<org.devlive.pipeforge.api.expression.FilterExpression> remaining = new java.util.ArrayList<>();
+        List<String> applied = new java.util.ArrayList<>();
+        for (var condition : conditions) {
+            String translated = sql.translate(condition);
+            if (translated == null) {
+                remaining.add(condition);
+            } else {
+                applied.add(translated);
+            }
+        }
+        if (!applied.isEmpty()) {
+            filters.put(table.toQualifiedName().toLowerCase(java.util.Locale.ROOT), List.copyOf(applied));
+        }
+        return remaining;
+    }
+
+    /** The conditions the source applies to {@code table} in SQL, ANDed; {@code null} for none. */
+    static @org.jspecify.annotations.Nullable String filterOf(
+            java.util.Map<String, List<String>> filters, @org.jspecify.annotations.Nullable TableId table) {
+        List<String> parts =
+                table == null ? null : filters.get(table.toQualifiedName().toLowerCase(java.util.Locale.ROOT));
+        return parts == null || parts.isEmpty() ? null : String.join(" AND ", parts);
     }
 
     public JdbcSourceConfig config() {
@@ -201,7 +240,7 @@ public class JdbcSource
 
     @Override
     public SourceReader<JdbcSplit> createReader(ReaderContext context) {
-        return new JdbcSourceReader(config, dialect, context);
+        return new JdbcSourceReader(config, dialect, context, java.util.Map.copyOf(filters));
     }
 
     @Override

@@ -27,6 +27,28 @@ public interface JdbcDialect extends java.io.Serializable {
     /** {@code identifier} quoted, e.g. {@code "order"} or {@code `order`}. */
     String quote(String identifier);
 
+    /** A text constant in SQL: in single quotes, a quote doubled. */
+    default String stringLiteral(String value) {
+        return "'" + value.replace("'", "''") + "'";
+    }
+
+    /**
+     * A function of the expression language in SQL, for filters pushed down to the source, or {@code
+     * null} when the database has none that computes the same: by default {@code COALESCE}, {@code
+     * ABS} and {@code CHAR_LENGTH}, which every supported database has.
+     *
+     * @param function the upper-case name in the expression language
+     * @param args the arguments in SQL
+     */
+    default @org.jspecify.annotations.Nullable String filterFunction(String function, java.util.List<String> args) {
+        return switch (function) {
+            case "COALESCE" -> "COALESCE(" + String.join(", ", args) + ")";
+            case "ABS" -> args.size() == 1 ? "ABS(" + args.get(0) + ")" : null;
+            case "CHAR_LENGTH" -> args.size() == 1 ? "CHAR_LENGTH(" + args.get(0) + ")" : null;
+            default -> null;
+        };
+    }
+
     /** The qualified, quoted name of a table. */
     String quote(TableId table);
 

@@ -16,7 +16,7 @@
     "type" : "source",
     "identifier" : "jdbc-postgres",
     "factory" : "org.devlive.pipeforge.connector.postgres.PostgresSourceFactory",
-    "capabilities" : [ "SupportsMultiTable", "SupportsResume", "SupportsRowCount" ],
+    "capabilities" : [ "SupportsMultiTable", "SupportsResume", "SupportsRowCount", "SupportsFilterPushDown" ],
     "options" : [ {
       "key" : "url",
       "type" : "string",

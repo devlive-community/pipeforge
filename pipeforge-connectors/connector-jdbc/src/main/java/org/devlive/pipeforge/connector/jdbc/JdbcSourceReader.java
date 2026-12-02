@@ -151,7 +151,19 @@ public final class JdbcSourceReader implements SourceReader<JdbcSplit> {
     /** Whether the last poll ended where the split column's value changes. */
     private boolean atBoundary;
 
+    /** The conditions of filters the source applies, by lower-case qualified table name, in SQL. */
+    private final java.util.Map<String, List<String>> filters;
+
     JdbcSourceReader(JdbcSourceConfig config, JdbcDialect dialect, ReaderContext context) {
+        this(config, dialect, context, java.util.Map.of());
+    }
+
+    JdbcSourceReader(
+            JdbcSourceConfig config,
+            JdbcDialect dialect,
+            ReaderContext context,
+            java.util.Map<String, List<String>> filters) {
+        this.filters = filters;
         this.config = config;
         this.dialect = dialect;
         this.types = dialect.types(config.types());
@@ -344,7 +356,7 @@ public final class JdbcSourceReader implements SourceReader<JdbcSplit> {
                 : dialect.selectExpressions(
                                 java.util.Objects.requireNonNull(opened.physical()),
                                 opened.selected(),
-                                split.predicate(dialect),
+                                and(split.predicate(dialect), JdbcSource.filterOf(filters, split.table())),
                                 split.partition())
                         + split.orderBy(dialect);
         PreparedStatement prepared =
@@ -365,6 +377,14 @@ public final class JdbcSourceReader implements SourceReader<JdbcSplit> {
         target = opened;
         keyColumn = split.ordered() ? indexOf(opened.table().columnNames(), split.column()) : -1;
         return result;
+    }
+
+    /** Both predicates, ANDed, either of which may be missing. */
+    static @Nullable String and(@Nullable String first, @Nullable String second) {
+        if (first == null) {
+            return second;
+        }
+        return second == null ? first : "(" + first + ") AND " + second;
     }
 
     private static int indexOf(List<String> columns, @Nullable String column) {

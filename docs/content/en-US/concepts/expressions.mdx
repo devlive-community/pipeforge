@@ -40,6 +40,18 @@ annotated method, with no change to the parser, the type rules or the compiler.
 An interpreter with exactly the same semantics exists as well; every build compares thousands of
 random expressions compiled and interpreted.
 
+### Push-down to sources
+
+The condition of a [filter](../plugins/transform/filter) right after a source, which nothing else
+reads, is offered to the source while planning: the operands of its top-level `AND`, each a typed
+tree of columns, constants, operators and functions. Parts that are not deterministic, or that read
+metadata columns, fields of rows or elements of arrays and maps, are not offered; conversions that
+keep every value, such as those inserted to compare an `INT32` column with a `DECIMAL`, are left out
+of the tree. A source that supports push-down applies the parts it can, such as the
+[JDBC sources](../plugins/source/jdbc#filter-push-down) in their WHERE clause, and the rest is left
+to the filter, which tests every row in any case. `explain` lists what each source applies under
+"Pushed to sources"; every running instance of the source is offered the same parts again.
+
 ## Quick start
 
 ```yaml

@@ -262,6 +262,17 @@ only with `pre-count`, and when one of many tables has no statistics the progres
   grow with the size of a table.
 - Reading from a replica keeps the load off the primary.
 
+### Filter push-down
+
+When a [filter](../transform/filter) reads the source and nothing else does, the source adds the
+parts of its condition it can translate to the WHERE clause of every query of a table, so the
+database sends only those rows; `explain` lists them under "Pushed to sources". The parts of the top-level
+`AND` are translated one by one: comparisons, `IN`, `LIKE`, `IS NULL`, `AND`, `OR`, `NOT`, constants,
+and `COALESCE`, `ABS` and `CHAR_LENGTH`. Arithmetic, conversions, other functions and parts that are
+not deterministic stay in the filter, which tests every row in any case. Text is compared in the
+database only with `=`, `IN` and `LIKE` outside `NOT`, where its collation can return more rows but
+never fewer: MySQL compares text without regard to case and trailing spaces, and the filter drops the extra rows. A source of a `query` applies no condition.
+
 ## Errors and troubleshooting
 
 | Error | Cause and fix |

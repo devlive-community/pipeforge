@@ -17,7 +17,7 @@
     "type" : "source",
     "identifier" : "jdbc",
     "factory" : "org.devlive.pipeforge.connector.jdbc.generic.JdbcGenericSourceFactory",
-    "capabilities" : [ "SupportsMultiTable", "SupportsResume", "SupportsRowCount" ],
+    "capabilities" : [ "SupportsMultiTable", "SupportsResume", "SupportsRowCount", "SupportsFilterPushDown" ],
     "options" : [ {
       "key" : "url",
       "type" : "string",

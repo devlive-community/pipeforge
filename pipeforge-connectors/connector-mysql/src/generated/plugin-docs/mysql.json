@@ -16,7 +16,7 @@
     "type" : "source",
     "identifier" : "jdbc-mysql",
     "factory" : "org.devlive.pipeforge.connector.mysql.MySqlSourceFactory",
-    "capabilities" : [ "SupportsMultiTable", "SupportsResume", "SupportsRowCount" ],
+    "capabilities" : [ "SupportsMultiTable", "SupportsResume", "SupportsRowCount", "SupportsFilterPushDown" ],
     "options" : [ {
       "key" : "url",
       "type" : "string",
