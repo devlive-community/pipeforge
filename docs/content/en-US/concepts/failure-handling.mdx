@@ -100,6 +100,28 @@ Every attempt is recorded with its state, times, error and the checkpoint it sta
 change of state names its attempt. The run's counters — rows read, written, skipped as bad, failed,
 and its elapsed time — add up over its attempts; each sample keeps the metrics of its attempt.
 
+### Rolling back
+
+A sink with `on-failure: rollback` ([job DSL](../reference/job-dsl#failure-handling-of-sinks)) takes
+back what a run wrote when the run fails for good, times out, or is cancelled with rollback, so that
+the target is as it was before the run.
+
+1. Before the tasks start, the job master *prepares* every such sink for the run (for example, it
+   creates the staging tables of `staging-swap`); the writers learn the strategy and write into
+   staging or mark their rows.
+2. When the run succeeds, after its last checkpoint, it *finalizes* them (for example, it swaps the
+   staging tables in).
+3. When it fails for good, times out or is cancelled with rollback, the run goes to `ROLLING_BACK`
+   and the job master *rolls back* every sink, then ends the run `FAILED`, `TIMEOUT` or `CANCELLED`.
+   A rollback that fails ends the run `FAILED`
+   ([`PF-SINK-0004`](../reference/errors#pf-sink-0004)); it can be run again.
+
+A run the server retries is rolled back only when the server decides it is not retried: the master
+leaves a failed attempt as it is, the server then asks it to roll back. An attempt that starts over
+(`env.retry.resume: restart`) first takes back what the attempt before it wrote. All three steps are
+idempotent: a master that takes over runs them again. Rollback is for bounded jobs; a streaming job
+keeps its sinks consistent with two-phase commit or idempotent writes.
+
 ## Quick start
 
 A job against a flaky target that may restart any number of times, waiting longer each time:
@@ -182,7 +204,9 @@ back to the enumerator and the checkpoint the tasks restore.
   its earlier attempt read and wrote.
 - A task that ignores its cancel for longer than twice the cancel timeout is given up, but its
   thread may still run while the region's new attempt writes.
-- Rolling back what a failed run wrote is not available yet.
+- Only sinks that implement `SupportsRollback` roll back; the JDBC sinks follow with their staging
+  strategies. The rollback state is shown as the run's transitions; its own metrics and a rollback
+  started by hand come later.
 - Whether `TRANSIENT` matches is decided by the error code's registered kind, not by a kind a plugin
   set for one error.
 

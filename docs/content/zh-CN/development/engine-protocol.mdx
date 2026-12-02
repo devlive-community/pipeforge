@@ -200,6 +200,13 @@ Task 随**描述**一起下发：它运行的节点链、每个节点的选项�
 
 部署 Task 的截止时间为 60 秒，其他请求为 30 秒。Source 发给分片分配器的自定义 Reader 事件在当前版本中只能在同一进程内传递；跨进程传递需要 Source 提供序列化器。
 
+## 回滚
+
+JobMaster 调用 Sink 的 `SupportsRollback` 期间，运行处于 `RUN_STATE_ROLLING_BACK`（12）；`JobStatus.rollback`（12）给出状态（`IN_PROGRESS`、`SUCCEEDED`、`FAILED`）、
+时间以及每个 Sink 的回滚方式、状态和错误。Writer 从 `NodeDescriptor.rollback_mode`（10）得知回滚方式。带 `SubmitJobRequest.rollback_by_request`（12）提交的运行失败时不回滚：
+服务端决定不再重试后调用 `RollbackRun`，带上提交请求、回滚后的状态和运行的错误；Master 以同一个 ID 登记一个只做回滚的运行，并立即应答。
+取消时用 `JobRequest.rollback`（4）回滚；超时总是回滚。
+
 ## 版本
 
 协议版本的格式为 `主.次`，当前版本为 `1.1`；`1.1` 加入了大值分块。

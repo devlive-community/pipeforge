@@ -5,6 +5,7 @@ enum pipeforge.rpc.v1.CheckpointStatus
 enum pipeforge.rpc.v1.CheckpointType
 enum pipeforge.rpc.v1.NodeKind
 enum pipeforge.rpc.v1.Partitioning.Kind
+enum pipeforge.rpc.v1.RollbackState
 enum pipeforge.rpc.v1.RunState
 enum pipeforge.rpc.v1.SplitState
 enum pipeforge.rpc.v1.TableState
@@ -204,9 +205,11 @@ field pipeforge.rpc.v1.JobMetrics 9 rows_filtered int64
 field pipeforge.rpc.v1.JobRequest 1 header pipeforge.rpc.v1.Header
 field pipeforge.rpc.v1.JobRequest 2 run_id string
 field pipeforge.rpc.v1.JobRequest 3 reason string
+field pipeforge.rpc.v1.JobRequest 4 rollback bool
 field pipeforge.rpc.v1.JobStatus 1 run_id string
 field pipeforge.rpc.v1.JobStatus 10 last_checkpoint_id int64
 field pipeforge.rpc.v1.JobStatus 11 last_checkpoint_ms int64
+field pipeforge.rpc.v1.JobStatus 12 rollback pipeforge.rpc.v1.RollbackStatus
 field pipeforge.rpc.v1.JobStatus 2 job_id string
 field pipeforge.rpc.v1.JobStatus 3 job_name string
 field pipeforge.rpc.v1.JobStatus 4 state pipeforge.rpc.v1.RunState
@@ -234,6 +237,7 @@ field pipeforge.rpc.v1.MetricsReport 2 task pipeforge.rpc.v1.ExecutionAttemptId
 field pipeforge.rpc.v1.MetricsReport 3 timestamp_ms int64
 field pipeforge.rpc.v1.MetricsReport 4 metrics pipeforge.rpc.v1.TaskMetrics
 field pipeforge.rpc.v1.NodeDescriptor 1 node_id string
+field pipeforge.rpc.v1.NodeDescriptor 10 rollback_mode string
 field pipeforge.rpc.v1.NodeDescriptor 2 kind pipeforge.rpc.v1.NodeKind
 field pipeforge.rpc.v1.NodeDescriptor 3 component string
 field pipeforge.rpc.v1.NodeDescriptor 4 plugin pipeforge.rpc.v1.PluginRef
@@ -342,6 +346,14 @@ field pipeforge.rpc.v1.ResultPartitionDescriptor 2 subpartitions int32
 field pipeforge.rpc.v1.ResultPartitionDescriptor 3 partitioning pipeforge.rpc.v1.Partitioning
 field pipeforge.rpc.v1.ResultPartitionId 1 producer pipeforge.rpc.v1.ExecutionAttemptId
 field pipeforge.rpc.v1.ResultPartitionId 2 output_index int32
+field pipeforge.rpc.v1.RollbackRequest 1 header pipeforge.rpc.v1.Header
+field pipeforge.rpc.v1.RollbackRequest 2 job pipeforge.rpc.v1.SubmitJobRequest
+field pipeforge.rpc.v1.RollbackRequest 3 final_state pipeforge.rpc.v1.RunState
+field pipeforge.rpc.v1.RollbackRequest 4 error pipeforge.rpc.v1.ErrorInfo
+field pipeforge.rpc.v1.RollbackStatus 1 state pipeforge.rpc.v1.RollbackState
+field pipeforge.rpc.v1.RollbackStatus 2 start_ms int64
+field pipeforge.rpc.v1.RollbackStatus 3 end_ms int64
+field pipeforge.rpc.v1.RollbackStatus 4 sinks repeated pipeforge.rpc.v1.SinkRollback
 field pipeforge.rpc.v1.RunDiskUsage 1 run_id string
 field pipeforge.rpc.v1.RunDiskUsage 2 used_bytes int64
 field pipeforge.rpc.v1.RunningTask 1 id pipeforge.rpc.v1.ExecutionAttemptId
@@ -356,6 +368,10 @@ field pipeforge.rpc.v1.SchemaChange 2 table pipeforge.rpc.v1.TableEntry
 field pipeforge.rpc.v1.SecretBundle 1 values repeated pipeforge.rpc.v1.SecretBundle.ValuesEntry
 field pipeforge.rpc.v1.SecretBundle.ValuesEntry 1 key string
 field pipeforge.rpc.v1.SecretBundle.ValuesEntry 2 value string
+field pipeforge.rpc.v1.SinkRollback 1 node_id string
+field pipeforge.rpc.v1.SinkRollback 2 mode string
+field pipeforge.rpc.v1.SinkRollback 3 state pipeforge.rpc.v1.RollbackState
+field pipeforge.rpc.v1.SinkRollback 4 error pipeforge.rpc.v1.ErrorInfo
 field pipeforge.rpc.v1.SlotReport 1 header pipeforge.rpc.v1.Header
 field pipeforge.rpc.v1.SlotReport 2 worker_id string
 field pipeforge.rpc.v1.SlotReport 3 slots repeated pipeforge.rpc.v1.SlotStatus
@@ -387,6 +403,7 @@ field pipeforge.rpc.v1.StateHandle 7 crc32c uint32
 field pipeforge.rpc.v1.SubmitJobRequest 1 header pipeforge.rpc.v1.Header
 field pipeforge.rpc.v1.SubmitJobRequest 10 restore pipeforge.rpc.v1.RestoreSettings
 field pipeforge.rpc.v1.SubmitJobRequest 11 attempt int32
+field pipeforge.rpc.v1.SubmitJobRequest 12 rollback_by_request bool
 field pipeforge.rpc.v1.SubmitJobRequest 2 job_id string
 field pipeforge.rpc.v1.SubmitJobRequest 3 run_id string
 field pipeforge.rpc.v1.SubmitJobRequest 4 definition string
@@ -592,6 +609,8 @@ message pipeforge.rpc.v1.ResourceRef
 message pipeforge.rpc.v1.RestoreSettings
 message pipeforge.rpc.v1.ResultPartitionDescriptor
 message pipeforge.rpc.v1.ResultPartitionId
+message pipeforge.rpc.v1.RollbackRequest
+message pipeforge.rpc.v1.RollbackStatus
 message pipeforge.rpc.v1.RunDiskUsage
 message pipeforge.rpc.v1.RunningTask
 message pipeforge.rpc.v1.SavepointRequest
@@ -599,6 +618,7 @@ message pipeforge.rpc.v1.SavepointResponse
 message pipeforge.rpc.v1.SchemaChange
 message pipeforge.rpc.v1.SecretBundle
 message pipeforge.rpc.v1.SecretBundle.ValuesEntry
+message pipeforge.rpc.v1.SinkRollback
 message pipeforge.rpc.v1.SlotReport
 message pipeforge.rpc.v1.SlotRequest
 message pipeforge.rpc.v1.SlotStatus
@@ -641,6 +661,7 @@ rpc pipeforge.rpc.v1.DispatcherService.ListJobs pipeforge.rpc.v1.ListJobsRequest
 rpc pipeforge.rpc.v1.DispatcherService.ListSplits pipeforge.rpc.v1.JobRequest -> pipeforge.rpc.v1.ListSplitsResponse
 rpc pipeforge.rpc.v1.DispatcherService.ReadTaskLog pipeforge.rpc.v1.ReadTaskLogRequest -> stream pipeforge.rpc.v1.LogChunk
 rpc pipeforge.rpc.v1.DispatcherService.ReleaseLeadership pipeforge.rpc.v1.ClusterRequest -> pipeforge.rpc.v1.Ack
+rpc pipeforge.rpc.v1.DispatcherService.RollbackRun pipeforge.rpc.v1.RollbackRequest -> pipeforge.rpc.v1.Ack
 rpc pipeforge.rpc.v1.DispatcherService.StopWithSavepoint pipeforge.rpc.v1.SavepointRequest -> pipeforge.rpc.v1.SavepointResponse
 rpc pipeforge.rpc.v1.DispatcherService.SubmitJob pipeforge.rpc.v1.SubmitJobRequest -> pipeforge.rpc.v1.SubmitJobResponse
 rpc pipeforge.rpc.v1.DispatcherService.TriggerSavepoint pipeforge.rpc.v1.SavepointRequest -> pipeforge.rpc.v1.SavepointResponse
@@ -684,10 +705,15 @@ value pipeforge.rpc.v1.Partitioning.Kind 2 KIND_REBALANCE
 value pipeforge.rpc.v1.Partitioning.Kind 3 KIND_HASH
 value pipeforge.rpc.v1.Partitioning.Kind 4 KIND_TABLE
 value pipeforge.rpc.v1.Partitioning.Kind 5 KIND_BROADCAST
+value pipeforge.rpc.v1.RollbackState 0 ROLLBACK_STATE_UNSPECIFIED
+value pipeforge.rpc.v1.RollbackState 1 ROLLBACK_STATE_IN_PROGRESS
+value pipeforge.rpc.v1.RollbackState 2 ROLLBACK_STATE_SUCCEEDED
+value pipeforge.rpc.v1.RollbackState 3 ROLLBACK_STATE_FAILED
 value pipeforge.rpc.v1.RunState 0 RUN_STATE_UNSPECIFIED
 value pipeforge.rpc.v1.RunState 1 RUN_STATE_QUEUE
 value pipeforge.rpc.v1.RunState 10 RUN_STATE_PAUSED
 value pipeforge.rpc.v1.RunState 11 RUN_STATE_RETRY_WAIT
+value pipeforge.rpc.v1.RunState 12 RUN_STATE_ROLLING_BACK
 value pipeforge.rpc.v1.RunState 2 RUN_STATE_RUNNING
 value pipeforge.rpc.v1.RunState 3 RUN_STATE_SUCCESS
 value pipeforge.rpc.v1.RunState 4 RUN_STATE_FAILED

@@ -66,12 +66,29 @@ public interface MasterClient extends AutoCloseable {
      * @param started when it started; {@code null} before
      * @param error why it failed
      */
+    /**
+     * @param rollback where the rollback of the run stands ({@code IN_PROGRESS}, {@code SUCCEEDED}
+     *     or {@code FAILED}), or {@code null} when it was not rolled back
+     * @param rollbackError why it failed, or {@code null}
+     */
     record Status(
             RunState state,
             @Nullable Instant started,
             Runs.@Nullable RunError error,
             java.util.List<RunMetrics.Task> tasks,
-            int attempt) {
+            int attempt,
+            @Nullable String rollback,
+            Runs.@Nullable RunError rollbackError) {
+
+        public Status(
+                RunState state,
+                @Nullable Instant started,
+                Runs.@Nullable RunError error,
+                java.util.List<RunMetrics.Task> tasks,
+                int attempt) {
+            this(state, started, error, tasks, attempt, null, null);
+        }
+
         public Status(RunState state, @Nullable Instant started, Runs.@Nullable RunError error) {
             this(state, started, error, java.util.List.of(), 1);
         }
@@ -100,6 +117,16 @@ public interface MasterClient extends AutoCloseable {
 
     /** Starts a run; submitting the same run ID again does nothing. */
     void submit(Submission submission);
+
+    /**
+     * Asks the master to roll back a run whose tasks run nowhere (protocol specification, section
+     * 2.9): it registers a run that only rolls back and answers at once.
+     *
+     * @param end the state the run ends in: FAILED, TIMEOUT or CANCELLED
+     */
+    default void rollback(Submission submission, RunState end, Runs.@Nullable RunError error) {
+        throw new UnsupportedOperationException("this master client does not roll back runs");
+    }
 
     /** Asks the master to cancel a run. */
     void cancel(String runId, String reason);

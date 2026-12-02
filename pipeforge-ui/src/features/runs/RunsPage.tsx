@@ -30,7 +30,7 @@ import { formatCount, formatDuration, formatTime, runDuration } from "./format";
 /** The filter groups of the page and the states each one lists. */
 export const GROUPS: Record<string, RunState[]> = {
   all: [],
-  active: ["QUEUE", "RUNNING", "CANCELLING", "RETRY_WAIT", "PAUSING", "PAUSED"],
+  active: ["QUEUE", "RUNNING", "CANCELLING", "RETRY_WAIT", "PAUSING", "PAUSED", "ROLLING_BACK"],
   succeeded: ["SUCCESS"],
   failed: ["FAILED", "TIMEOUT"],
   cancelled: ["CANCELLED"],
@@ -47,6 +47,7 @@ const TONES: Record<RunState, BadgeTone> = {
   RETRY_WAIT: "warning",
   PAUSING: "warning",
   PAUSED: "neutral",
+  ROLLING_BACK: "warning",
 };
 
 /** The state of a run as a badge with its tone. */

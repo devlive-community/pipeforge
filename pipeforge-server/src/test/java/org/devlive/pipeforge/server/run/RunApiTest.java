@@ -352,6 +352,22 @@ class RunApiTest {
     }
 
     @Test
+    void aRunThatFailsForGoodIsRolledBackBeforeItEndsFailed() throws Exception {
+        String id = submit(job("rolled", "rows: 50", "down, on-failure: rollback"));
+        String detail = await(id, "FAILED");
+        List<String> states = JsonPath.read(detail, "$.transitions[*].to");
+        assertThat(states).containsSubsequence("ROLLING_BACK", "FAILED").last().isEqualTo("FAILED");
+        List<String> reasons = JsonPath.read(detail, "$.transitions[*].reason");
+        assertThat(reasons).last().isEqualTo("rolled back");
+        assertThat((String) JsonPath.read(detail, "$.run.error.message")).contains("the target is down");
+        assertThat(DownSinkFactory.CALLS).contains("prepare " + id, "rollback " + id);
+        assertThat(DownSinkFactory.CALLS)
+                .as("the server asked once")
+                .filteredOn(c -> c.equals("rollback " + id))
+                .hasSize(1);
+    }
+
+    @Test
     void listsRunsNewestFirstByPageStateAndJob() throws Exception {
         String first = submit(job("listed", "rows: 10"));
         await(first, "SUCCESS");

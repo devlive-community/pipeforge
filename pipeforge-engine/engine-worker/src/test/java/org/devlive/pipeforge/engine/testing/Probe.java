@@ -44,6 +44,14 @@ public final class Probe {
     public final Set<String> writerThreads = ConcurrentHashMap.newKeySet();
     public final Set<String> enumeratorThreads = ConcurrentHashMap.newKeySet();
     public final Set<Integer> splitsPerReader = ConcurrentHashMap.newKeySet();
+    /** The calls of SupportsRollback on the collect sink, e.g. {@code prepare run-1}. */
+    public final List<String> rollbackCalls = Collections.synchronizedList(new ArrayList<>());
+    /** The rollback modes the collect writers were given. */
+    public final Set<String> writerRollbackModes = ConcurrentHashMap.newKeySet();
+    /** Rollbacks of the collect sink that fail before one succeeds. */
+    public final java.util.concurrent.atomic.AtomicInteger rollbackFailures =
+            new java.util.concurrent.atomic.AtomicInteger();
+
     public final List<String> events = Collections.synchronizedList(new ArrayList<>());
     /** Counted down when a reader or writer starts blocking. */
     public final CountDownLatch blocking = new CountDownLatch(1);

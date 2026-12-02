@@ -116,7 +116,8 @@ final class SinkOperator implements ChainOutput {
                 restoredCheckpointId,
                 work,
                 (table, error) -> metrics.tables.skipped(table, String.valueOf(error.getMessage())),
-                metrics.counters);
+                metrics.counters,
+                node.rollback() == null ? null : node.rollback().mode());
         List<Object> states = new ArrayList<>(restored.size());
         if (!restored.isEmpty()) {
             VersionedSerializer<Object> serializer =
@@ -437,8 +438,15 @@ final class SinkOperator implements ChainOutput {
             long restoredCheckpointId,
             java.util.function.Function<String, java.nio.file.Path> work,
             java.util.function.BiConsumer<org.devlive.pipeforge.api.row.TableId, Throwable> skipped,
-            org.devlive.pipeforge.api.metrics.MetricGroup metricGroup)
+            org.devlive.pipeforge.api.metrics.MetricGroup metricGroup,
+            org.devlive.pipeforge.api.capability.SupportsRollback.@org.jspecify.annotations.Nullable Mode rollbackMode)
             implements WriterContext {
+
+        /** The job master runs every attempt under the run's ID. */
+        @Override
+        public String runId() {
+            return jobId;
+        }
 
         @Override
         public void reportTableSkipped(org.devlive.pipeforge.api.row.TableId table, Throwable error) {

@@ -147,4 +147,27 @@ class RunRetriesTest {
         assertThat(late.retry()).isFalse();
         assertThat(late.reason()).contains("env.retry.within");
     }
+
+    @Test
+    void keepsWhetherAFailedRunIsRolledBack() throws Exception {
+        tools.jackson.databind.json.JsonMapper json =
+                tools.jackson.databind.json.JsonMapper.builder().build();
+        RunRetries.Resubmission rolling = new RunRetries.Resubmission(
+                java.util.Map.of(),
+                0,
+                java.util.Map.of(),
+                "at-least-once",
+                new RunRetries.Retry(0, 0, 0, 2, java.util.List.of(), "auto", null),
+                null,
+                true);
+        assertThat(json.readValue(json.writeValueAsString(rolling), RunRetries.Resubmission.class)
+                        .rollsBack())
+                .isTrue();
+        tools.jackson.databind.node.ObjectNode kept =
+                (tools.jackson.databind.node.ObjectNode) json.valueToTree(rolling);
+        kept.remove("rollback");
+        assertThat(json.treeToValue(kept, RunRetries.Resubmission.class).rollsBack())
+                .as("a run kept before rollbacks keeps what it wrote")
+                .isFalse();
+    }
 }

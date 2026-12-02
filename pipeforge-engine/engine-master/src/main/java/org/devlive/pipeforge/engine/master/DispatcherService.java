@@ -194,26 +194,54 @@ public final class DispatcherService extends DispatcherServiceGrpc.DispatcherSer
     @Override
     public void submitJob(SubmitJobRequest request, StreamObserver<SubmitJobResponse> observer) {
         answer(observer, request.getHeader(), () -> {
-            Map<String, String> plugins = new LinkedHashMap<>();
-            for (PluginRef plugin : request.getPluginsList()) {
-                plugins.put(plugin.getId(), plugin.getVersion());
-            }
-            var status = dispatcher.submit(new Dispatcher.Submission(
-                    request.getJobId(),
-                    request.getRunId(),
-                    request.getDefinition(),
-                    request.getVariablesMap(),
-                    request.getScheduledTimeMs() == 0 ? null : Instant.ofEpochMilli(request.getScheduledTimeMs()),
-                    plugins,
-                    request.getTimeoutMs() == 0 ? null : Duration.ofMillis(request.getTimeoutMs()),
-                    request.hasRestore() && !request.getRestore().getPath().isEmpty()
-                            ? new org.devlive.pipeforge.engine.master.checkpoint.RestorePoint.Settings(
-                                    request.getRestore().getPath(),
-                                    request.getRestore().getAllowNonRestoredState(),
-                                    request.getRestore().getAllowOtherJob())
-                            : null,
-                    Math.max(1, request.getAttempt())));
+            var status = dispatcher.submit(submission(request));
             return SubmitJobResponse.newBuilder().setRunId(status.runId()).build();
+        });
+    }
+
+    /** The submission of a request, as the master runs it. */
+    static Dispatcher.Submission submission(SubmitJobRequest request) {
+        Map<String, String> plugins = new LinkedHashMap<>();
+        for (PluginRef plugin : request.getPluginsList()) {
+            plugins.put(plugin.getId(), plugin.getVersion());
+        }
+        return new Dispatcher.Submission(
+                request.getJobId(),
+                request.getRunId(),
+                request.getDefinition(),
+                request.getVariablesMap(),
+                request.getScheduledTimeMs() == 0 ? null : Instant.ofEpochMilli(request.getScheduledTimeMs()),
+                plugins,
+                request.getTimeoutMs() == 0 ? null : Duration.ofMillis(request.getTimeoutMs()),
+                request.hasRestore() && !request.getRestore().getPath().isEmpty()
+                        ? new org.devlive.pipeforge.engine.master.checkpoint.RestorePoint.Settings(
+                                request.getRestore().getPath(),
+                                request.getRestore().getAllowNonRestoredState(),
+                                request.getRestore().getAllowOtherJob())
+                        : null,
+                Math.max(1, request.getAttempt()),
+                request.getRollbackByRequest());
+    }
+
+    /** Registers a run that only rolls back (protocol specification, section 2.9); answers at once. */
+    @Override
+    public void rollbackRun(
+            org.devlive.pipeforge.engine.rpc.proto.RollbackRequest request, StreamObserver<Ack> observer) {
+        answer(observer, request.getHeader(), () -> {
+            State end = fromProto(request.getFinalState());
+            if (end != State.FAILED && end != State.TIMEOUT && end != State.CANCELLED) {
+                throw org.devlive.pipeforge.common.error.PipeForgeException.of(
+                                org.devlive.pipeforge.common.error.ErrorCode.REQUEST_INVALID)
+                        .param("reason", "a rollback ends a run FAILED, TIMEOUT or CANCELLED, not " + end)
+                        .build();
+            }
+            dispatcher.rollback(
+                    submission(request.getJob()),
+                    end,
+                    request.hasError() && !request.getError().getCode().isEmpty()
+                            ? ProtoMapping.fromProto(request.getError())
+                            : null);
+            return Ack.getDefaultInstance();
         });
     }
 
@@ -276,7 +304,9 @@ public final class DispatcherService extends DispatcherServiceGrpc.DispatcherSer
     public void cancelJob(JobRequest request, StreamObserver<Ack> observer) {
         answer(observer, request.getHeader(), () -> {
             dispatcher.cancel(
-                    request.getRunId(), request.getReason().isEmpty() ? "cancel requested" : request.getReason());
+                    request.getRunId(),
+                    request.getReason().isEmpty() ? "cancel requested" : request.getReason(),
+                    request.getRollback());
             return Ack.getDefaultInstance();
         });
     }
@@ -419,6 +449,26 @@ public final class DispatcherService extends DispatcherServiceGrpc.DispatcherSer
                     .setState(ProtoMapping.toProto(task.state()))
                     .setWorkerId(task.workerId()));
         }
+        var rollback = run.rollback();
+        if (rollback != null) {
+            var proto = org.devlive.pipeforge.engine.rpc.proto.RollbackStatus.newBuilder()
+                    .setState(toProto(rollback.state()))
+                    .setStartMs(rollback.started().toEpochMilli());
+            if (rollback.ended() != null) {
+                proto.setEndMs(rollback.ended().toEpochMilli());
+            }
+            for (var sink : rollback.sinks()) {
+                var one = org.devlive.pipeforge.engine.rpc.proto.SinkRollback.newBuilder()
+                        .setNodeId(sink.node())
+                        .setMode(sink.mode())
+                        .setState(toProto(sink.state()));
+                if (sink.error() != null) {
+                    one.setError(ProtoMapping.toProto(sink.error()));
+                }
+                proto.addSinks(one);
+            }
+            status.setRollback(proto);
+        }
         return status.build();
     }
 
@@ -506,6 +556,16 @@ public final class DispatcherService extends DispatcherServiceGrpc.DispatcherSer
             case TIMEOUT -> RunState.RUN_STATE_TIMEOUT;
             case PAUSING -> RunState.RUN_STATE_PAUSING;
             case PAUSED -> RunState.RUN_STATE_PAUSED;
+            case ROLLING_BACK -> RunState.RUN_STATE_ROLLING_BACK;
+        };
+    }
+
+    static org.devlive.pipeforge.engine.rpc.proto.RollbackState toProto(
+            org.devlive.pipeforge.engine.api.RollbackResult.State state) {
+        return switch (state) {
+            case IN_PROGRESS -> org.devlive.pipeforge.engine.rpc.proto.RollbackState.ROLLBACK_STATE_IN_PROGRESS;
+            case SUCCEEDED -> org.devlive.pipeforge.engine.rpc.proto.RollbackState.ROLLBACK_STATE_SUCCEEDED;
+            case FAILED -> org.devlive.pipeforge.engine.rpc.proto.RollbackState.ROLLBACK_STATE_FAILED;
         };
     }
 
@@ -520,6 +580,7 @@ public final class DispatcherService extends DispatcherServiceGrpc.DispatcherSer
             case RUN_STATE_TIMEOUT -> State.TIMEOUT;
             case RUN_STATE_PAUSING -> State.PAUSING;
             case RUN_STATE_PAUSED -> State.PAUSED;
+            case RUN_STATE_ROLLING_BACK -> State.ROLLING_BACK;
                 // states of run retries; this master does not retry runs
             case RUN_STATE_RESTARTING,
                     RUN_STATE_RETRY_WAIT,

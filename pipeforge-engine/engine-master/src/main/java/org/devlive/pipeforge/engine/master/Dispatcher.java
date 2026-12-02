@@ -59,7 +59,22 @@ public final class Dispatcher implements AutoCloseable {
             Map<String, String> plugins,
             @Nullable Duration timeout,
             org.devlive.pipeforge.engine.master.checkpoint.RestorePoint.@Nullable Settings restore,
-            int attempt) {
+            int attempt,
+            boolean rollbackByRequest) {
+
+        /** An attempt whose failure the job master rolls back itself. */
+        public Submission(
+                String jobId,
+                String runId,
+                String definition,
+                Map<String, String> variables,
+                @Nullable Instant scheduledTime,
+                Map<String, String> plugins,
+                @Nullable Duration timeout,
+                org.devlive.pipeforge.engine.master.checkpoint.RestorePoint.@Nullable Settings restore,
+                int attempt) {
+            this(jobId, runId, definition, variables, scheduledTime, plugins, timeout, restore, attempt, false);
+        }
 
         /** The first attempt of a run that starts from {@code restore}. */
         public Submission(
@@ -129,7 +144,34 @@ public final class Dispatcher implements AutoCloseable {
             List<JobMaster.TaskView> tasks,
             long lastCheckpointId,
             long lastCheckpointMs,
-            int attempt) {
+            int attempt,
+            org.devlive.pipeforge.engine.api.@Nullable RollbackResult rollback) {
+
+        /** A run that rolled nothing back. */
+        public RunStatus(
+                String runId,
+                String jobId,
+                String jobName,
+                State state,
+                List<RunStates.Transition> transitions,
+                @Nullable PipeForgeException error,
+                List<JobMaster.TaskView> tasks,
+                long lastCheckpointId,
+                long lastCheckpointMs,
+                int attempt) {
+            this(
+                    runId,
+                    jobId,
+                    jobName,
+                    state,
+                    transitions,
+                    error,
+                    tasks,
+                    lastCheckpointId,
+                    lastCheckpointMs,
+                    attempt,
+                    null);
+        }
 
         /** The first attempt of a run. */
         public RunStatus(
@@ -206,7 +248,8 @@ public final class Dispatcher implements AutoCloseable {
                     master.tasks(),
                     master.checkpointStats().lastCompletedId(),
                     master.checkpointStats().lastCompletedAtMs(),
-                    submission.attempt());
+                    submission.attempt(),
+                    master.rollback());
         }
     }
 
@@ -279,6 +322,8 @@ public final class Dispatcher implements AutoCloseable {
                     () -> jobs.remove(submission.runId()),
                     checkpoints,
                     submission.restore());
+            master.rollbackByRequest(submission.rollbackByRequest())
+                    .startsOver(submission.attempt() > 1 && submission.restore() == null);
             if (resuming) {
                 // a paused run goes on, in a new attempt from its savepoint
                 run = existing;
@@ -377,6 +422,16 @@ public final class Dispatcher implements AutoCloseable {
      * @throws PipeForgeException {@link ErrorCode#RUN_NOT_FOUND} for an unknown run
      */
     public RunStatus cancel(String runId, String reason) {
+        return cancel(runId, reason, false);
+    }
+
+    /**
+     * Cancels a run; with {@code rollback} its sinks then take back what it wrote. A run that has
+     * ended is left as it is.
+     *
+     * @throws PipeForgeException {@link ErrorCode#RUN_NOT_FOUND} for an unknown run
+     */
+    public RunStatus cancel(String runId, String reason, boolean rollback) {
         Run run = find(runId);
         if (run.states.state() == State.PAUSED) {
             // nothing runs: the run ends here, its savepoint stays
@@ -384,8 +439,8 @@ public final class Dispatcher implements AutoCloseable {
             return run.status();
         }
         if (!run.states.state().isTerminal()) {
-            LOG.info("Cancelling run {}: {}", runId, reason);
-            run.master.cancel();
+            LOG.info("Cancelling run {}{}: {}", runId, rollback ? " with rollback" : "", reason);
+            run.master.cancel(rollback);
         }
         return run.status();
     }
@@ -492,6 +547,7 @@ public final class Dispatcher implements AutoCloseable {
                         // a run whose time is up and stops with a savepoint is cancelling, then timed out
                     case PAUSING -> run.timedOut ? State.CANCELLING : State.PAUSING;
                     case PAUSED -> run.timedOut ? State.TIMEOUT : State.PAUSED;
+                    case ROLLING_BACK -> State.ROLLING_BACK;
                 };
         String reason =
                 switch (next) {
@@ -574,12 +630,67 @@ public final class Dispatcher implements AutoCloseable {
                             run.submission.runId(),
                             run.plan.name(),
                             error.getMessage());
-                    master.cancel();
+                    master.cancel(true);
                 }
             });
         } else {
-            master.cancel();
+            // the run's time is up for good: its sinks take back what it wrote
+            master.cancel(true);
         }
+    }
+
+    /**
+     * Rolls back a run whose tasks run nowhere (protocol specification, section 2.9): one the server
+     * decided not to retry, or one still rolling back when the master failed over. Registers a run
+     * under the same ID that only rolls back, then ends as {@code end}; a rollback of the run that
+     * runs already is returned as it is.
+     *
+     * @param end {@code FAILED}, {@code TIMEOUT} or {@code CANCELLED}
+     * @throws PipeForgeException {@link ErrorCode#RUN_NOT_FOUND} never; a run that still runs is
+     *     refused with {@link ErrorCode.REQUEST_INVALID}
+     */
+    @SuppressWarnings("FutureReturnValueIgnored") // the callback records the end of the run
+    public RunStatus rollback(Submission submission, State end, @Nullable PipeForgeException error) {
+        synchronized (this) {
+            Run existing = runs.get(submission.runId());
+            if (existing != null && existing.states.state() == State.ROLLING_BACK) {
+                return existing.status();
+            }
+            if (existing != null && !existing.states.state().isTerminal()) {
+                throw PipeForgeException.of(ErrorCode.REQUEST_INVALID)
+                        .param(
+                                "reason",
+                                "run " + submission.runId() + " is " + existing.states.state()
+                                        + "; only a run that ended rolls back on request")
+                        .build();
+            }
+        }
+        Planned planned = planning.plan(submission);
+        Run run;
+        synchronized (this) {
+            JobPlan plan = planned.plan();
+            JobMaster master = new JobMaster(
+                    new JobId(submission.runId()),
+                    plan,
+                    ChainTopology.graph(plan),
+                    planned.options() != null ? planned.options() : options,
+                    placements.forRun(plan),
+                    () -> jobs.remove(submission.runId()),
+                    checkpoints,
+                    null);
+            run = new Run(submission, plan, master);
+            run.timedOut = end == State.TIMEOUT;
+            runs.put(submission.runId(), run);
+        }
+        Run started = run;
+        JobMaster attempt = started.master;
+        attempt.onStatus(status -> moved(started, status));
+        attempt.handle().result().whenComplete((result, failure) -> ended(started, result, planned));
+        jobs.add(attempt);
+        attempt.rollbackOnly(
+                end == State.FAILED ? JobStatus.FAILED : JobStatus.CANCELLED, end == State.FAILED ? error : null);
+        LOG.info("Run {} of job {} rolls back on request", submission.runId(), started.plan.name());
+        return started.status();
     }
 
     /** Forgets the oldest runs that ended once more than {@code retained} are kept. */

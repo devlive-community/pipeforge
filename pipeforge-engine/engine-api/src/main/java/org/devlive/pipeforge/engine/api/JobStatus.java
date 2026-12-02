@@ -27,7 +27,9 @@ public enum JobStatus {
     /** Taking the savepoint it pauses with; its sources read no more. */
     PAUSING,
     /** Stopped with a savepoint, its slots given back; a new attempt goes on from the savepoint. */
-    PAUSED;
+    PAUSED,
+    /** Its tasks ended; its sinks take back what it wrote before it ends failed or cancelled. */
+    ROLLING_BACK;
 
     /** Whether the job master is done with the run; a paused run may go on in a new attempt. */
     public boolean isTerminal() {

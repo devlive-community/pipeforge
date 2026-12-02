@@ -42,7 +42,8 @@ public final class SinkGroups {
                 MultiTableGroups.sink(sink),
                 SchemaGroup.sink(sink),
                 DirtyGroup.sink(sink),
-                NativeConfigGroup.sink(sink));
+                NativeConfigGroup.sink(sink),
+                RollbackGroup.sink(sink));
     }
 
     public static ContractGroup options(SinkUnderTest sink) {

@@ -306,7 +306,8 @@
       "TIMEOUT": "Timed out",
       "RETRY_WAIT": "Waiting to retry",
       "PAUSING": "Pausing",
-      "PAUSED": "Paused"
+      "PAUSED": "Paused",
+      "ROLLING_BACK": "Rolling back"
     },
     "columns": {
       "job": "Job",

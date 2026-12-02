@@ -860,8 +860,36 @@ public final class TestConnectors {
         }
     }
 
-    static class CollectSink implements Sink<String, String>, org.devlive.pipeforge.api.capability.ErrorClassifier {
+    static class CollectSink
+            implements Sink<String, String>,
+                    org.devlive.pipeforge.api.capability.ErrorClassifier,
+                    org.devlive.pipeforge.api.capability.SupportsRollback {
         private static final long serialVersionUID = 1L;
+
+        @Override
+        public java.util.Set<Mode> supportedRollbackModes() {
+            return java.util.Set.of(Mode.STAGING_SWAP, Mode.DELETE_BY_RUN);
+        }
+
+        @Override
+        public void prepare(Mode mode, String runId) {
+            Probe.get(config.get(PROBE)).rollbackCalls.add("prepare " + runId);
+        }
+
+        @Override
+        public void finalizeSuccess(Mode mode, String runId) {
+            Probe.get(config.get(PROBE)).rollbackCalls.add("finalize " + runId);
+        }
+
+        @Override
+        public void rollback(Mode mode, String runId) {
+            Probe probe = Probe.get(config.get(PROBE));
+            if (probe.rollbackFailures.getAndDecrement() > 0) {
+                probe.rollbackCalls.add("rollback failed " + runId);
+                throw new IllegalStateException("the target is not reachable");
+            }
+            probe.rollbackCalls.add("rollback " + runId);
+        }
 
         @Override
         public PipeForgeException classify(Throwable error) {
@@ -892,6 +920,9 @@ public final class TestConnectors {
         public SinkWriter<String, String> createWriter(WriterContext context, List<String> restored) {
             if (!restored.isEmpty()) {
                 Probe.get(config.get(PROBE)).restoredStates.put(context.subtaskIndex(), List.copyOf(restored));
+            }
+            if (context.rollbackMode() != null) {
+                Probe.get(config.get(PROBE)).writerRollbackModes.add(context.rollbackMode() + " " + context.runId());
             }
             return new CollectWriter(config, context);
         }

@@ -53,6 +53,7 @@ message NodeDescriptor {
   string options_json = 7;            // 合并后的选项；敏感项为 {"$secret": "<node>.<key>"}
   repeated int32 input_tables = 8;    // 表目录中的编号
   repeated int32 output_tables = 9;
+  string rollback_mode = 10;          // M3：staging-swap / staging-append / delete-by-run；空表示不回滚
 }
 
 message TableEntry {

@@ -35,7 +35,9 @@ public final class RunStates {
         /** Taking the savepoint it pauses with. */
         PAUSING,
         /** Stopped with a savepoint, holding no slots; it goes on when it is resumed. */
-        PAUSED;
+        PAUSED,
+        /** Its sinks take back what it wrote; then it is failed, timed out or cancelled. */
+        ROLLING_BACK;
 
         public boolean isTerminal() {
             return this == SUCCESS || this == FAILED || this == CANCELLED || this == TIMEOUT;
@@ -46,9 +48,10 @@ public final class RunStates {
     public record Transition(@Nullable State from, State to, Instant at, String reason) {}
 
     private static final Map<State, Set<State>> ALLOWED = Map.of(
-            State.QUEUE, EnumSet.of(State.RUNNING, State.CANCELLING, State.FAILED),
-            State.RUNNING, EnumSet.of(State.SUCCESS, State.FAILED, State.CANCELLING, State.PAUSING),
-            State.CANCELLING, EnumSet.of(State.CANCELLED, State.FAILED, State.TIMEOUT),
+            State.QUEUE, EnumSet.of(State.RUNNING, State.CANCELLING, State.FAILED, State.ROLLING_BACK),
+            State.RUNNING, EnumSet.of(State.SUCCESS, State.FAILED, State.CANCELLING, State.PAUSING, State.ROLLING_BACK),
+            State.CANCELLING, EnumSet.of(State.CANCELLED, State.FAILED, State.TIMEOUT, State.ROLLING_BACK),
+            State.ROLLING_BACK, EnumSet.of(State.FAILED, State.CANCELLED, State.TIMEOUT),
             // a savepoint that fails leaves the run running
             State.PAUSING, EnumSet.of(State.PAUSED, State.RUNNING, State.FAILED, State.CANCELLING),
             State.PAUSED, EnumSet.of(State.QUEUE, State.CANCELLED),

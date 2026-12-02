@@ -201,6 +201,9 @@ public final class ChainCodec {
                 .setParallelism(node.parallelism())
                 .setBounded(node.boundedness() == Boundedness.BOUNDED)
                 .setOptionsJson(json);
+        if (node.rollback() != null) {
+            builder.setRollbackMode(node.rollback().modeId());
+        }
         node.inputTables().forEach(t -> builder.addInputTables(tables.id(t)));
         node.outputTables().forEach(t -> builder.addOutputTables(tables.id(t)));
         return builder.build();
@@ -351,7 +354,20 @@ public final class ChainCodec {
                 List.of(),
                 lookup(node.getInputTablesList(), tables, node.getNodeId()),
                 lookup(node.getOutputTablesList(), tables, node.getNodeId()),
-                resolver.resolve(kind, node.getComponent(), plugin));
+                resolver.resolve(kind, node.getComponent(), plugin),
+                Map.of(),
+                true,
+                List.of(),
+                rollback(node.getRollbackMode()));
+    }
+
+    /** The rollback a worker needs: the mode its writers write for; how long staging stays is the master's. */
+    private static org.devlive.pipeforge.core.plan.@Nullable SinkRollback rollback(String mode) {
+        var parsed = mode.isEmpty() ? null : org.devlive.pipeforge.core.plan.SinkRollback.mode(mode);
+        return parsed == null
+                ? null
+                : new org.devlive.pipeforge.core.plan.SinkRollback(
+                        parsed, org.devlive.pipeforge.api.capability.RollbackOptions.KEEP_STAGING.defaultValue());
     }
 
     private static @Nullable Object secret(

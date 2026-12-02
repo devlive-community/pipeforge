@@ -21,9 +21,11 @@ class RunStatesTest {
 
     /** The transitions of the job DSL and control plane design, section 3.2, that this version has. */
     static final Map<State, Set<State>> EXPECTED = Map.of(
-            State.QUEUE, EnumSet.of(State.RUNNING, State.CANCELLING, State.FAILED),
-            State.RUNNING, EnumSet.of(State.SUCCESS, State.FAILED, State.CANCELLING, State.PAUSING),
-            State.CANCELLING, EnumSet.of(State.CANCELLED, State.FAILED, State.TIMEOUT),
+            State.QUEUE, EnumSet.of(State.RUNNING, State.CANCELLING, State.FAILED, State.ROLLING_BACK),
+            State.RUNNING, EnumSet.of(State.SUCCESS, State.FAILED, State.CANCELLING, State.PAUSING, State.ROLLING_BACK),
+            State.CANCELLING, EnumSet.of(State.CANCELLED, State.FAILED, State.TIMEOUT, State.ROLLING_BACK),
+            // the sinks take back what a failed, timed out or cancelled run wrote (design 34, section 4.5)
+            State.ROLLING_BACK, EnumSet.of(State.FAILED, State.CANCELLED, State.TIMEOUT),
             State.PAUSING, EnumSet.of(State.PAUSED, State.RUNNING, State.FAILED, State.CANCELLING),
             State.PAUSED, EnumSet.of(State.QUEUE, State.CANCELLED));
 

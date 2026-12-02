@@ -855,7 +855,7 @@
             "type" : [ "array", "null" ],
             "items" : {
               "type" : "string",
-              "enum" : [ "QUEUE", "RUNNING", "SUCCESS", "FAILED", "CANCELLING", "CANCELLED", "TIMEOUT", "RETRY_WAIT", "PAUSING", "PAUSED" ]
+              "enum" : [ "QUEUE", "RUNNING", "SUCCESS", "FAILED", "CANCELLING", "CANCELLED", "TIMEOUT", "RETRY_WAIT", "PAUSING", "PAUSED", "ROLLING_BACK" ]
             }
           }
         }, {
@@ -2215,7 +2215,7 @@
           },
           "status" : {
             "type" : "string",
-            "enum" : [ "QUEUE", "RUNNING", "SUCCESS", "FAILED", "CANCELLING", "CANCELLED", "TIMEOUT", "RETRY_WAIT", "PAUSING", "PAUSED" ]
+            "enum" : [ "QUEUE", "RUNNING", "SUCCESS", "FAILED", "CANCELLING", "CANCELLED", "TIMEOUT", "RETRY_WAIT", "PAUSING", "PAUSED", "ROLLING_BACK" ]
           }
         }
       },
@@ -2262,7 +2262,7 @@
           },
           "status" : {
             "type" : "string",
-            "enum" : [ "QUEUE", "RUNNING", "SUCCESS", "FAILED", "CANCELLING", "CANCELLED", "TIMEOUT", "RETRY_WAIT", "PAUSING", "PAUSED" ]
+            "enum" : [ "QUEUE", "RUNNING", "SUCCESS", "FAILED", "CANCELLING", "CANCELLED", "TIMEOUT", "RETRY_WAIT", "PAUSING", "PAUSED", "ROLLING_BACK" ]
           }
         }
       },
@@ -3499,7 +3499,7 @@
           },
           "status" : {
             "type" : "string",
-            "enum" : [ "QUEUE", "RUNNING", "SUCCESS", "FAILED", "CANCELLING", "CANCELLED", "TIMEOUT", "RETRY_WAIT", "PAUSING", "PAUSED" ]
+            "enum" : [ "QUEUE", "RUNNING", "SUCCESS", "FAILED", "CANCELLING", "CANCELLED", "TIMEOUT", "RETRY_WAIT", "PAUSING", "PAUSED", "ROLLING_BACK" ]
           },
           "submittedAt" : {
             "type" : "string",
@@ -4074,14 +4074,14 @@
           },
           "from" : {
             "type" : "string",
-            "enum" : [ "QUEUE", "RUNNING", "SUCCESS", "FAILED", "CANCELLING", "CANCELLED", "TIMEOUT", "RETRY_WAIT", "PAUSING", "PAUSED" ]
+            "enum" : [ "QUEUE", "RUNNING", "SUCCESS", "FAILED", "CANCELLING", "CANCELLED", "TIMEOUT", "RETRY_WAIT", "PAUSING", "PAUSED", "ROLLING_BACK" ]
           },
           "reason" : {
             "type" : "string"
           },
           "to" : {
             "type" : "string",
-            "enum" : [ "QUEUE", "RUNNING", "SUCCESS", "FAILED", "CANCELLING", "CANCELLED", "TIMEOUT", "RETRY_WAIT", "PAUSING", "PAUSED" ]
+            "enum" : [ "QUEUE", "RUNNING", "SUCCESS", "FAILED", "CANCELLING", "CANCELLED", "TIMEOUT", "RETRY_WAIT", "PAUSING", "PAUSED", "ROLLING_BACK" ]
           }
         }
       },

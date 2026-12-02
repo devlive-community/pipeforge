@@ -74,6 +74,41 @@ public final class GrpcMasterClient implements MasterClient {
 
     @Override
     public void submit(Submission submission) {
+        try {
+            call().submitJob(request(submission));
+        } catch (RuntimeException e) {
+            throw RpcErrors.fromStatus(e, address());
+        }
+    }
+
+    @Override
+    public void rollback(Submission submission, RunState end, Runs.@Nullable RunError error) {
+        var request = org.devlive.pipeforge.engine.rpc.proto.RollbackRequest.newBuilder()
+                .setHeader(header())
+                .setJob(request(submission))
+                .setFinalState(end.toProto());
+        if (error != null) {
+            // the code as the registry names it; the server keeps the error's own text
+            org.devlive.pipeforge.common.error.ErrorRegistry.global()
+                    .find(error.code())
+                    .ifPresent(
+                            definition -> request.setError(org.devlive.pipeforge.engine.rpc.proto.ErrorInfo.newBuilder()
+                                    .setCode(error.code())
+                                    .setName(definition.name())
+                                    .setMessage(error.message())));
+        }
+        try {
+            call().rollbackRun(request.build());
+        } catch (RuntimeException e) {
+            throw RpcErrors.fromStatus(e, address());
+        }
+    }
+
+    /**
+     * The submission of an attempt; the server decides whether a failed run is retried, so the
+     * master rolls a failed run back only when asked ({@code rollback_by_request}).
+     */
+    private SubmitJobRequest request(Submission submission) {
         SubmitJobRequest.Builder request = SubmitJobRequest.newBuilder()
                 .setHeader(header())
                 .setJobId(submission.jobId())
@@ -82,7 +117,8 @@ public final class GrpcMasterClient implements MasterClient {
                 .setDefinitionFormat("yaml")
                 .putAllVariables(submission.variables())
                 .setScheduledTimeMs(submission.scheduledTime().toEpochMilli())
-                .setAttempt(submission.attempt());
+                .setAttempt(submission.attempt())
+                .setRollbackByRequest(true);
         if (submission.timeout() != null) {
             // at least a millisecond: 0 would be the job's whole env.timeout.run
             request.setTimeoutMs(Math.max(1, submission.timeout().toMillis()));
@@ -95,11 +131,7 @@ public final class GrpcMasterClient implements MasterClient {
                 .plugins()
                 .forEach((id, version) ->
                         request.addPlugins(PluginRef.newBuilder().setId(id).setVersion(version)));
-        try {
-            call().submitJob(request.build());
-        } catch (RuntimeException e) {
-            throw RpcErrors.fromStatus(e, address());
-        }
+        return request.build();
     }
 
     @Override
@@ -147,12 +179,27 @@ public final class GrpcMasterClient implements MasterClient {
                         task.getState().name().replace("TASK_STATE_", ""),
                         task.getWorkerId()))
                 .toList();
+        String rollback = null;
+        Runs.RunError rollbackError = null;
+        if (status.hasRollback()
+                && status.getRollback().getState()
+                        != org.devlive.pipeforge.engine.rpc.proto.RollbackState.ROLLBACK_STATE_UNSPECIFIED) {
+            rollback = status.getRollback().getState().name().replace("ROLLBACK_STATE_", "");
+            rollbackError = status.getRollback().getSinksList().stream()
+                    .filter(s -> s.hasError() && !s.getError().getCode().isEmpty())
+                    .map(s -> new Runs.RunError(
+                            s.getError().getCode(), s.getError().getMessage()))
+                    .findFirst()
+                    .orElse(null);
+        }
         return Optional.of(new Status(
                 RunState.fromProto(status.getState()),
                 status.getStartMs() == 0 ? null : Instant.ofEpochMilli(status.getStartMs()),
                 error,
                 tasks,
-                Math.max(1, status.getAttempt())));
+                Math.max(1, status.getAttempt()),
+                rollback,
+                rollbackError));
     }
 
     /** The answer of a call, or empty when the master does not know the run. */

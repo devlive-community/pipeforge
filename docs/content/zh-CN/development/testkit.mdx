@@ -19,6 +19,7 @@ order: 60
 | `schema` | 实现 `SupportsSaveMode` 的 Sink | [写入模式](../concepts/save-modes)：不存在的表在计划中被列为新建，随后建表、写入，再次计划时保留；Sink 能描述列类型时，按类型映射表检查新建表的列类型；`TRUNCATE` 和 `RECREATE` 在两次运行之后只留下第二次的行；`ERROR_IF_EXISTS`（`PF-META-0003`）、`ERROR_IF_NOT_EMPTY`（`PF-META-0004`）以及表不存在时的 `IGNORE`（`PF-META-0001`）让计划失败。实现 `SupportsSaveMode` 的 Sink 必须提供 `optionsCreating`，否则该用例组失败。从 checkpoint 启动的运行不执行语句，这一点在引擎中测试 |
 | `dirty` | Sink | 目标端拒绝部分行（必填列中的 NULL）：`dirty.policy: skip` 时 Sink 写入其余所有行，恰好把被拒绝的行报告为坏行，节点上的计数正确，样本带 `PF-DATA-*` 错误码；并行度 4 下 10,000 行中的 25 个被拒绝的行同样如此；`fail` 时第一个被拒绝的行让作业以 `PF-DATA-0009` 失败；超过 `max-rows` 时以 `PF-DATA-0010` 失败 |
 | `native-config` | Source、Sink | 原生配置确实传给了客户端（客户端拒绝的设置让作业失败，错误中带有客户端的信息）；插件控制的每个键在计划阶段以 `PF-CONF-0003` 拒绝；敏感选项的值不出现在 `explain` 与错误信息中。选项规则带原生配置命名空间的连接器必须给出要尝试的设置，否则该用例组失败 |
+| `rollback` | 实现 `SupportsRollback` 的 Sink | 对 Sink 支持的每种方式：成功的运行保留它的行；Source 在读完所有行之后失败（`fail-at-end`）的运行使目标端回到运行之前的样子，并报告回滚成功；其他方式和不支持回滚的 Sink 跳过。`testkit-collect` 以 `staging-swap` 回滚 |
 | `transform` | Transform | 计划阶段推导出的表（不比较只用于解释映射的 `mapped-from`、`mapped-by` 列选项）；空输入、1,000 行、并行度 4 下的 1,000 行以及两张输入表的输出，与 Transform 的参考模型比较，并检查是否符合推导出的 Schema；Source 发出的 Schema 变更；失败的行在节点上以登记过的错误码报告 |
 
 运行的每个作业还会检查[行数指标](../reference/metrics)：`rowsRead` 或 `rowsWritten` 必须与数据一致，并且满足对账恒等式。
@@ -278,4 +279,4 @@ PipeForge 的 CI 会用这两种方式运行仓库中的连接器。
 | `TestkitEngine` | 在本地引擎上运行 `TestJob`，返回带作业结果的 `TestRun`；`requireSuccess()` 失败时给出错误、排查建议和运行分析 |
 | `TestData` | 每种类型的表、边界值，以及由种子生成的行 |
 | `RowAssertions` | `assertSameRows(what, expected, actual)`, `assertSameRows(what, table, expected, actual)` |
-| `Datasets`、`TestkitConnectors` | 内存中的 `testkit-rows` Source（每个数据集一张表，`dataset` 中用逗号分隔可读取多个；`schema-change: true` 在第一个分片之后新增一列）和 `testkit-collect` Sink；`collectTables()` 是 `testkit-collect-tables`，基于 `MultiTableSinkWriter` 的多表 Sink，在 checkpoint 之后把每张表的行提交一次 |
+| `Datasets`、`TestkitConnectors` | 内存中的 `testkit-rows` Source（每个数据集一张表，`dataset` 中用逗号分隔可读取多个；`schema-change: true` 在第一个分片之后新增一列，`fail-at-end: true` 在读完所有行之后失败）和 `testkit-collect` Sink；`collectTables()` 是 `testkit-collect-tables`，基于 `MultiTableSinkWriter` 的多表 Sink，在 checkpoint 之后把每张表的行提交一次 |

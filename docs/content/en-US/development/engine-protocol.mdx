@@ -282,6 +282,17 @@ The deadlines are 60 seconds for deploying a task and 30 seconds for the other r
 reader events, which a source can send to its split enumerator, stay within one process in this
 version; across processes they need a serializer from the source.
 
+## Rollbacks
+
+A run that rolls back is in `RUN_STATE_ROLLING_BACK` (12) while the job master calls
+`SupportsRollback` of its sinks; `JobStatus.rollback` (12) has the state (`IN_PROGRESS`,
+`SUCCEEDED`, `FAILED`), the times and each sink's strategy, state and error. Writers learn the
+strategy from `NodeDescriptor.rollback_mode` (10). A run submitted with
+`SubmitJobRequest.rollback_by_request` (12) is not rolled back when it fails: the server calls
+`RollbackRun` once it does not retry it, with the submission, the state to end in and the run's
+error; the master registers a run under the same ID that only rolls back, and answers at once. A
+cancel rolls back with `JobRequest.rollback` (4); a timeout always does.
+
 ## Versions
 
 A protocol version is `major.minor`, `1.1` in this release; `1.1` added large value chunks.

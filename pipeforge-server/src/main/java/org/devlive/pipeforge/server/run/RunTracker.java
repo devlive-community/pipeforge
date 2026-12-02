@@ -141,6 +141,12 @@ public class RunTracker implements SmartLifecycle {
             if (now.state() == RunState.FAILED && now.error() != null && retry(run, now.error())) {
                 continue;
             }
+            if (now.state() == RunState.FAILED && now.rollback() == null && rollsBack(run)) {
+                // not retried: what the run wrote is taken back before it ends failed
+                if (requestRollback(run, now.error())) {
+                    continue;
+                }
+            }
             if (run.status() == RunState.QUEUE
                     && now.state() == RunState.PAUSED
                     && run.updatedAt().plus(SUBMIT_GRACE).isAfter(clock.instant())) {
@@ -156,8 +162,20 @@ public class RunTracker implements SmartLifecycle {
             }
             if (now.state() != run.status()) {
                 String reason = now.error() != null ? now.error().code() : "reported by the master";
+                if (now.state().isTerminal() && now.rollback() != null) {
+                    reason = "FAILED".equals(now.rollback())
+                            ? "rollback failed: "
+                                    + (now.rollbackError() == null
+                                            ? "see the master's log"
+                                            : now.rollbackError().code() + " "
+                                                    + now.rollbackError().message())
+                            : "rolled back";
+                }
+                // a run that rolled back keeps the error it failed with, as the server has it
+                Runs.RunError error =
+                        run.status() == RunState.ROLLING_BACK && run.error() != null ? run.error() : now.error();
                 if (runs.transition(
-                        run.id(), run.status(), now.state(), clock.instant(), now.started(), now.error(), reason)) {
+                        run.id(), run.status(), now.state(), clock.instant(), now.started(), error, reason)) {
                     LOG.info("Run {} of job {}: {} -> {}", run.id(), run.job(), run.status(), now.state());
                     if (now.state().isTerminal()) {
                         keep(run.id(), run.attempt());
@@ -186,6 +204,10 @@ public class RunTracker implements SmartLifecycle {
         Optional<RunRetries.Resubmission> kept = resubmission(run.id());
         if (kept.isEmpty()) {
             return false;
+        }
+        if (run.status() == RunState.ROLLING_BACK) {
+            // the master that rolled it back is gone: the rollback runs again, it is idempotent
+            return requestRollback(run, runs.detail(run.id()).run().error());
         }
         RunRetries.Resubmission submission = kept.get();
         String restore = runs.lastCheckpoint(run.id()).orElse(null);
@@ -221,6 +243,57 @@ public class RunTracker implements SmartLifecycle {
         }
         runs.transition(run.id(), run.status(), RunState.QUEUE, clock.instant(), null, null, reason);
         LOG.warn("Run {} of job {} was not known to the master: {}", run.id(), run.job(), reason);
+        return true;
+    }
+
+    // ------------------------------------------------------------------ rollbacks
+
+    /** Whether a failed run of {@code run}'s job is rolled back ({@code on-failure: rollback}). */
+    private boolean rollsBack(Runs.Run run) {
+        return resubmission(run.id()).map(RunRetries.Resubmission::rollsBack).orElse(false);
+    }
+
+    /**
+     * Asks the master to roll back {@code run}, which failed for good with {@code error}, and moves
+     * it to {@code ROLLING_BACK}; the master ends it failed once its sinks took back what it wrote.
+     *
+     * @return whether the master took the rollback
+     */
+    private boolean requestRollback(Runs.Run run, Runs.@org.jspecify.annotations.Nullable RunError error) {
+        Optional<RunRetries.Resubmission> kept = resubmission(run.id());
+        if (kept.isEmpty()) {
+            return false;
+        }
+        RunRetries.Resubmission submission = kept.get();
+        try {
+            master.rollback(
+                    new MasterClient.Submission(
+                            run.job(),
+                            run.id(),
+                            runs.detail(run.id()).definition(),
+                            submission.variables(),
+                            java.time.Instant.ofEpochMilli(submission.scheduledMs()),
+                            submission.plugins(),
+                            run.attempt(),
+                            null,
+                            null),
+                    RunState.FAILED,
+                    error);
+        } catch (PipeForgeException e) {
+            LOG.warn("The master did not take the rollback of run {}: {}", run.id(), e.getMessage());
+            return false;
+        }
+        if (run.status() != RunState.ROLLING_BACK) {
+            runs.transition(
+                    run.id(),
+                    run.status(),
+                    RunState.ROLLING_BACK,
+                    clock.instant(),
+                    null,
+                    error,
+                    "rolling back what the run wrote");
+        }
+        LOG.info("Run {} of job {} failed for good; its sinks roll back", run.id(), run.job());
         return true;
     }
 

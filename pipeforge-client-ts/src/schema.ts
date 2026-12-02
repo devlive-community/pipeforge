@@ -647,7 +647,7 @@ export interface components {
             /** Format: date-time */
             startedAt?: string;
             /** @enum {string} */
-            status?: "QUEUE" | "RUNNING" | "SUCCESS" | "FAILED" | "CANCELLING" | "CANCELLED" | "TIMEOUT" | "RETRY_WAIT" | "PAUSING" | "PAUSED";
+            status?: "QUEUE" | "RUNNING" | "SUCCESS" | "FAILED" | "CANCELLING" | "CANCELLED" | "TIMEOUT" | "RETRY_WAIT" | "PAUSING" | "PAUSED" | "ROLLING_BACK";
         };
         AttemptView: {
             /** Format: int32 */
@@ -669,7 +669,7 @@ export interface components {
             /** Format: date-time */
             startedAt?: string;
             /** @enum {string} */
-            status?: "QUEUE" | "RUNNING" | "SUCCESS" | "FAILED" | "CANCELLING" | "CANCELLED" | "TIMEOUT" | "RETRY_WAIT" | "PAUSING" | "PAUSED";
+            status?: "QUEUE" | "RUNNING" | "SUCCESS" | "FAILED" | "CANCELLING" | "CANCELLED" | "TIMEOUT" | "RETRY_WAIT" | "PAUSING" | "PAUSED" | "ROLLING_BACK";
         };
         CancelRequest: {
             reason?: string;
@@ -1105,7 +1105,7 @@ export interface components {
             /** Format: date-time */
             startedAt?: string;
             /** @enum {string} */
-            status?: "QUEUE" | "RUNNING" | "SUCCESS" | "FAILED" | "CANCELLING" | "CANCELLED" | "TIMEOUT" | "RETRY_WAIT" | "PAUSING" | "PAUSED";
+            status?: "QUEUE" | "RUNNING" | "SUCCESS" | "FAILED" | "CANCELLING" | "CANCELLED" | "TIMEOUT" | "RETRY_WAIT" | "PAUSING" | "PAUSED" | "ROLLING_BACK";
             /** Format: date-time */
             submittedAt?: string;
             submittedBy?: string;
@@ -1324,10 +1324,10 @@ export interface components {
             /** Format: int32 */
             attempt?: number;
             /** @enum {string} */
-            from?: "QUEUE" | "RUNNING" | "SUCCESS" | "FAILED" | "CANCELLING" | "CANCELLED" | "TIMEOUT" | "RETRY_WAIT" | "PAUSING" | "PAUSED";
+            from?: "QUEUE" | "RUNNING" | "SUCCESS" | "FAILED" | "CANCELLING" | "CANCELLED" | "TIMEOUT" | "RETRY_WAIT" | "PAUSING" | "PAUSED" | "ROLLING_BACK";
             reason?: string;
             /** @enum {string} */
-            to?: "QUEUE" | "RUNNING" | "SUCCESS" | "FAILED" | "CANCELLING" | "CANCELLED" | "TIMEOUT" | "RETRY_WAIT" | "PAUSING" | "PAUSED";
+            to?: "QUEUE" | "RUNNING" | "SUCCESS" | "FAILED" | "CANCELLING" | "CANCELLED" | "TIMEOUT" | "RETRY_WAIT" | "PAUSING" | "PAUSED" | "ROLLING_BACK";
         };
         UnavailablePlugin: {
             location?: string;
@@ -2047,7 +2047,7 @@ export interface operations {
                 /** @description The token of a page, from next */
                 page?: string | null;
                 /** @description States to list; every state when none */
-                status?: ("QUEUE" | "RUNNING" | "SUCCESS" | "FAILED" | "CANCELLING" | "CANCELLED" | "TIMEOUT" | "RETRY_WAIT" | "PAUSING" | "PAUSED")[] | null;
+                status?: ("QUEUE" | "RUNNING" | "SUCCESS" | "FAILED" | "CANCELLING" | "CANCELLED" | "TIMEOUT" | "RETRY_WAIT" | "PAUSING" | "PAUSED" | "ROLLING_BACK")[] | null;
             };
             header?: never;
             path?: never;

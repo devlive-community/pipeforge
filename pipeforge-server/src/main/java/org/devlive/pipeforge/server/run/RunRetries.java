@@ -32,6 +32,8 @@ public final class RunRetries {
      * @param scheduledMs the scheduled time of the run, in epoch milliseconds
      * @param delivery the job's delivery guarantee, {@code at-least-once} or {@code exactly-once}
      * @param timeoutMs the job's {@code env.timeout.run} in milliseconds; {@code null} for no limit
+     * @param rollback whether a sink of the job rolls back ({@code on-failure: rollback}), so that
+     *     the server asks the master to roll a failed run back; {@code null} in runs kept before
      */
     public record Resubmission(
             Map<String, String> variables,
@@ -39,7 +41,24 @@ public final class RunRetries {
             Map<String, String> plugins,
             String delivery,
             Retry retry,
-            @Nullable Long timeoutMs) {
+            @Nullable Long timeoutMs,
+            @Nullable Boolean rollback) {
+
+        /** A run of a job whose sinks keep what they wrote. */
+        public Resubmission(
+                Map<String, String> variables,
+                long scheduledMs,
+                Map<String, String> plugins,
+                String delivery,
+                Retry retry,
+                @Nullable Long timeoutMs) {
+            this(variables, scheduledMs, plugins, delivery, retry, timeoutMs, false);
+        }
+
+        /** Whether a failed run of the job is rolled back. */
+        public boolean rollsBack() {
+            return Boolean.TRUE.equals(rollback);
+        }
 
         /** A run of a job without a run timeout. */
         public Resubmission(
@@ -76,7 +95,8 @@ public final class RunRetries {
                             retry.on(),
                             retry.resume().id(),
                             retry.within() == null ? null : retry.within().toMillis()),
-                    plan.timeout().run() == null ? null : plan.timeout().run().toMillis());
+                    plan.timeout().run() == null ? null : plan.timeout().run().toMillis(),
+                    plan.nodes().stream().anyMatch(n -> n.rollback() != null));
         }
     }
 

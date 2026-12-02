@@ -23,10 +23,22 @@ public enum RunState {
     /** A pause was asked for: the sources stopped and the savepoint is being taken. */
     PAUSING,
     /** Stopped at a savepoint, holding no slots; resuming goes on from it. */
-    PAUSED;
+    PAUSED,
+    /** Its sinks take back what it wrote; then it ends failed, timed out or cancelled. */
+    ROLLING_BACK;
 
     public boolean isTerminal() {
         return this == SUCCESS || this == FAILED || this == CANCELLED || this == TIMEOUT;
+    }
+
+    /** The protocol's {@code RunState} of a state a rollback ends in. */
+    org.devlive.pipeforge.engine.rpc.proto.RunState toProto() {
+        return switch (this) {
+            case FAILED -> org.devlive.pipeforge.engine.rpc.proto.RunState.RUN_STATE_FAILED;
+            case TIMEOUT -> org.devlive.pipeforge.engine.rpc.proto.RunState.RUN_STATE_TIMEOUT;
+            case CANCELLED -> org.devlive.pipeforge.engine.rpc.proto.RunState.RUN_STATE_CANCELLED;
+            default -> throw new IllegalArgumentException("a rollback does not end a run " + this);
+        };
     }
 
     /** The state of the protocol's {@code RunState}. */
@@ -41,6 +53,7 @@ public enum RunState {
             case RUN_STATE_TIMEOUT -> TIMEOUT;
             case RUN_STATE_PAUSING -> PAUSING;
             case RUN_STATE_PAUSED -> PAUSED;
+            case RUN_STATE_ROLLING_BACK -> ROLLING_BACK;
                 // a region restarts inside the attempt: the run goes on
             case RUN_STATE_RESTARTING -> RUNNING;
             default -> throw new IllegalArgumentException("unknown run state " + state);

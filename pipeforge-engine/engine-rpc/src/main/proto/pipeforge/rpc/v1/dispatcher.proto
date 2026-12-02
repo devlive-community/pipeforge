@@ -33,6 +33,7 @@ service DispatcherService {
   rpc ReleaseLeadership(ClusterRequest) returns (Ack);                     // M2 兼容增加：主 Master 交出租约后退出
   rpc DrainWorker(WorkerRequest) returns (Ack);                             // M2 兼容增加：不再向该 Worker 分配 Task
   rpc UncordonWorker(WorkerRequest) returns (Ack);                          // M2 兼容增加：恢复向该 Worker 分配
+  rpc RollbackRun(RollbackRequest) returns (Ack);                           // M3：登记只做回滚的运行，立即返回
 }
 
 message SavepointRequest {
@@ -94,6 +95,7 @@ message SubmitJobRequest {
   int64 timeout_ms = 9;               // 本次尝试的运行时长上限（不含排队与暂停）；0 表示按作业的 env.timeout.run
   RestoreSettings restore = 10;       // M2：从 checkpoint / savepoint 启动、继续暂停的运行
   int32 attempt = 11;                 // M2：运行的第几次尝试，从 1 开始
+  bool rollback_by_request = 12;      // M3：为 true 时运行失败后不自动回滚，由 Server 调用 RollbackRun
 }
 
 message SubmitJobResponse {
@@ -104,6 +106,7 @@ message JobRequest {
   Header header = 1;
   string run_id = 2;
   string reason = 3;                  // CancelJob 时填写
+  bool rollback = 4;                  // M3：CancelJob 时取消后回滚
 }
 
 enum RunState {
@@ -119,7 +122,35 @@ enum RunState {
   RUN_STATE_PAUSING = 9;              // M2
   RUN_STATE_PAUSED = 10;              // M2
   RUN_STATE_RETRY_WAIT = 11;          // M2
-  // M3 起：RUN_STATE_ROLLING_BACK 等，在用到时评审后按顺序追加
+  RUN_STATE_ROLLING_BACK = 12;        // M3：撤回失败运行写入的数据
+}
+
+enum RollbackState {
+  ROLLBACK_STATE_UNSPECIFIED = 0;     // 没有回滚
+  ROLLBACK_STATE_IN_PROGRESS = 1;
+  ROLLBACK_STATE_SUCCEEDED = 2;
+  ROLLBACK_STATE_FAILED = 3;          // 即 ROLLBACK_FAILED（PF-SINK-0004）
+}
+
+message SinkRollback {
+  string node_id = 1;
+  string mode = 2;                    // staging-swap / staging-append / delete-by-run
+  RollbackState state = 3;
+  ErrorInfo error = 4;
+}
+
+message RollbackStatus {
+  RollbackState state = 1;
+  int64 start_ms = 2;
+  int64 end_ms = 3;                   // 未结束为 0
+  repeated SinkRollback sinks = 4;
+}
+
+message RollbackRequest {
+  Header header = 1;
+  SubmitJobRequest job = 2;           // 原样的提交请求：Master 由它重新创建 Sink
+  RunState final_state = 3;           // 回滚后的状态：FAILED / TIMEOUT / CANCELLED
+  ErrorInfo error = 4;                // 运行原来的错误
 }
 
 message TaskStatus {
@@ -141,6 +172,7 @@ message JobStatus {
   int32 attempt = 9;                  // M2
   int64 last_checkpoint_id = 10;      // M2：最近完成的 checkpoint，没有为 0
   int64 last_checkpoint_ms = 11;      // M2
+  RollbackStatus rollback = 12;       // M3：没有回滚时 state 为 UNSPECIFIED
 }
 
 // M3：每个 Task 一项

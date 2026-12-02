@@ -37,8 +37,31 @@ public final class DownSinkFactory implements SinkFactory {
         return new Down();
     }
 
-    static final class Down implements Sink<String, Void> {
+    /** The calls of SupportsRollback, e.g. {@code rollback <run>}. */
+    static final java.util.List<String> CALLS = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    static final class Down implements Sink<String, Void>, org.devlive.pipeforge.api.capability.SupportsRollback {
         private static final long serialVersionUID = 1L;
+
+        @Override
+        public java.util.Set<Mode> supportedRollbackModes() {
+            return java.util.Set.of(Mode.DELETE_BY_RUN);
+        }
+
+        @Override
+        public void prepare(Mode mode, String runId) {
+            CALLS.add("prepare " + runId);
+        }
+
+        @Override
+        public void finalizeSuccess(Mode mode, String runId) {
+            CALLS.add("finalize " + runId);
+        }
+
+        @Override
+        public void rollback(Mode mode, String runId) {
+            CALLS.add("rollback " + runId);
+        }
 
         @Override
         public void validate(List<CatalogTable> inputs, SinkContext context) {}

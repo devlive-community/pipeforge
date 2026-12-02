@@ -306,7 +306,8 @@
       "TIMEOUT": "超时",
       "RETRY_WAIT": "等待重试",
       "PAUSING": "暂停中",
-      "PAUSED": "已暂停"
+      "PAUSED": "已暂停",
+      "ROLLING_BACK": "回滚中"
     },
     "columns": {
       "job": "作业",

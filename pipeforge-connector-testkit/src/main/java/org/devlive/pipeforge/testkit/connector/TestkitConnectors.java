@@ -74,6 +74,11 @@ public final class TestkitConnectors {
             .booleanType()
             .defaultValue(false)
             .withDescription("Add the column " + ADDED_COLUMN + " to every table after the first split.");
+    public static final Option<Boolean> FAIL_AT_END = Options.key("fail-at-end")
+            .booleanType()
+            .defaultValue(false)
+            .withDescription("Fail once every row was read, instead of ending: the sink got every row, and the run"
+                    + " fails before it commits.");
     public static final Option<Integer> SPLITS = Options.key("splits")
             .intType()
             .defaultValue(4)
@@ -144,14 +149,15 @@ public final class TestkitConnectors {
         public OptionRule optionRule() {
             return OptionRule.builder()
                     .required(DATASET)
-                    .optional(SPLITS, SCHEMA_CHANGE)
+                    .optional(SPLITS, SCHEMA_CHANGE, FAIL_AT_END)
                     .build();
         }
 
         @Override
         public Source<?, ?> createSource(FactoryContext context) {
             ReadonlyConfig options = context.options();
-            return new RowsSource(options.get(DATASET), options.get(SPLITS), options.get(SCHEMA_CHANGE));
+            return new RowsSource(
+                    options.get(DATASET), options.get(SPLITS), options.get(SCHEMA_CHANGE), options.get(FAIL_AT_END));
         }
     }
 
@@ -160,11 +166,13 @@ public final class TestkitConnectors {
         private final String dataset;
         private final int splits;
         private final boolean schemaChange;
+        private final boolean failAtEnd;
 
-        RowsSource(String dataset, int splits, boolean schemaChange) {
+        RowsSource(String dataset, int splits, boolean schemaChange, boolean failAtEnd) {
             this.dataset = dataset;
             this.splits = splits;
             this.schemaChange = schemaChange;
+            this.failAtEnd = failAtEnd;
         }
 
         /** The data sets read, in order. */
@@ -210,7 +218,7 @@ public final class TestkitConnectors {
                                     new AddColumn(t.table().id(), Column.of(ADDED_COLUMN, DataTypes.STRING()), null))
                             .toList()
                     : List.of();
-            return new RowsReader(rows(), changes, context);
+            return new RowsReader(rows(), changes, context, failAtEnd);
         }
 
         @Override
@@ -292,11 +300,13 @@ public final class TestkitConnectors {
         private @Nullable IndexSplit current;
         private int next;
         private boolean noMore;
+        private final boolean failAtEnd;
 
-        RowsReader(List<Row> rows, List<SchemaChangeEvent> changes, ReaderContext context) {
+        RowsReader(List<Row> rows, List<SchemaChangeEvent> changes, ReaderContext context, boolean failAtEnd) {
             this.rows = rows;
             this.changes = changes;
             this.context = context;
+            this.failAtEnd = failAtEnd;
         }
 
         @Override
@@ -320,6 +330,9 @@ public final class TestkitConnectors {
             if (split == null) {
                 split = splits.poll();
                 if (split == null) {
+                    if (noMore && failAtEnd) {
+                        throw new IllegalStateException("testkit: the source fails at the end of its input");
+                    }
                     return noMore ? PollStatus.END_OF_INPUT : PollStatus.NOTHING_AVAILABLE;
                 }
                 current = split;
@@ -374,10 +387,13 @@ public final class TestkitConnectors {
 
     /**
      * Writes into an output data set, which save modes treat as its table: it may be created,
-     * dropped and emptied.
+     * dropped and emptied. It rolls back by {@code staging-swap}: a run writes into a staging data
+     * set of its own, moved into the output when the run succeeds and dropped when it is rolled back.
      */
     private static final class CollectSink
-            implements Sink<String, String>, org.devlive.pipeforge.api.capability.SupportsSaveMode {
+            implements Sink<String, String>,
+                    org.devlive.pipeforge.api.capability.SupportsSaveMode,
+                    org.devlive.pipeforge.api.capability.SupportsRollback {
         private static final long serialVersionUID = 1L;
         private final String dataset;
 
@@ -390,7 +406,37 @@ public final class TestkitConnectors {
 
         @Override
         public SinkWriter<String, String> createWriter(WriterContext context, List<String> restored) {
-            return new CollectWriter(dataset);
+            String runId = context.rollbackMode() == Mode.STAGING_SWAP ? context.runId() : null;
+            return new CollectWriter(runId == null ? dataset : staging(runId));
+        }
+
+        /** The staging data set of run {@code runId}. */
+        private String staging(String runId) {
+            return dataset + "__pf_" + runId;
+        }
+
+        @Override
+        public java.util.Set<Mode> supportedRollbackModes() {
+            return java.util.Set.of(Mode.STAGING_SWAP);
+        }
+
+        @Override
+        public void prepare(Mode mode, String runId) {
+            Datasets.create(staging(runId));
+        }
+
+        @Override
+        public void finalizeSuccess(Mode mode, String runId) {
+            String staged = staging(runId);
+            if (Datasets.exists(staged)) {
+                Datasets.sink(dataset).addAll(Datasets.written(staged));
+                Datasets.drop(staged);
+            }
+        }
+
+        @Override
+        public void rollback(Mode mode, String runId) {
+            Datasets.drop(staging(runId));
         }
 
         @Override

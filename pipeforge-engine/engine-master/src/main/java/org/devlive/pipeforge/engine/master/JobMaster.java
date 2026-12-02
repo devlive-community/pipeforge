@@ -168,6 +168,17 @@ public final class JobMaster {
     private final java.util.ArrayDeque<JobMetrics> history = new java.util.ArrayDeque<>();
 
     private @Nullable PipeForgeException failure;
+
+    /** The sinks of the run that roll back, and how to call them. */
+    private final Rollbacks rollbacks;
+    /** Whether a failed run waits for the server to roll it back ({@code rollback_by_request}). */
+    private volatile boolean rollbackByRequest;
+    /** Whether the run rolls back after it was cancelled: cancelled with rollback, or timed out. */
+    private volatile boolean rollbackOnCancel;
+    /** Whether the run starts over in a later attempt: what an earlier attempt wrote is taken back first. */
+    private volatile boolean startsOver;
+    /** What the sinks took back, once they did. */
+    private volatile org.devlive.pipeforge.engine.api.@Nullable RollbackResult rollback;
     /** Classifies failures and decides on restarts. */
     private final FailureHandler failureHandler;
     /** What the handler decided about the failure, or {@code null}. */
@@ -307,6 +318,63 @@ public final class JobMaster {
             return t;
         });
         this.enumeratorTimeout = options.enumeratorTimeout();
+        this.rollbacks = new Rollbacks(plan, id.value(), this::context);
+    }
+
+    /**
+     * A failed run is rolled back only when the server asks ({@code RollbackRun}), since it decides
+     * whether the run is retried; timeouts and cancels with rollback are rolled back anyway.
+     */
+    public JobMaster rollbackByRequest(boolean value) {
+        this.rollbackByRequest = value;
+        return this;
+    }
+
+    /** The run is a later attempt that starts from the beginning: earlier attempts' rows are taken back first. */
+    public JobMaster startsOver(boolean value) {
+        this.startsOver = value;
+        return this;
+    }
+
+    /** What the sinks took back, or {@code null} when nothing was rolled back. */
+    public org.devlive.pipeforge.engine.api.@Nullable RollbackResult rollback() {
+        return rollback;
+    }
+
+    /**
+     * Rolls back a run whose tasks are not running here, such as one the server decided not to retry
+     * or one a failed-over master finds rolling back, then ends it as {@code end} with {@code error}.
+     * Takes no slots.
+     */
+    @SuppressWarnings("FutureReturnValueIgnored")
+    public void rollbackOnly(JobStatus end, @Nullable PipeForgeException error) {
+        thread.execute(() -> {
+            status(JobStatus.ROLLING_BACK);
+            var result = rollbacks.rollback(java.time.Clock.systemUTC());
+            rollback = result;
+            JobStatus last = end;
+            PipeForgeException reported = error;
+            if (result.state() == org.devlive.pipeforge.engine.api.RollbackResult.State.FAILED) {
+                last = JobStatus.FAILED;
+                reported = error != null ? error : result.firstError();
+            }
+            if (last == JobStatus.FAILED && reported == null) {
+                reported = PipeForgeException.of(ErrorCode.INTERNAL)
+                        .param("detail", "the run failed before it was rolled back")
+                        .build();
+            }
+            JobMetrics metrics =
+                    withCheckpoints(aggregator.sample(System.nanoTime(), 0, MetricsAggregator.Phase.STOPPED));
+            published = metrics;
+            failure = last == JobStatus.FAILED ? reported : null;
+            status(last);
+            LOG.info("Run {} of job {} rolled back: {}", id, plan.name(), result.state());
+            handle.result.complete(
+                    new JobResult(id, last, last == JobStatus.FAILED ? reported : null, metrics, result));
+            thread.shutdown();
+            enumeratorThread.shutdownNow();
+            onEnded.run();
+        });
     }
 
     public JobHandle handle() {
@@ -552,6 +620,14 @@ public final class JobMaster {
         return Map.of(node.id(), state);
     }
 
+    /** Cancels the run; with {@code rollback} its sinks take back what it wrote. */
+    public void cancel(boolean rollback) {
+        if (rollback) {
+            rollbackOnCancel = true;
+        }
+        cancel();
+    }
+
     public void cancel() {
         post(() -> {
             if (status.isTerminal() || status == JobStatus.CANCELLING) {
@@ -575,6 +651,16 @@ public final class JobMaster {
             restored = readRestorePoint();
             registerSchemas();
             applySaveModes();
+            if (rollbacks.any()) {
+                if (startsOver && restored == null) {
+                    // resume: restart: the earlier attempt's rows go first
+                    var earlier = rollbacks.rollback(java.time.Clock.systemUTC());
+                    if (earlier.state() == org.devlive.pipeforge.engine.api.RollbackResult.State.FAILED) {
+                        throw java.util.Objects.requireNonNull(earlier.firstError());
+                    }
+                }
+                rollbacks.prepare();
+            }
             SourceFactory factory = (SourceFactory) node.component().factory();
             Source<SourceSplit, ?> created = (Source<SourceSplit, ?>)
                     onEnumerator("create the source", () -> factory.createSource(context(node)));
@@ -1534,6 +1620,9 @@ public final class JobMaster {
         if (failure == null && status != JobStatus.CANCELLING && pausedWith == null) {
             try {
                 commit();
+                if (rollbacks.any()) {
+                    rollbacks.finalizeSuccess();
+                }
             } catch (PipeForgeException e) {
                 failure = e;
             }
@@ -1544,6 +1633,21 @@ public final class JobMaster {
                 : pausedWith != null
                         ? JobStatus.PAUSED
                         : status == JobStatus.CANCELLING ? JobStatus.CANCELLED : JobStatus.SUCCESS;
+        boolean rollingBack = rollbacks.any()
+                && pausedWith == null
+                && ((end == JobStatus.FAILED && !rollbackByRequest)
+                        || (end == JobStatus.CANCELLED && rollbackOnCancel));
+        if (rollingBack) {
+            status(JobStatus.ROLLING_BACK);
+            var result = rollbacks.rollback(java.time.Clock.systemUTC());
+            rollback = result;
+            if (result.state() == org.devlive.pipeforge.engine.api.RollbackResult.State.FAILED
+                    && end != JobStatus.FAILED) {
+                // a cancel whose rollback failed ends as a failure: the target is not as it was
+                end = JobStatus.FAILED;
+                failure = result.firstError();
+            }
+        }
         countSplits();
         if (checkpoints != null) {
             checkpoints.stop(end);
@@ -1580,7 +1684,7 @@ public final class JobMaster {
             }
         }
         placement.release();
-        handle.result.complete(new JobResult(id, end, failure, last));
+        handle.result.complete(new JobResult(id, end, failure, last, rollback));
         thread.shutdown();
         enumeratorThread.shutdownNow();
         onEnded.run();

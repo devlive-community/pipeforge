@@ -17,8 +17,19 @@ import org.jspecify.annotations.Nullable;
  * @param status {@link JobStatus#SUCCESS}, {@link JobStatus#FAILED} or {@link JobStatus#CANCELLED}
  * @param error the error that failed the job; {@code null} unless the status is FAILED
  * @param metrics the final metrics
+ * @param rollback what the sinks took back, or {@code null} when nothing was rolled back
  */
-public record JobResult(JobId id, JobStatus status, @Nullable PipeForgeException error, JobMetrics metrics) {
+public record JobResult(
+        JobId id,
+        JobStatus status,
+        @Nullable PipeForgeException error,
+        JobMetrics metrics,
+        @Nullable RollbackResult rollback) {
+
+    /** A job that rolled nothing back. */
+    public JobResult(JobId id, JobStatus status, @Nullable PipeForgeException error, JobMetrics metrics) {
+        this(id, status, error, metrics, null);
+    }
 
     public JobResult {
         Objects.requireNonNull(id, "id");
